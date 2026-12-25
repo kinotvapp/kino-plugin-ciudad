@@ -3391,6 +3391,7 @@ test("the map: opening it hushes the voices and stops the sounds; closing it hol
   done.length = 0;
   tapAt(...CROSS);
   assert.deepEqual(done, ["hold"]);
+  step(2); // the minimap is there again
   tapAt(...CROSS); // the × lies over the minimap: a double tap
   assert.equal(__g.cityMap.on, false, "it opens again");
   step(20);
@@ -3403,16 +3404,23 @@ test("the map: a card over the minimap keeps its taps; beside it the minimap ope
   __g.story.talked(2416, 0); // the errand's box under the minimap: the card's button comes over it
   step(5);
   const { place } = card, on = [820, 60]; // on the minimap's circle
+  const home = centre(); // where the page opens: no platform there, on which the minimap is hidden
   // The card as if they stood where it reaches over the minimap: held there, placeCard runs every frame.
   const show = () => {
     card.place = place;
     const p = faceOff(-60, 0);
+    p.x = home.x; p.y = home.y;
+    citizens.release(p); // whoever is held cannot be talked to: the card would have no button
+    put(home.x - 60, home.y);
+    step(2);
+    assert.equal(els.mini.style.display, "block", "no minimap where they stand");
     tap(p);
     step(2);
     assert.equal(card.id, p.id, "no card");
     card.place = () => place(750, 0, 0, 100, 300);
     step(2);
     assert.ok(card.covers(...on), "the card is not over the minimap");
+    assert.ok(card.act, "no button on the card");
   };
   show();
   let bottom = on[1];

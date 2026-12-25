@@ -417,14 +417,14 @@ const play = (() => {
   P.onDown((q) => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
     if (cityMap?.on) { cityMap.down(q.x, q.y, q.id); q.claimed = true; mapClosed(); return; } // every finger is the map's
-    if (!card.covers(q.x, q.y) && mini.hit(q.x, q.y) && openMap()) { q.claimed = true; return; } // the card is drawn over the minimap
+    // The card is drawn over the minimap; the × lies over it too, so a tap right after closing is a double tap on the ×.
+    if (!card.covers(q.x, q.y) && mini.hit(q.x, q.y) && (performance.now() - shutAt < 300 || openMap())) { q.claimed = true; return; }
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   P.onMove((q) => cityMap?.move(q.x, q.y, q.id));
   P.onUp((q) => cityMap?.up(q.id, q.cancelled));
   pc?.onWheel((dy, x, y) => manager.current === "play" && !!cityMap?.wheel(dy, (x * dpr() - view.offsetX) / view.scale, (y * dpr() - view.offsetY) / view.scale)); // x, y: of the page already
   function openMap() {
-    if (performance.now() - shutAt < 300) return false; // the × lies over the minimap: a double tap
     if (!cityMap || !live || manager.busy || !miniOn() || (city.ride.busy && !city.ride.aboard) || city.movies.busy || city.shopping.busy) return false; // on a bus it opens
     voices.hushAll(); sfx.stopAll(); mini.show(false);
     cityMap.open({ x: city.me.x + KINO_BOX / 2, y: city.me.y + KINO_BOX / 2, angle: going.angle, driving: city.driving.on }, missionsNow(), pc?.kind === "keys");
