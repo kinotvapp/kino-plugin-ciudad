@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, OUT_MS, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf, stand, walked, walkStep, STILL_MS } from "../game/citizens.mjs";
+import { FLEE_SPEED, KIND, OUT_MS, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf, stand, walked, walkStep, STILL_MS } from "../game/citizens.mjs";
 import { dressAmong, outfitKey } from "../game/clothes.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { HABIT, createHabits } from "../game/habits.mjs";
@@ -685,7 +685,7 @@ test("pushed onto the road, whoever is let go or runs finds the way back", () =>
     let t = 0;
     for (; t < 5000 && kindAt(k, cols, p.x, p.y) !== WALK; t += 16) { tick(16); assert.ok(Math.abs(p.x - x) < 17, "wandered along the road"); }
     assert.equal(kindAt(k, cols, p.x, p.y), WALK, go);
-    assert.ok(t <= (row - 1) * 32 / (go === "flee" ? 130 : p.pace) * 1000 * 1.1 + 100, `${go} from row ${row}: ${t} ms`);
+    assert.ok(t <= (row - 1) * 32 / (go === "flee" ? FLEE_SPEED : p.pace) * 1000 * 1.1 + 100, `${go} from row ${row}: ${t} ms`);
   }
 });
 
@@ -1022,7 +1022,7 @@ test("everybody appears with full energy and no pose", () => {
   for (const p of people(c)) assert.deepEqual([p.energy, p.pose], [100, POSE.NONE]);
 });
 
-test("runs away at 130 for the time asked, then walks on", () => {
+test("runs away at FLEE_SPEED for the time asked, then walks on", () => {
   for (const side of [-1, 1]) {
     const { c, p, k, cols, tick } = promenade();
     put(c, p, 512, 48);
@@ -1036,7 +1036,7 @@ test("runs away at 130 for the time asked, then walks on", () => {
       assert.equal(kindAt(k, cols, p.x, p.y), WALK);
     }
     const ran = Math.abs(p.x - 512), x = p.x;
-    assert.ok(ran > 235 && ran <= 262, "ran " + ran);
+    assert.ok(ran > 235 * FLEE_SPEED / 130 && ran <= 262 * FLEE_SPEED / 130, "ran " + ran);
     tick(1000);
     assert.ok(Math.abs(p.x - x) <= 51, "still running");
     tick(6000);

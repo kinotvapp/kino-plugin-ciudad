@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KIND, OUT_MS, POSE, createCitizens } from "../game/citizens.mjs";
+import { RUN_SPEED } from "../game/police.mjs";
+import { FLEE_SPEED, KIND, OUT_MS, POSE, createCitizens } from "../game/citizens.mjs";
 import { blowColumn, createFight, limitOf } from "../game/fight.mjs";
 import { KNEE } from "../game/walker.mjs";
 import { createHealth } from "../game/health.mjs";
@@ -412,7 +413,7 @@ test("half run at the first blow, for 4 s", () => {
   assert.deepEqual([citizens.held(p), p.pose], [false, NONE]);
   const d = w.dist();
   w.run(1000);
-  assert.ok(w.dist() - d > 110, "ran " + (w.dist() - d));
+  assert.ok(w.dist() - d > 110 * FLEE_SPEED / 130, "ran " + (w.dist() - d));
   assert.ok(p.scared > 2900 && p.scared <= 3000, p.scared + " ms left");
 });
 
@@ -786,14 +787,15 @@ test("no flicker at the border: on guard up to 42 units, after him until within 
   assert.equal(p.pose, GUARD);
 });
 
-test("after him at 80 units/s, at 105 while he runs, from one to the other in 200 ms", () => {
+test("after him at 80 units/s, at 7/8 of his run while he runs, from one to the other in 200 ms", () => {
   const w = left(), { p, kino } = w;
   const speed = (ms) => { let x = p.x; keep(w, 100, ms - 10); x = p.x; keep(w, 100, 10); return (p.x - x) * 100; };
   assert.ok(Math.abs(speed(200) - 80) < 0.01);
   kino.running = true;
   const half = speed(100);
-  assert.ok(half > 88 && half < 97, "half way: " + half);
-  assert.ok(Math.abs(speed(200) - 105) < 0.01);
+  const up = RUN_SPEED * 7 / 8 - 80;
+  assert.ok(half > 80 + 0.32 * up && half < 80 + 0.68 * up, "half way: " + half);
+  assert.ok(Math.abs(speed(200) - RUN_SPEED * 7 / 8) < 0.01);
   kino.running = false;
   assert.ok(Math.abs(speed(300) - 80) < 0.01);
 });

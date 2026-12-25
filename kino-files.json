@@ -102,8 +102,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 85148,
-      "sha256": "47d915e3df33a4c4a5549f7910d93e62355725504eb3fa7111046e3f03a86bbc"
+      "bytes": 85155,
+      "sha256": "206c7f8209f88e21f55dd7281eaf01120a3256aac2ea9be9bad7f6ab60bd6685"
     },
     {
       "path": "game/city-art.mjs",
@@ -217,8 +217,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 30040,
-      "sha256": "94d2b4b531b125a61db17686ab6ca4e47fb49f7d50ed67d3d59f5a4162364fd0"
+      "bytes": 30096,
+      "sha256": "35b32e4c0d2503ad2b35f396fe6bf2f920d0108f47ad9a333121ee170f438868"
     },
     {
       "path": "game/films.mjs",
@@ -452,8 +452,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 133081,
-      "sha256": "a840b3b1af1707a9df2d8bda52dc5989b68f2caa594063f8edea42db298257d6"
+      "bytes": 133098,
+      "sha256": "cbc04ce1e64e9e74ef0a9f7aca1f380b05a35e860f08ddb55f519f8fa041e629"
     },
     {
       "path": "game/map-marks.mjs",
@@ -547,8 +547,8 @@
     },
     {
       "path": "game/police.mjs",
-      "bytes": 27418,
-      "sha256": "89f835c0775ff61c7d8f0ddbed279e808ec7e034da32b3cbfdb44631017807d7"
+      "bytes": 27414,
+      "sha256": "103095d99ce0a2baf1ef096ffe0a2c15012f03194467c6d6fc883471d297a0ae"
     },
     {
       "path": "game/posts.mjs",

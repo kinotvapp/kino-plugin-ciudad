@@ -71,7 +71,7 @@ import { PHRASES as CRIES, createHawkers } from "./hawkers.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
-import { createPolice } from "./police.mjs";
+import { createPolice, RUN_SPEED } from "./police.mjs";
 import { createPoliceHud } from "./police-hud.mjs";
 import { ZONES, createPlaces } from "./places.mjs";
 import { entrancesOf, movedDoors } from "./entrances.mjs";
@@ -283,7 +283,7 @@ const play = (() => {
   let keptHeat = 0;
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
   kino.app.onPause?.(() => { lastDraw = 0; saveAll(true); }); // the pause is no time gone by
-  const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler({ max: Math.max(1, Math.min(2, dpr())) }), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const walker = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED }), scaler = createScaler({ max: Math.max(1, Math.min(2, dpr())) }), cam = { x: 0, y: 0, w: 0, h: 0 };
   const sun = createSun();
   const motor = { hz: 0, cut: 0, gain: 0 };
   let hornMs = 0, brakeMs = 0; // until his horn, and his brakes, are heard again

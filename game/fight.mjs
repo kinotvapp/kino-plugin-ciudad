@@ -3,6 +3,7 @@
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { DOORWAY, POSE, hash, random, stand, walked } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
+import { RUN_SPEED } from "./police.mjs";
 import { BODY, GAP, placed, recoil, sideOf, spotBeside, thrust } from "./stance.mjs";
 import { KNEE, dirIndex } from "./walker.mjs";
 
@@ -16,7 +17,7 @@ const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CHASE_AWAY = 55; // on guard; away: slower than he walks
 // Their guard is up with him within STRIKE (to LEAVE, once up) and not going away. Else they go after him: faster than he
 // walks, slower than he runs, and no nearer than HEEL while he goes, from where they hit on the move.
-const LEAVE = 42, PURSUE = 80, PURSUE_RUN = 105, PACE_MS = 200; // PACE_MS: from one of those speeds to the other
+const LEAVE = 42, PURSUE = 80, PURSUE_RUN = RUN_SPEED * 7 / 8, PACE_MS = 200; // PACE_MS: from one of those speeds to the other
 const HEEL = 22;
 // Going away: his way points this much (cos) or more from them, for LEAVING_MS: a tap of the stick drops nobody's guard.
 const AWAY_COS = 0.3, LEAVING_MS = 150;

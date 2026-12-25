@@ -80,7 +80,7 @@ const SECTOR = 8, DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [1, 1, 0, -1, -1, -1, 0
 const ASK_MS = 300, GIVE_UP_MS = 4000; // at a crosswalk that is not safe
 const STUCK_MS = 1200; // behind somebody before turning back: longer than the slowest take to come a cell nearer
 const NEAR = 72; // no more than two others this close, seen from where they are going: 64 on their way there
-const FLEE_SPEED = 130, SINK_MS = 900;
+export const FLEE_SPEED = 104, SINK_MS = 900;
 const SAD_PACE = 0.75, SCARED_AT = 90, NOTICE = 40, ANGRY_AT = 60, WARY_MS = 2500, LOOK_MS = 1200, MIND_MS = 5000;
 const GREETED_AT = 60, STOP_MS = 3000, STOP_AGAIN_MS = 15000; // Kino walks up to somebody at ease: from how far they notice, and how long they stop for him; until they do it anew
 const AFTER_PACE = 55; // going after Kino: slower than he walks

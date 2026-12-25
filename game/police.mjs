@@ -5,7 +5,7 @@ import { KIND, POSE, hash, walked } from "./citizens.mjs";
 import { threat } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
 
-export const RUN_SPEED = 120; // Kino's, as main.js gives it to walker.mjs
+export const RUN_SPEED = 96; // Kino's, main.js gives it to walker.mjs
 export const POLICE_PACE = 0.92, TIRED_PACE = 0.86, TIRE_MS = 13000; // of it: fresh, and after so long chasing
 // far, wait: who cannot be got at is had from there once he has not moved (more than `still`) for so long.
 export const CATCH = { near: 26, ms: 400, far: 60, wait: 10000, still: 16 };
