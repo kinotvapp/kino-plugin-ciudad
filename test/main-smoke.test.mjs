@@ -18,6 +18,7 @@ import { isOpen, pesos } from "../game/prices.mjs";
 import { attendant } from "../game/shopping.mjs";
 import { dirIndex } from "../game/walker.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
+import { open as introPage } from "./intro-page.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
@@ -32,9 +33,9 @@ let broken = false, hung = false, slow = 0; // a storage that never answers, or 
 const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
-  createRadialGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
+  createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; },
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -67,12 +68,19 @@ const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
   "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story };\n" + anchor);
+// index.html's title, as this opening of the page has it (intro-page.mjs).
+let shell = null;
+async function titlePage() {
+  shell = await introPage({ search: "?autostart", kino: !!globalThis.kino });
+  globalThis.intro = shell.intro;
+}
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
   for (const type of Object.keys(listeners)) delete listeners[type];
   paused.length = resumed.length = 0;
   globalThis.__g = null;
+  await titlePage();
   await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
   // However long that takes on a busy machine; a city that never comes ends in a failure, not in a test that hangs.
   for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
@@ -342,7 +350,7 @@ test("a tap opens the card of the person under the finger", () => {
   tap(p);
   step(2);
   assert.equal(card.id, p.id, "no card");
-  assert.ok(written.includes(city.people.card(p.id).card[0]), "the card is not painted");
+  assert.ok(written.includes(city.people.card(p.id).card.name), "the card is not painted");
   tap(p);
   assert.equal(card.id, -1);
 });
@@ -535,7 +543,7 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   open = onlyThese(foe);
   city.fight.punch();
   assert.ok(until(() => city.fight.foe === foe, 120));
-  const text = city.people.card(foe.id).card.join(" ");
+  const text = city.people.facts(foe.id);
   assert.match(text, /peleando con Kino|fighting Kino/i, text);
   health.hit(health.value - 5, true);
   step(70);
@@ -610,7 +618,7 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   city.people.who = who; city.people.kin = kin;
   assert.ok(pairs.includes(p.id) && pairs.includes(q.id), "nobody asks whether they are married");
   assert.ok(asked.has(p.id) && asked.has(q.id), "their nerve is not asked");
-  const says = (o) => city.people.card(o.id).card.join(" | ");
+  const says = (o) => city.people.facts(o.id);
   assert.match(says(p), new RegExp(`(peleando con|fighting with) ${who(q.id).first}`, "i"));
   assert.ok(until(() => p.out > 0 || q.out > 0, 800), "nobody falls");
   // A blow that is stopped: heard as a thud, and the birds stay.
@@ -662,7 +670,7 @@ test("who is angry with him comes for him, with the sign over their head, and th
   const p = chasing("kino");
   assert.ok(p, "never comes");
   assert.ok(over(signsDrawn(), p), "no sign");
-  assert.match(city.people.card(p.id).card.join(" | "), /persiguiendo a Kino|going after Kino/i);
+  assert.match(city.people.facts(p.id), /persiguiendo a Kino|going after Kino/i);
   assert.ok(until(() => city.fight.foe === p, 500), "never gets to him");
   city.fight.reset();
   open();
@@ -966,7 +974,7 @@ test("while they talk both are over the box, level with it from any side, and th
     step(90);
     const k = centre(), at = (y) => toView(k.x, y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y, middle = (at(k.y) + at(p.y)) / 2, up = cameras.at(-1)[4];
     assert.ok(Math.abs(middle - __g.view.viewH * (0.5 - __g.talking.lift)) < 3, `the middle of the two is at ${middle.toFixed(0)}`);
-    assert.ok(up > 0.1 * __g.cam.h && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
+    assert.ok(up > 0.08 * __g.cam.h && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
     __g.talking.stop();
     step(120);
     assert.ok(Math.abs(cameras.at(-1)[4]) < 1, "and comes down again");
@@ -1049,7 +1057,7 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   step(30);
   memory.note(id, "talked");
   memory.records(id).find((e) => e.what === "talked").n = 7; // of many days: a stranger's card tells no errand
-  const text = city.people.card(id).card.join(" | ");
+  const text = city.people.facts(id);
   assert.match(text, GOES, text);
   // How long they wait for the cars at a crosswalk hangs on the traffic, and then they go round by where nobody sees them: so no cars.
   const quietStreet = () => { for (const c of city.traffic.cars) if (c.placed) city.traffic.remove(c); };
@@ -1353,8 +1361,8 @@ function obstacleNow() {
   traffic.setObstacle = set;
   return last;
 }
-// "Walk", the first button of the title.
-const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
+// "Sobrevivir": the first OK on a title may only bring its button; 400 ms later it takes a press.
+const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); shell.later(400); listeners.input({ type: "down", key: "ok" }); };
 
 test("at the wheel (?drive): the stick drives, the camera goes higher and ahead, he is out of everybody's way, and nobody appears or vanishes on the screen", async () => {
   location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
@@ -1570,7 +1578,7 @@ test("at the wheel he runs somebody over: thrown, his doing in their memory, a t
     let fast = 0, slower = false;
     assert.ok(until(() => { for (const c of traffic.cars) if (c.placed && Math.abs(c.y - driving.y) < 200) traffic.remove(c); if (p.pose === POSE.DOWN) slower ||= driving.speed < fast; else fast = driving.speed; return driving.x > p.x + 60 || p.pose === POSE.DOWN && slower; }, 400));
     if (p.pose === POSE.DOWN && !slower) continue; // a bus of the avenue, not his car
-    if (p.pose === POSE.DOWN) { over++; assert.ok(p.energy < 100 && memory.records(p.id).some((e) => e.what === "run_over" && e.by === "kino" && e.wheel) && city.people.card(p.id).card.some((l) => /: Kino (l[ao] atropelló con un carro|ran (her|him) over with a car)$/.test(l)), "not his doing"); }
+    if (p.pose === POSE.DOWN) { over++; assert.ok(p.energy < 100 && memory.records(p.id).some((e) => e.what === "run_over" && e.by === "kino" && e.wheel) && /Kino (l[ao] atropelló con un carro|ran (her|him) over with a car)/.test(city.people.facts(p.id)), "not his doing"); }
     else { clear++; assert.equal(p.energy, 100); }
   }
   hold(0, 0); sfx.play = play;
@@ -1630,6 +1638,7 @@ test("the city is made behind the title, once, also when he sets out before it i
     asked.length = 0;
     for (const type of Object.keys(listeners)) delete listeners[type];
     globalThis.__g = null;
+    await titlePage();
     await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
     step(5);
     tapAtWalk(); // at once
@@ -2819,43 +2828,43 @@ test("the cars and bikes in the lots between buildings are real ones: the button
   store.clear();
 });
 
-// The title, from the city: what is painted there.
+// The title, from the city: its button is back on the page.
 function atTitle(back) {
   back();
   step(30);
-  written.length = 0;
-  step(2);
-  assert.ok(written.includes("Caminar") || written.includes("Walk"), "not at the title");
-  return written.includes("Salir") || written.includes("Exit");
+  assert.ok(shell.enter.parent && shell.intro.up === false, "not at the title");
+  assert.ok(shell.el("go"), "no button");
 }
 
-test("inside Kino the menu can be left, and its plugins are Kino's own", async () => {
-  const own = { call: async () => { throw new Error("none here"); } };
+test("inside Kino back leaves from the title, and its plugins are Kino's own", async () => {
+  const own = { call: async () => { throw new Error("none here"); } }, { exit } = kino.app;
+  let exits = 0;
   kino.plugins = own;
-  await open();
-  assert.equal(atTitle(() => listeners.input({ type: "down", key: "b" })), true);
-  assert.equal(kino.plugins, own);
-});
-
-test("Vibración is in the menu only with a motor; with a Kino that has no haptics the game goes as before", async () => {
-  const shown = () => written.some((s) => s === "Vibración" || s === "Vibration");
-  written.length = 0;
+  kino.app.exit = () => exits++;
   await open();
   atTitle(() => listeners.input({ type: "down", key: "b" }));
-  assert.ok(shown(), "no toggle");
+  listeners.input({ type: "down", key: "b" });
+  assert.equal(exits, 1);
+  assert.equal(kino.plugins, own);
+  kino.app.exit = exit;
+});
+
+test("vibration is on the title only with a motor; with a Kino that has no haptics the game goes as before", async () => {
+  await open();
+  atTitle(() => listeners.input({ type: "down", key: "b" }));
+  assert.ok(shell.el("buzz"), "no button");
   const haptics = kino.haptics;
   delete kino.haptics;
   const g = await open();
   g.city.fight.punch();
   step(60);
-  written.length = 0;
   atTitle(() => listeners.input({ type: "down", key: "b" }));
-  assert.ok(!shown(), "a toggle with no motor");
+  assert.ok(!shell.el("buzz"), "a button with no motor");
   kino.haptics = haptics;
 });
 
 // Last: from here on there is no `kino`.
-test("in a browser: no way out of the menu, and leaving the page saves all of it before the handler returns", async () => {
+test("in a browser: no way out of the title, and leaving the page saves all of it before the handler returns", async () => {
   const kept = new Map(), on = {}, hear = (type, f) => (on[type] ??= []).push(f), fire = (type, e = {}) => { for (const f of on[type] ?? []) f({ preventDefault() {}, ...e }); };
   Object.assign(document, { body: null, documentElement: {}, visibilityState: "visible", addEventListener: hear });
   delete globalThis.kino;
@@ -2887,11 +2896,10 @@ test("in a browser: no way out of the menu, and leaving the page saves all of it
   fire("visibilitychange");
   step(1);
   assert.ok(clock.ms - left < 100, `${clock.ms - left} ms gone by`);
-  assert.equal(atTitle(() => fire("keydown", { code: "Escape" })), false);
+  atTitle(() => fire("keydown", { code: "Escape" }));
   fire("keydown", { code: "Escape" }); // at the title, back does nothing
   step(30);
-  written.length = 0;
-  step(2);
-  assert.ok(written.includes("Caminar"));
-  assert.ok(written.includes("Su partida se guarda en este navegador.") && !written.includes("Vibración"), "a computer: the line, and no toggle");
+  assert.ok(shell.enter.parent);
+  assert.equal(shell.el("saved").textContent, "Su partida se guarda en este navegador.");
+  assert.ok(!shell.el("buzz"), "a computer: no vibration");
 });

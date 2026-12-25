@@ -5,6 +5,7 @@ import { DOORWAY, POSE } from "../game/citizens.mjs";
 import { createTalking, HELLO } from "../game/talking.mjs";
 import { createScript } from "../game/script.mjs";
 import { pointers } from "../game/kit/touch.mjs";
+import { fakeCtx } from "./fake-2d.mjs";
 import { stationScene } from "../game/stations.mjs";
 import { standIn } from "../tools/settle_people.mjs";
 
@@ -37,12 +38,14 @@ function setup({ turns = {}, make: maker, voice = {} } = {}) {
   });
   let talked = [];
   const P = pointers({ target });
-  const talking = createTalking({ pointers: P, city: () => city, kino, health, memory: { records: () => talked }, clock: { ms: 0 }, image: "sheet", lang: "es", make: maker === undefined ? make : maker, ...voice });
+  const talking = createTalking({ pointers: P, city: () => city, kino, health, memory: { records: () => talked }, clock: { ms: 0 }, lang: "es", make: maker === undefined ? make : maker, ...voice });
   const stick = { dx: 0, dy: 0, strength: 0 };
   const run = (ms, step = 50) => { for (let i = 0; i < ms; i += step) talking.update(step, stick); };
   const texts = [];
   let measured = 0;
-  const ctx = new Proxy({ fillText: (s, x, y) => texts.push({ s, x, y }), measureText: (s) => (measured++, { width: s.length * 7 }) }, { get: (o, k) => (k in o ? o[k] : () => ({})), set: () => true });
+  const ctx = fakeCtx(7);
+  ctx.fillText = (s, x, y) => texts.push({ s, x, y });
+  ctx.measureText = (s) => (measured++, { width: s.length * 7 });
   const draw = (w = 640, h = 360) => { texts.length = 0; talking.draw(ctx, w, h); return texts.map((x) => x.s).join(" "); };
   const tap = (x, y) => { for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y }); };
   return { P, talking, person, other, rivals, target, listeners, city, kino, get measured() { return measured; }, get released() { return released; }, health, stick, run, draw, tap, texts, said, get talk() { return talk; }, get left() { return left; },
@@ -150,9 +153,9 @@ test("a first line still being thought of: their name and the dots, and then the
   const s = setup({ turns: { open: { state: "thinking", line: null, options: [] } } });
   s.talking.start(7);
   s.run(50);
-  assert.match(s.draw(), /^Maritza Martínez ?$/);
+  assert.match(s.draw(), /^MARITZA MARTÍNEZ ?$/);
   s.run(400);
-  assert.match(s.draw(), /^Maritza Martínez \.{1,3}$/);
+  assert.match(s.draw(), /^MARITZA MARTÍNEZ \.{1,3}$/);
   s.tap(320, 340);
   s.talk.turn = { state: "over", line: "Buenas.", after: null, options: [] };
   s.run(500);
@@ -200,13 +203,13 @@ test("a stranger's name is on the box once they have said it, and stays", () => 
   s.talk.trust = 0;
   s.talking.start(7);
   s.run(100);
-  assert.ok(s.draw().includes("Desconocida") && !s.draw().includes("Maritza"));
+  assert.ok(s.draw().includes("DESCONOCIDA") && !/maritza/i.test(s.draw()));
   s.talk.turn = { state: "open", line: "Me llamo Maritza.", options: [] };
   s.run(100);
-  assert.ok(s.draw().includes("Maritza Martínez"));
+  assert.ok(s.draw().includes("MARITZA MARTÍNEZ"));
   s.talk.turn = { state: "open", line: "Pues sí.", options: [] };
   s.run(100);
-  assert.ok(s.draw().includes("Maritza Martínez"));
+  assert.ok(s.draw().includes("MARITZA MARTÍNEZ"));
 });
 
 test("whoever Kino knows, a trust of 1, the story's and a script have their name at once", () => {
@@ -218,10 +221,10 @@ test("whoever Kino knows, a trust of 1, the story's and a script have their name
     s.run(100);
     return s.draw();
   };
-  assert.ok(box(0).includes("Desconocida"));
-  assert.ok(box(1).includes("Maritza Martínez"));
-  assert.ok(box(0, (s) => (s.talked = [{ what: "talked", by: "kino", n: 9, at: 0 }])).includes("Maritza Martínez"), "known by the card, however angry");
-  assert.ok(box(0, undefined, true).includes("Maritza Martínez"));
+  assert.ok(box(0).includes("DESCONOCIDA") && !/maritza|martínez/i.test(box(0)));
+  assert.ok(box(1).includes("MARITZA MARTÍNEZ"));
+  assert.ok(box(0, (s) => (s.talked = [{ what: "talked", by: "kino", n: 9, at: 0 }])).includes("MARITZA MARTÍNEZ"), "known by the card, however angry");
+  assert.ok(box(0, undefined, true).includes("MARITZA MARTÍNEZ"));
 });
 
 test("who is on top of him takes a step back, on to free pavement; who sells at a stall stays", () => {
@@ -296,7 +299,7 @@ test("the line is typed, a tap completes it, and four thumb-sized options hold a
     const s = setup();
     s.talking.start(7);
     s.run(100);
-    assert.ok(s.draw(w, h).includes("Maritza Martínez"));
+    assert.ok(s.draw(w, h).includes("MARITZA MARTÍNEZ"));
     assert.ok(!s.draw(w, h).includes("tarde."), "all at once");
     assert.equal(s.talking.buttons.length, 0);
     s.tap(w / 2, h - 100);
@@ -428,7 +431,7 @@ test("a script opens with whom the story holds, before the words are loaded, and
   assert.equal(s.given, null);
   s.run(200);
   assert.ok(s.talking.on);
-  assert.ok(s.draw().includes("Maritza Martínez"));
+  assert.ok(s.draw().includes("MARITZA MARTÍNEZ"));
   assert.ok(s.draw().includes("Oi"));
   s.tap(5, 5); s.run(300); s.draw();
   s.tap(s.talking.buttons[0].x + 5, s.talking.buttons[0].y + 5);
@@ -566,7 +569,7 @@ test("the story's people have their name on the box, a mission or not", () => {
   s.talk.trust = 0;
   s.talking.start(7);
   s.run(100);
-  assert.ok(s.draw().includes("Maritza Martínez"));
+  assert.ok(s.draw().includes("MARITZA MARTÍNEZ"));
 });
 
 test("a talk made ahead does not outlive what happens next", () => {
@@ -612,4 +615,51 @@ test("for the keys: -1 completes the line, a number takes that option and no oth
   assert.equal(s.talking.on, true);
   s.talking.key(2);
   assert.deepEqual(s.said, [2]);
+});
+
+test("the one that ends the talk is told by its kind, not its place: a small square apart, with no words", () => {
+  const options = [{ text: "Nos vemos.", kind: "bye" }, { text: "¿Qué tal?", kind: "ask" }, { text: "¿Y la casa?", kind: "ask" }];
+  const s = setup({ turns: { open: { line: "Buenas.", options } } });
+  s.talking.start(7);
+  s.tap(5, 5);
+  s.run(400);
+  const said = s.draw(767, 361);
+  assert.ok(said.includes("¿Qué tal?") && !said.includes("Nos vemos"));
+  const [bye, one, two] = s.talking.buttons;
+  assert.deepEqual([bye.w, bye.h], [44, 44]);
+  assert.ok(one.y === two.y && one.w === two.w && bye.x >= two.x + two.w && one.x < two.x, "in one row, the door last");
+  s.talking.key(0);
+  assert.deepEqual(s.said, [0], "the keys go by the number of the option");
+});
+
+test("a filled heart beats for a moment, and only repaints meanwhile; not with reduced motion", () => {
+  for (const [still, beats] of [[false, true], [true, false]]) {
+    const s = setup({ voice: { still: () => still }, turns: { open: { line: "Buenas.", options: [{ text: OPTION }] } } });
+    s.talking.call(7);
+    s.talk.trust = 0;
+    s.talking.start(7);
+    s.run(1000);
+    s.draw();
+    s.talk.trust = 1;
+    s.run(50);
+    assert.ok(s.talking.dirty, "the heart fills");
+    s.draw();
+    s.run(50);
+    assert.equal(s.talking.dirty, beats);
+    s.run(600); s.draw(); s.run(200);
+    assert.ok(!s.talking.dirty, "still again");
+  }
+});
+
+test("a stranger's box: a name not yet said is not on it, in either language", () => {
+  for (const [lang, name] of [["es", "DESCONOCIDA"], ["en", "STRANGER"]]) {
+    globalThis.kino = { device: { lang } };
+    const s = setup({ voice: { lang }, turns: { open: { line: "Buenas.", options: [{ text: "..." }] } } });
+    s.talking.call(7);
+    s.talk.trust = 0;
+    s.talking.start(7);
+    s.run(500);
+    assert.equal(s.draw(), `${name} Buenas. ...`);
+    delete globalThis.kino;
+  }
 });
