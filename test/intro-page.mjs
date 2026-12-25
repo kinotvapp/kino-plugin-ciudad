@@ -5,7 +5,7 @@ const noop = () => {};
 export const SOURCE = /<script>\r?\n([\s\S]*?)<\/script>/.exec(readFileSync(new URL("../game/index.html", import.meta.url), "utf8"))[1];
 // As in index.html: [tag, id, children].
 const TREE = [
-  ["div", "cover", [["div", "slides"], ["img", "town-pic"], ["h2", "name", [["small"], ["b"]]], ["div", "lines"], ["p", "wait"], ["button", "skip"], ["div", "veil"]]],
+  ["div", "cover", [["div", "slides"], ["img", "town-pic"], ["h2", "name", [["small"], ["b"]]], ["div", "lines"], ["p", "wait"], ["button", "next", [["span", "next-name"]]], ["button", "skip"], ["div", "veil"]]],
   ["div", "enter", [["p", "goal"], ["div", "start", [["button", "go", [["span", "go-name"]]]]], ["p", "saved"], ["div", "icons", [["button", "sound"], ["button", "buzz"]]]]],
 ];
 
@@ -67,6 +67,7 @@ export function page({ kino = true, lang = "es", store = new Map(), get, search 
     get shown() { return find(root, "slides")?.children.filter((i) => i.className === "on").map((i) => i.url).slice(-1) ?? []; }, // the top one
     tap: () => fire(cover, "click"),
     skip: () => fire(find(root, "skip"), "click"),
+    next: () => fire(find(root, "next"), "click"),
     keydown: (key, e) => { for (const f of on.keydown ?? []) f({ key, preventDefault: noop, ...e }); },
     touch: () => { for (const f of on.pointerdown ?? []) f({}); },
     /** ms go by, each timer at its time. */
