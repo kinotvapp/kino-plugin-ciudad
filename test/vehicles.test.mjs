@@ -32,7 +32,7 @@ test("sizes in world units and weights", () => {
   for (const v of VEHICLES) assert.ok(v.length > v.width && v.width <= 31, `${v.id} ${v.width}`);
   const of = (id) => VEHICLES.find((v) => v.id === id);
   assert.ok(Math.abs(of("taxi").length - 57.6) <= 0.5 && Math.abs(of("taxi").width - 31) <= 0.5);
-  assert.deepEqual(MODELS.map((id) => of(id).length), [49, 59.5, 61.5, 57, 60, 60.5, 56.7, 57.6]);
+  assert.deepEqual(MODELS.map((id) => of(id).length), [49, 57.2, 57.6, 57, 57.6, 57.6, 56.7, 57.6]);
   assert.deepEqual(["taxi", "sedan", "suv", ...MODELS].map((id) => of(id).weight), [4, 3, 1.5, 3, 0.6, 1, 0.3, 0.8, 1, 2, 0.3]);
 });
 
@@ -341,7 +341,7 @@ test("open and dented vehicles: the body stays where it is, and only the door st
     else assert.ok(p.dx < -2 && Math.abs(p.dx + (p.width - v.width) / 2) < 0.02, `${p.name}: the right side moved`);
     const right = (x1, y) => { let x = x1; while (img.at(x - 1, y) < 128) x--; return x - x1; };
     const end = (r, dir) => { // first row with art over the middle of the body
-      for (let y = dir > 0 ? r.y0 : r.y1 - 1, n = 0; ; y += dir, n++) for (let x = r.x1 - w / 2 - 5; x < r.x1 - w / 2 + 5; x++) if (img.at(x, y) >= 128) return n;
+      for (let y = dir > 0 ? r.y0 : r.y1 - 1, n = 0; ; y += dir, n++) for (let x = r.x1 - (w >> 1) - 5; x < r.x1 - (w >> 1) + 5; x++) if (img.at(x, y) >= 128) return n;
     };
     for (const dir of [1, -1]) assert.ok(Math.abs(end(p, dir) - end(old, dir)) <= 1, `${p.name}: ${dir > 0 ? "nose" : "tail"} moved`);
     // Below the mirror; the corners, where a pixel down is several across, are the ends' business.

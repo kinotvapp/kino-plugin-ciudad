@@ -51,7 +51,8 @@ TABLE = [
 POLICE = TABLE[-1]
 TRUCK_ROW = [t[0] for t in TABLE].index("delivery-truck")
 # The new models (car_paint.CELLS): id, length in world units, spawn weight. As wide as their drawing gives.
-MODELS = [("hatchback", 49, 3), ("classic", 59.5, 0.6), ("pickup", 61.5, 1), ("sport", 57, 0.3), ("jeep", 60, 0.8), ("minivan", 60.5, 1), ("crossover", 56.7, 2), ("convertible", 57.6, 0.3)]
+# None longer than the sedan: a longer one swings its corners over the kerb and into the busway's buses (traffic.mjs).
+MODELS = [("hatchback", 49, 3), ("classic", 57.2, 0.6), ("pickup", 57.6, 1), ("sport", 57, 0.3), ("jeep", 57.6, 0.8), ("minivan", 57.6, 1), ("crossover", 56.7, 2), ("convertible", 57.6, 0.3)]
 PX_UNIT = 1.96  # sheet px of a world unit, as the sedan is drawn
 PAINTED = {"sedan", "suv", "motorbike", "delivery-truck", *(m[0] for m in MODELS)}  # the game gives each its colour
 SQUEEZED = {"buseta", "delivery-truck"}  # drawn as wide for their length as on the owner sheet: the game squeezes them to their width
