@@ -45,7 +45,10 @@ for (const seed of [7, 8]) {
     if (FULL) for (const by of ["barrio", "vehicle"]) console.log(seed, Object.entries(Object.groupBy(cars, (p) => p[by].id ?? p[by])).map(([k, l]) => `${k} ${l.length}`).join(", "));
     assert.ok(cars.length >= 75 && cars.length <= 120, `${cars.length}`);
     for (const other of ["Centro", "San Cristóbal", "La Candelaria"]) for (const first of ["Chicó", "Restrepo", "Chapinero"]) assert.ok(n(other) >= 4 && n(first) > n(other), `${first} ${n(first)}, ${other} ${n(other)}`);
-    assert.ok(n("Chicó", "sedan-blue", "suv-black") >= 0.7 * n("Chicó"), "blue and black in Chicó");
+    const share = (barrio, f) => cars.filter((p) => p.barrio === barrio && f(p.vehicle)).length / n(barrio), grand = (v) => ["suv", "sport", "convertible"].includes(v.id);
+    assert.ok(share("Chicó", (v) => v.sober) >= 0.7, "dark and sober in Chicó");
+    assert.ok(share("Chicó", grand) > share("San Cristóbal", grand), "more of the sporty and big ones in Chicó");
+    for (const p of cars) if (p.vehicle.paint && p.vehicle.kind === "car") assert.ok(p.vehicle.length <= 57.65 && p.vehicle.width <= 31, `${p.at} is bigger than the map was laid out with`);
     assert.ok(n("San Cristóbal", "motorbike") / n("San Cristóbal") > 1.5 * n("", "motorbike") / cars.length, "motorbikes in San Cristóbal");
     assert.ok(n("", "motorbike") >= 5 && n("", "taxi") >= 2 && n("", "taxi") <= 12 && n("", "delivery-truck") >= 2 && n("", "delivery-truck") <= 12);
   });
@@ -102,7 +105,7 @@ for (const seed of [7, 8]) {
   });
 
   test(`parked: a car gets past each of them (seed ${seed})`, () => {
-    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES.filter((v) => v.id === "suv-black"), count: 1, seed, signals }), [a] = tr.cars; // the widest and longest car
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES.filter((v) => v.id === "pickup"), count: 1, seed, signals }), [a] = tr.cars; // the longest car
     tr.setParked(parked.list);
     let clock = 0;
     for (const p of cars) {
