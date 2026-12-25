@@ -30,6 +30,25 @@ const CELL = 2, LAWN = 1, WAITING = 12, CROSSING = 4, SLOW = 120, TURN = 2, TENT
 const KEPT = 512; // ways remembered
 const FAR = 0x7fffffff;
 
+// In a heap each number is how far, times the number of places, plus the place.
+export function push(heap, v) {
+  let i = heap.length;
+  heap.push(v);
+  for (let up; i > 0 && heap[up = (i - 1) >> 1] > v; i = up) heap[i] = heap[up];
+  heap[i] = v;
+}
+export function pop(heap) {
+  const top = heap[0], v = heap.pop(), left = heap.length;
+  let i = 0;
+  for (let k = 1; k < left; k = 2 * i + 1) {
+    if (k + 1 < left && heap[k + 1] < heap[k]) k++;
+    if (heap[k] >= v) break;
+    heap[i] = heap[k]; i = k;
+  }
+  if (left) heap[i] = v;
+  return top;
+}
+
 export function createWays({ cols, rows, kinds, lawn = () => false, waits = () => false, stops = [], tile = 32 }) {
   const size = cols * rows, nodeAt = new Int32Array(size).fill(-1), open = [];
   for (let i = 0; i < size; i++) if (kinds[i] === WALK || kinds[i] === CROSS) { nodeAt[i] = open.length; open.push(i); }
@@ -61,25 +80,6 @@ export function createWays({ cols, rows, kinds, lawn = () => false, waits = () =
     const b = nodeAt[j], straight = to[b * 4 + d] >= 0 && step(j, (d + 1) % 4) < 0 && step(j, (d + 3) % 4) < 0, far = apart(i, j);
     to[a * 4 + d] = straight ? to[b * 4 + d] : b;
     cost[a * 4 + d] = far * CELL + (far > 1 ? CROSSING : 0) + over[b] + (straight ? cost[b * 4 + d] : 0);
-  }
-
-  // In a heap each number is how far, times the number of places, plus the place.
-  function push(heap, v) {
-    let i = heap.length;
-    heap.push(v);
-    for (let up; i > 0 && heap[up = (i - 1) >> 1] > v; i = up) heap[i] = heap[up];
-    heap[i] = v;
-  }
-  function pop(heap) {
-    const top = heap[0], v = heap.pop(), left = heap.length;
-    let i = 0;
-    for (let k = 1; k < left; k = 2 * i + 1) {
-      if (k + 1 < left && heap[k + 1] < heap[k]) k++;
-      if (heap[k] >= v) break;
-      heap[i] = heap[k]; i = k;
-    }
-    if (left) heap[i] = v;
-    return top;
   }
 
   // How many cells it is from everywhere to the nearest stop, and which one that is.
