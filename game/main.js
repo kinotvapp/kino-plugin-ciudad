@@ -85,10 +85,11 @@ import { createPresence } from "./presence.mjs";
 import { createRoutines } from "./routines.mjs";
 import { createBerths, createBusetas, fleetOf } from "./buseta.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
-import { createCard } from "./card.mjs";
+import { createCard, GREET, TALK } from "./card.mjs";
+import { createFaces } from "./faces.mjs";
 import { drawStars, starsKey } from "./stars-hud.mjs";
 import { PICTURE, billsPicture, createPurse } from "./purse.mjs";
-import { createTalking, HELLO } from "./talking.mjs";
+import { createTalking } from "./talking.mjs";
 import { KINO, createVoices } from "./voice.mjs";
 import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
 import { createFilms } from "./films.mjs";
@@ -325,8 +326,14 @@ const play = (() => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
+  // Who is on the card, in the talk or in the police's box, as they are seen in the street.
+  const faces = createFaces();
+  function faceOf(id) {
+    const p = city?.people.find(id);
+    return p ? faces.faceOf(p.look, p.variant ?? 0, { uniform: city.onDuty(id) ? "police" : city.ambulance.crewOnDuty(id) ? "crew" : null }) : null;
+  }
   // The fist button claims its finger before the joystick sees it.
-  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking, named: story.isCast,
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, speaking: voices.talking, named: story.isCast, face: faceOf,
     onSay: (text, id) => { if (id === "kino") kinoSays(text); else speak(text, id, AFTER_KINO, toneOf(id), placeNear); },
     onHush: (id) => { voices.hush(id); voices.hush(KINO.id); } });
   let lift = 0;
@@ -354,8 +361,8 @@ const play = (() => {
     }
     return best;
   }
-  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), image: assets.images.sheet,
-    action: { label: t(HELLO), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
+  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), face: faceOf,
+    action: { label: (c) => t(c.hearts ? TALK : GREET), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;
@@ -717,6 +724,7 @@ const play = (() => {
     await go.pause();
     go.end();
     city = made; jumped = true; readyAt = performance.now();
+    faces.load().then(() => { uiDirty = true; }); // behind the walk: until then a silhouette
     // The normal maps come when they come, like the shine: until then all is flat.
     // Decoded off the main thread where it can be, painted a step at a time and uploaded a step a frame (topdown-gl.mjs),
     // or they freeze the game as they arrive.

@@ -29,13 +29,15 @@ async function memoryWith(...events) {
   m.clock = clock;
   return m;
 }
+// Everything the card says, on one line.
+const onCard = (card) => Object.values(card).join("|");
 const usual = await memoryWith("hit", "beat_kino");
 const full = (lang, over = {}) => describe(person, { who: rosa, look: DRESS, where, doing: "crossing", memory: usual, people: [neighbour], ...over }, lang);
 
 test("says everything, in both languages", () => {
   const es = full("es"), en = full("en");
-  assert.equal(es.card[0], "Rosa Quintero, 34 años");
-  assert.equal(en.card[0], "Rosa Quintero, 34");
+  assert.deepEqual(es.card, { name: "Rosa Quintero", under: "Panadera", day: "", hearts: 3 });
+  assert.deepEqual(en.card, { name: "Rosa Quintero", under: "Baker", day: "", hearts: 3 });
   for (const s of ["Rosa Quintero", "34 años", "mujer", "piel trigueña", "pelo largo negro", "vestido rojo", "Restrepo", "estrato 2", "andén", "droguería", "60 m al norte", "cruzando", "Kino le pegó", "Le ganó una pelea a Kino", "hace 2 días", "en el sur de la ciudad", "orgullosa", "panadera", "dos hijos", "alegre", "valiente", "salsa", "arriendo", "horno", "Canela", "usted", "sumercé", "Álvaro Ruiz"]) assert.ok(es.facts.includes(s), `es: ${s}\n${es.facts}`);
   for (const s of ["woman", "tan skin", "long black hair", "red dress", "stratum 2", "sidewalk", "60 m north", "crossing", "Kino hit her", "won a fight against Kino", "2 days ago", "proud", "baker", "Canela", "Álvaro Ruiz"]) assert.ok(en.facts.includes(s), `en: ${s}\n${en.facts}`);
   assert.ok(!es.facts.includes("azul oscuro"), "a dress hides the bottom colour");
@@ -55,7 +57,7 @@ test("a man, a visitor, somebody Kino has never met", async () => {
   const { facts, card } = full("es", { who, look: { ...DRESS, sex: "m", outfit: "pants", head: "short" }, memory: await memoryWith(), doing: "standing" });
   for (const s of ["hombre", "de pie", "tímido", "De visita", "Vive en Chicó", "Nunca ha tratado con Kino"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
   assert.doesNotMatch(facts, /mujer|quieta|tímida|vestido/);
-  assert.ok(!card.join("\n").includes("Con Kino"));
+  assert.equal(card.day, "");
 });
 
 test("within its limits, never undefined, unknown things left out", async () => {
@@ -66,8 +68,8 @@ test("within its limits, never undefined, unknown things left out", async () => 
     for (const ctx of [{ who: huge, memory: all, people: Array(40).fill(neighbour) }, { who: { first: "Ana", last: "Gil", sex: "f", age: 20 }, look: undefined, where: undefined, doing: null, memory: undefined, people: undefined }, { where: { near: [] }, who: { ...rosa, speech: {}, traits: [], job: {} }, look: {} }, {}]) {
       const { card, facts } = full(lang, ctx);
       assert.ok(facts.length <= 1400, `${facts.length}`);
-      assert.ok(card.length >= 1 && card.length <= 7 && card.every((l) => l.length > 0 && l.length <= 48), card.join("|"));
-      assert.doesNotMatch(facts + card.join(" "), /undefined|null|NaN|\[object|: *\.|  /);
+      assert.ok(card.name && card.day.length <= 81, onCard(card));
+      assert.doesNotMatch(facts + onCard(card), /undefined|null|NaN|\[object|: *\.|  /);
       assert.ok(facts.includes(ctx.who?.first ?? "Rosa"));
     }
   }
@@ -96,16 +98,16 @@ test("what they are doing", () => {
   for (const d of DOING) assert.ok(full("es", { doing: d }).facts.length);
 });
 
-test("a brawl, a chase and lying unconscious, as the card says them", () => {
+test("a brawl, a chase and lying unconscious, as the facts say them; none of it is on the card", () => {
   const freddy = { ...neighbour, id: 90, first: "Freddy" }, line = (lang, over) => full(lang, { people: [neighbour, freddy], ...over });
-  for (const [lang, doing, says, tells] of [["es", "fighting", "Peleando con Freddy", "En este momento está peleando con Freddy"], ["en", "fighting", "Fighting with Freddy", "At this moment she is fighting with Freddy"],
-    ["es", "unconscious", "Inconsciente", "está inconsciente"], ["en", "unconscious", "Unconscious", "she is unconscious"],
-    ["es", "going after Kino", "Persiguiendo a Kino", "está persiguiendo a Kino"], ["en", "going after Kino", "Going after Kino", "she is going after Kino"]]) {
+  for (const [lang, doing, tells] of [["es", "fighting", "En este momento está peleando con Freddy"], ["en", "fighting", "At this moment she is fighting with Freddy"],
+    ["es", "unconscious", "está inconsciente"], ["en", "unconscious", "she is unconscious"],
+    ["es", "going after Kino", "está persiguiendo a Kino"], ["en", "going after Kino", "she is going after Kino"]]) {
     const { card, facts } = line(lang, { doing, rival: 90 });
-    assert.ok(card.some((l) => l.startsWith(says + " · ")), card.join(" | "));
+    assert.equal(card.day, "");
     assert.ok(facts.includes(tells), facts);
   }
-  assert.match(line("es", { doing: "fighting", rival: 91 }).card.join(" | "), /Peleando con alguien del barrio/, "nobody we know");
+  assert.match(line("es", { doing: "fighting", rival: 91 }).facts, /peleando con alguien del barrio/, "nobody we know");
 });
 
 test("what they are doing, from the real people", async () => {
@@ -128,8 +130,7 @@ test("at a landmark they are there, not 0 m away", () => {
   assert.ok(es.facts.includes("Está en la plaza."), es.facts);
   assert.equal(es.facts.split("en la plaza").length, 2, "said once");
   assert.ok(en.facts.includes("She is at the plaza."), en.facts);
-  assert.ok(es.card.includes("En la plaza") && en.card.includes("At the plaza"), es.card.join("|"));
-  assert.doesNotMatch(es.facts + es.card + en.facts + en.card, /\b0 m/);
+  assert.doesNotMatch(es.facts + en.facts, /\b0 m/);
 });
 
 test("English reads in full sentences", () => {
@@ -177,7 +178,7 @@ test("no doubled punctuation nor line breaks from the data", async () => {
   const who = { ...rosa, first: "Rosa\n", story: both("¿Volverá el perro?", "Will the dog come back?"), wish: both("¡Ganar!", "To win!") };
   for (const lang of ["es", "en"]) {
     const { facts, card } = full(lang, { who, memory: m, where: { ...where, zone: { ...ZONE, about: both("Casas.\n\nTiendas…", "Houses.\nShops…") } } });
-    assert.doesNotMatch(facts + card.join(" "), /[?!…]\.|\n|  /);
+    assert.doesNotMatch(facts + onCard(card), /[?!…]\.|\n|  /);
   }
 });
 
@@ -189,9 +190,7 @@ test("home, marriage and favourites, in both languages", () => {
   const es = full("es", { who: settled, people: [neighbour, julian] }), en = full("en", { who: settled, people: [neighbour, julian] });
   for (const s of ["Está casada con Julián Peña.", "Vive en la Calle 16 # 11-34, la casa amarilla de dos pisos, a una cuadra de la panadería, en San Cristóbal, estrato 2.", "Su color favorito es el rojo, su animal favorito, el perro, y su comida favorita, el ajiaco.", "Le gusta: la salsa.", "Conoce a sus vecinos: Álvaro Ruiz."]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
   for (const s of ["She is married to Julián Peña.", "Lives at Calle 16 # 11-34, the yellow two-storey house, 1 block from the bakery, in San Cristóbal, stratum 2.", "Her favourite colour is red, her favourite animal is the dog and her favourite food is ajiaco.", "Likes: salsa music."]) assert.ok(en.facts.includes(s), `${s}\n${en.facts}`);
-  assert.deepEqual([es.card[1], es.card[2], es.card[6]], ["Panadera · casada", "Vive en San Cristóbal · Calle 16 # 11-34", "Le gustan: el rojo · el perro · el ajiaco"]);
-  assert.deepEqual([en.card[1], en.card[2], en.card[6]], ["Baker · married", "Lives in San Cristóbal · Calle 16 # 11-34", "Likes: red · the dog · ajiaco"]);
-  assert.equal(es.card.length, 7);
+  for (const card of [es.card, en.card]) assert.doesNotMatch(onCard(card), /casada|married|Calle 16|ajiaco|salsa|34/, "none of it is on the card");
 });
 
 test("single, a spouse not at hand, no plate, one favourite, a long plate", () => {
@@ -200,12 +199,10 @@ test("single, a spouse not at hand, no plate, one favourite, a long plate", () =
   assert.ok(es.facts.includes("Es soltero y vive solo.") && en.facts.includes("He is single and lives alone."), es.facts);
   assert.ok(es.facts.includes("Vive en la casa amarilla") && en.facts.includes("Lives in the yellow"), es.facts);
   assert.ok(es.facts.includes("Su comida favorita es el ajiaco.") && en.facts.includes("His favourite food is ajiaco."), es.facts);
-  assert.deepEqual([es.card[1], es.card[2], es.card.at(-1)], ["Soltero", "Vive en San Cristóbal", "Le gustan: el ajiaco"]);
+  assert.equal(es.card.under, "", "no trade, no line");
   assert.ok(full("es", { who: { ...settled, spouse: 1234 } }).facts.includes("Está casada."));
   const alley = full("es", { who: { ...settled, lives: { ...settled.lives, address: { plate: "Callejón La Esperanza # 6" } } } });
   assert.ok(alley.facts.includes("Vive en el Callejón La Esperanza # 6, en San Cristóbal"), alley.facts);
-  const long = full("es", { who: { ...settled, visitor: true, lives: { ...settled.lives, address: { plate: "Avenida Circunvalar # 11-43" } } } });
-  assert.equal(long.card[2], "De visita; vive en San Cristóbal");
 });
 
 test("the street they are on, and the outskirts", () => {
@@ -213,6 +210,21 @@ test("the street they are on, and the outskirts", () => {
   assert.ok(full("es", { where: out }).facts.includes("Ahora está en Restrepo, en la Calle 16 con Carrera 7, a las afueras, al sur de la ciudad, en el andén."), full("es", { where: out }).facts);
   assert.ok(full("en", { where: out }).facts.includes("Right now she is in Restrepo, on Calle 16 with Carrera 7, on the southern outskirts, on the sidewalk."), full("en", { where: out }).facts);
   assert.ok(full("es", { where: { ...where, zone: { ...ZONE, outskirts: true } } }).facts.includes("a las afueras"));
+});
+
+test("who has no trade has that instead, in a word or two", () => {
+  for (const [kind, age, es, en] of [["retired", 70, "Pensionada", "Retired"], ["seeking", 30, "Busca trabajo", "Looking for work"], ["study", 20, "Estudiante", "Student"], ["home", 40, "Del hogar", "Homemaker"], [undefined, 9, "Niña", "Child"]]) {
+    const who = { ...rosa, age, job: { kind, title: both("busca trabajo de panadera", "looking for work as a baker") } };
+    assert.deepEqual([full("es", { who }).card.under, full("en", { who }).card.under], [es, en]);
+  }
+});
+
+test("a stranger's card: no name, trade, home, age in years nor private matter, in either language", () => {
+  const who = { ...settled, family: both("dos hijos", "two children") };
+  for (const [lang, card] of [["es", { name: "Desconocida", under: "Unos 30 años", day: "", hearts: 0 }], ["en", { name: "Stranger", under: "About 30", day: "", hearts: 0 }]]) {
+    assert.deepEqual(full(lang, { who, trust: 0 }).card, card);
+    assert.equal(full(lang, { who: { ...who, sex: "m" }, trust: 0 }).card.name, lang === "es" ? "Desconocido" : "Stranger");
+  }
 });
 
 test("when it does not all fit, tastes go before who, home, Kino and what is on their mind", () => {
@@ -238,17 +250,8 @@ test("the day and the hour, noon and midnight included", () => {
   }
 });
 
-test("the card adds the hour where it fits, and nothing without a clock", () => {
-  const now = clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon");
-  assert.equal(full("es", { now }).card[3], "Cruzando la calle · Restrepo · 4:20 p. m.");
-  assert.equal(full("en", { now }).card[3], "Crossing the street · Restrepo · 4:20 pm");
-  assert.equal(full("es", { now, doing: null, where: undefined }).card[3], "4:20 p. m.");
-  const far = { ...where, zone: { ...ZONE, name: both("El Barrio de Nombre Muy Largo", "A Very Long Neighbourhood Name") } };
-  assert.equal(full("es", { now, where: far }).card[3], "Cruzando la calle");
-  for (const missing of [undefined, null]) {
-    const { card, facts } = full("es", { now: missing });
-    assert.doesNotMatch(facts + card.join(" "), /Es martes|p\. m\./);
-  }
+test("without a clock the day and the hour are not told", () => {
+  for (const now of [undefined, null]) assert.doesNotMatch(full("es", { now }).facts, /Es martes|p\. m\./);
 });
 
 test("two landmarks at 0 m: they are at the first, the other is not told", () => {
@@ -270,12 +273,10 @@ test("article and number of every kind of street", () => {
   }
 });
 
-test("a cut card line drops the whole item, and never ends in an article", () => {
-  const tastes = { colour: "el azul turquesa", animal: "el perro criollo", food: "la bandeja paisa" };
-  assert.equal(full("es", { who: { ...rosa, favourites: tastes } }).card.at(-1), "Le gustan: el azul turquesa · el perro criollo");
-  const likes = "salir a caminar por todo el centro y por la plaza";
-  const line = full("es", { who: { ...rosa, likes } }).card.at(-1);
-  assert.equal(line, "Le gusta: salir a caminar por todo el centro…");
+test("a day line too long is cut between words, and never ends in an article", async () => {
+  const long = { ...neighbour, id: 7001, first: `${"Federico ".repeat(8)}de la Santísima Trinidad` };
+  const { card } = full("es", { memory: await struck(7001, "hit"), people: [long] });
+  assert.ok(card.day.length <= 81 && card.day.endsWith("…") && !/ (de|la)…$/.test(card.day), card.day);
 });
 
 test("the ground and the landmark of the same kind are one place", () => {
@@ -316,10 +317,7 @@ test("how they feel and why, agreeing with their sex", async () => {
     assert.ok(a.facts.includes(es), a.facts);
     assert.ok(a.facts.includes("Está triste por la pelea con Kino."), a.facts);
     assert.ok(b.facts.includes(en) && b.facts.includes("sad about the fight with Kino"), b.facts);
-    assert.deepEqual([a.card[1], b.card[1]], [line, enLine]);
-    assert.equal(a.card.length, 7);
-    assert.ok(!a.card.join("|").includes("Triste"), "one mood on the card");
-    assert.ok(!a.card.join("|").includes("Con Kino"));
+    assert.deepEqual([a.card.day, b.card.day], [line, enLine], "one mood on the card");
   }
 });
 
@@ -339,7 +337,7 @@ test("sad for their partner, named when at hand", async () => {
     const a = full("es", { who: wife, memory, people }), b = full("en", { who: wife, memory, people });
     assert.ok(a.facts.includes(es), a.facts);
     assert.ok(b.facts.includes(en), b.facts);
-    assert.equal(a.card[1], line);
+    assert.equal(a.card.day, line);
     assert.ok(a.facts.includes("Habla bajito y sin muchas ganas."), a.facts);
   }
   const husband = full("es", { who: { ...wife, sex: "m" }, memory, people: [spouseOf("f", "Luz")] });
@@ -350,7 +348,7 @@ test("angry or scared is never said to like him", async () => {
   const memory = await fresh(["hit", "beat_kino"]);
   const { facts, card } = full("es", { memory });
   assert.ok(facts.includes("Está brava con Kino") && facts.includes("orgullosa"), facts);
-  assert.doesNotMatch(facts + card.join("|"), /le cae bien/);
+  assert.doesNotMatch(facts + onCard(card), /le cae bien/);
 });
 
 test("pets, and the grass", () => {
@@ -383,9 +381,9 @@ test("what another citizen did is named, and is not Kino's", async () => {
     const a = full("es", { who, memory, people: [freddy] }), b = full("en", { who, memory, people: [freddy] });
     assert.ok(a.facts.includes(es), a.facts);
     assert.ok(b.facts.includes(en), b.facts);
-    assert.equal(a.card[1], line);
+    assert.equal(a.card.day, line);
     for (const s of ["Nunca ha tratado con Kino.", "También recuerda: Freddy le pegó (en el parque, hace un rato).", "Está triste por la pelea con Freddy.", "habla de Freddy"]) assert.ok(a.facts.includes(s), `${s}\n${a.facts}`);
-    assert.doesNotMatch(a.facts + a.card.join("|"), /De Kino recuerda|Con Kino|Kino le/);
+    assert.doesNotMatch(a.facts + onCard(a.card), /De Kino recuerda|Con Kino|Kino le/);
   }
 });
 
@@ -393,7 +391,7 @@ test("somebody not at hand is someone of the neighbourhood", async () => {
   const memory = await struck(5555, "hit", "beat_kino");
   const es = full("es", { memory }), en = full("en", { memory });
   for (const s of ["Le tiene rabia a alguien del barrio, que le pegó", "Le ganó una pelea a alguien del barrio", "Alguien del barrio le pegó"]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
-  assert.equal(es.card[1], "Brava con alguien del barrio");
+  assert.equal(es.card.day, "Brava con alguien del barrio");
   assert.ok(en.facts.includes("angry at another neighbour"), en.facts);
   assert.doesNotMatch(es.facts, /orgullosa/);
 });
@@ -401,9 +399,8 @@ test("somebody not at hand is someone of the neighbourhood", async () => {
 test("Kino still counts beside somebody else's blow", async () => {
   const memory = await struck(7001, "hit");
   memory.note(person.id, "talked", "el parque");
-  const { facts, card } = full("es", { memory, people: [freddy] });
+  const { facts } = full("es", { memory, people: [freddy] });
   assert.ok(facts.includes("De Kino recuerda: Habló con Kino") && facts.includes("Kino le cae bien."), facts);
-  assert.ok(card.includes("Con Kino: le cae bien"), card.join("|"));
 });
 
 test("a favourite that says «su» is joined like any other", () => {
@@ -429,7 +426,7 @@ test("no blow is told when there was none", async () => {
   const a = full("es", { who: wife, memory, people }), b = full("en", { who: wife, memory, people });
   assert.ok(a.facts.includes("Está triste: William, su esposo, se metió en una pelea."), a.facts);
   assert.ok(b.facts.includes("She is sad: William, her husband, got into a fight."), b.facts);
-  assert.equal(a.card[1], "Triste: William se metió en una pelea");
+  assert.equal(a.card.day, "Triste: William se metió en una pelea");
   assert.ok(full("es", { who: wife, memory, people: [] }).facts.includes("Está triste: su pareja se metió en una pelea."));
 });
 
@@ -452,9 +449,9 @@ test("widowed: who they lost is said, and nothing supposes them alive", async ()
   assert.ok(es.facts.includes("Perdió a su esposo, William, en el lago."), es.facts);
   assert.ok(es.facts.includes("Está de luto."), es.facts);
   assert.ok(en.facts.includes("She lost her husband, William, in the lake.") && en.facts.includes("She is in mourning."), en.facts);
-  assert.doesNotMatch(es.facts + es.card.join("|"), /casada|soltera|su esposo William|al mar|le pegaron|se metió/);
+  assert.doesNotMatch(es.facts + onCard(es.card), /casada|soltera|su esposo William|al mar|le pegaron|se metió/);
   assert.doesNotMatch(en.facts, /married|single|to the sea|was hit/);
-  assert.deepEqual(es.card.slice(1, 3), ["Perdió a su esposo, William", "Panadera · viuda"]);
+  assert.deepEqual([es.card.day, es.card.under], ["Perdió a su esposo, William", "Panadera"]);
   assert.equal(es.facts.split("ahogó").length, 1);
   memory.clock.t += 80 * HOUR;
   const later = full("es", { who, memory, people });
@@ -505,12 +502,10 @@ test("who drowned is not a neighbour she knows, and mourning is said by itself",
 
 test("the feeling about Kino is told even with nothing of his to remember", async () => {
   const ctx = await widowOf();
-  const { facts, card } = full("es", ctx);
+  const { facts } = full("es", ctx);
   assert.ok(facts.includes("Desconfía de Kino."), facts);
-  assert.ok(card.includes("Con Kino: desconfía") || card.length === 7, card.join("|"));
   const memory = await memoryWith();
   memory.note(person.id, "neighbour_drowned", "el lago", 7001);
-  assert.ok(full("es", { memory }).card.includes("Con Kino: desconfía"));
   assert.doesNotMatch(full("es", { memory }).facts, /Nunca ha tratado con Kino/);
 });
 
@@ -559,14 +554,13 @@ test("the date is always told, and when their birthday is", async () => {
   for (const [day, es, en] of [[188, "Cumple años en 7 días.", "Birthday in 7 days."], [194, "Cumple años mañana.", "Birthday tomorrow."], [187, "Cumple años el 16 de julio.", "Birthday on 16 July."], [196, "Cumple años el 16 de julio.", "Birthday on 16 July."]]) {
     const d = await dated(day);
     assert.ok(d.es().facts.includes(es) && d.en().facts.includes(en), `${day} ${d.es().facts}`);
-    assert.doesNotMatch(d.es().card.join("|"), /cumple/);
+    assert.doesNotMatch(d.es().card.day, /cumple/);
   }
 });
 
 test("their age goes up on each birthday since day 0", async () => {
   for (const [day, age] of [[194, 40], [195, 41], [196, 41], [555, 42]]) {
     const d = await dated(day);
-    assert.equal(d.es().card[0], `Rosa Quintero, ${age} años`);
     assert.ok(d.es().facts.includes(`una mujer de ${age} años`) && d.en().facts.includes(`${age} years old`), `${day}`);
   }
 });
@@ -574,15 +568,15 @@ test("their age goes up on each birthday since day 0", async () => {
 test("on the day: happy, and the card says it", async () => {
   const d = await dated(195);
   const es = d.es(), en = d.en();
-  assert.equal(es.card[1], "¡Hoy cumple 41 años!");
-  assert.equal(en.card[1], "Turns 41 today!");
+  assert.equal(es.card.day, "¡Hoy cumple 41 años!");
+  assert.equal(en.card.day, "Turns 41 today!");
   assert.ok(es.facts.includes("Hoy es su cumpleaños: cumple 41 años.") && es.facts.includes("Está feliz.") && es.facts.includes("Habla con una sonrisa."), es.facts);
   assert.ok(en.facts.includes("Today is her birthday: she turns 41.") && en.facts.includes("She is happy."), en.facts);
 });
 
 test("on the spouse's day", async () => {
   const d = await dated(325);
-  assert.equal(d.es().card[1], "Contenta: hoy cumple años Diana");
+  assert.equal(d.es().card.day, "Contenta: hoy cumple años Diana");
   assert.ok(d.es().facts.includes("Está contenta: hoy cumple años su esposa, Diana."), d.es().facts);
   assert.ok(d.en().facts.includes("She is glad: it is her wife Diana's birthday."), d.en().facts);
 });
@@ -594,7 +588,7 @@ test("struck on their birthday they say so", async () => {
   assert.ok(es.facts.includes("Está brava con Kino: Kino le pegó, ¡y en su cumpleaños!"), es.facts);
   assert.ok(en.facts.includes("She is angry at Kino: Kino hit her, and on her birthday!"), en.facts);
   assert.doesNotMatch(es.facts, /Está feliz|sonrisa/);
-  assert.deepEqual(es.card.slice(1, 3), ["¡Hoy cumple 41 años!", "Brava con Kino"]);
+  assert.equal(es.card.day, "Brava con Kino", "one line: anger before the birthday");
   const before = await dated(194);
   before.memory.note(person.id, "hit");
   assert.ok(!before.es().facts.includes("cumpleaños!"));
@@ -618,13 +612,13 @@ test("no joy said beside mourning, fear or anger", async () => {
   const angry = await dated(325);
   angry.memory.note(person.id, "hit");
   assert.doesNotMatch(angry.es().facts, /Está contenta|hoy cumple años/);
-  assert.equal(angry.es().card[1], "Brava con Kino");
+  assert.equal(angry.es().card.day, "Brava con Kino");
 });
 
 test("their own day and their partner's are not mistaken", async () => {
   const own = (await dated(195)).es(), theirs = (await dated(325)).es();
-  assert.doesNotMatch(own.facts + own.card.join("|"), /Contenta|contenta/);
-  assert.doesNotMatch(theirs.card.join("|"), /¡Hoy/);
+  assert.doesNotMatch(own.facts + onCard(own.card), /Contenta|contenta/);
+  assert.doesNotMatch(onCard(theirs.card), /¡Hoy/);
   assert.ok(own.facts.includes("Habla con una sonrisa."));
   assert.doesNotMatch(theirs.facts, /sonrisa/);
 });
@@ -646,19 +640,17 @@ test("a couple born the same day: said once", async () => {
   const es = d.es(), en = d.en();
   assert.ok(es.facts.includes("Hoy cumplen años los dos: cumple 41 años."), es.facts);
   assert.ok(en.facts.includes("They both have a birthday today: she turns 41."), en.facts);
-  assert.doesNotMatch(es.facts + es.card.join("|"), /Está contenta|Contenta|Hoy es su cumpleaños/);
-  assert.deepEqual([es.card[1], en.card[1]], ["¡Hoy cumplen años los dos!", "Both have a birthday today!"]);
+  assert.doesNotMatch(es.facts + onCard(es.card), /Está contenta|Contenta|Hoy es su cumpleaños/);
+  assert.deepEqual([es.card.day, en.card.day], ["¡Hoy cumplen años los dos!", "Both have a birthday today!"]);
 });
 
-test("a robbery seen names who was robbed; who is without money says so on the card, never how much", async () => {
+test("a robbery seen names who was robbed; the card says nothing of money", async () => {
   const memory = await memoryWith();
   memory.note(person.id, "saw_robbery", "el parque", 7001);
   assert.ok(full("es", { memory, people: [freddy] }).facts.includes("Vio a Kino robar a Freddy (en el parque"), full("es", { memory, people: [freddy] }).facts);
   assert.ok(full("en", { memory, people: [freddy] }).facts.includes("She saw Kino rob Freddy"));
   assert.ok(full("es", { memory }).facts.includes("Vio a Kino robar a alguien del barrio"));
-  assert.ok(full("es", { broke: true }).card.includes("Le robaron, anda sin un peso"));
-  assert.ok(full("en", { broke: true }).card.includes("Got robbed, not a peso left"));
-  assert.ok(!full("es").card.some((line) => /peso/.test(line)));
+  assert.doesNotMatch(onCard(full("es", { memory }).card), /peso|rob/);
 });
 
 test("their car dented: said in both languages, of her and of him, with anger or fear", async () => {
@@ -685,19 +677,12 @@ test("beside their car: said so", () => {
   assert.ok(full("en", { doing: "by their vehicle" }).facts.includes("by her vehicle"));
 });
 
-test("what they are at that hour is said while nothing else is going on, whole or without its end, with the hour if it fits", () => {
-  const clock = createClock({ storage: { get: async () => null, set: async () => {} }, start: 750 }), to = both("Va para la panadería, a comer pan", "On her way to the bakery, to buy bread");
-  const line = (stage, over = {}, lang = "es") => full(lang, { stage, doing: "walking", now: clock, ...over });
-  assert.ok(line(to).card.includes("Va para la panadería, a comer pan · 12:30 p. m."), line(to).card.join("\n"));
-  assert.ok(line(to).facts.includes("Va para la panadería, a comer pan."));
-  const full48 = both("Va para la droguería, a reclamar una fórmula", "x");
-  assert.ok(line(full48).card.includes("Va para la droguería, a reclamar una fórmula"), "with no room for the hour");
-  assert.ok(line(to, {}, "en").card.some((l) => l.startsWith("On her way to the bakery")));
-  const long = both("Está conversando con los vecinos, cerca de la casa", "x");
-  assert.ok(line(long).card.some((l) => l.startsWith("Está conversando con los vecinos ·")), line(long).card.join("\n"));
-  assert.ok(line(both("Cenando", "x")).card.includes("Cenando · Restrepo · 12:30 p. m."));
-  for (const doing of ["fighting Kino", "unconscious"]) assert.ok(!line(to, { doing }).card.join().includes("panadería,"), doing);
-  assert.ok(line(null).card.includes("Caminando · Restrepo · 12:30 p. m."));
+test("what they are at that hour is said in the facts while nothing else is going on, never on the card", () => {
+  const to = both("Va para la panadería, a comer pan", "On her way to the bakery, to buy bread");
+  const line = (over = {}, lang = "es") => full(lang, { stage: to, doing: "walking", ...over });
+  assert.ok(line().facts.includes("Va para la panadería, a comer pan."));
+  assert.doesNotMatch(onCard(line().card), /panadería,/);
+  for (const doing of ["fighting Kino", "unconscious"]) assert.ok(!line({ doing }).facts.includes("panadería,"), doing);
 });
 
 test("run over by Kino, or their car stolen: the card's text names him, in both languages, of her and of him; by another car it does not", async () => {
@@ -714,7 +699,7 @@ test("run over by Kino, or their car stolen: the card's text names him, in both 
     for (const text of [`${es} (`, mood]) assert.ok(a.includes(text), `${text} | ${a}`);
     for (const text of [`${en} (`, moodEn]) assert.ok(b.includes(text), `${text} | ${b}`);
     const line = nerve === "shy" ? [`Con miedo: ${es}`, `Afraid: ${en}`] : [`${sex === "f" ? "Brava" : "Bravo"}: ${es}`, `Angry: ${en}`];
-    assert.ok(full("es", { who, memory }).card.includes(line[0]) && full("en", { who, memory }).card.includes(line[1]), full("es", { who, memory }).card.join(" | "));
+    assert.deepEqual([full("es", { who, memory }).card.day, full("en", { who, memory }).card.day], line);
   }
   for (const by of ["kino", null]) {
     const memory = await memoryWith();
@@ -743,25 +728,13 @@ const stages = async (events, over, lang, nowMs) => {
   return [of(0), of(1), of(2), of(3), of];
 };
 
-test("the card shows what he has learnt: married, on their birthday", async () => {
+test("the card shows what he has learnt, by stages", async () => {
   const ms = yearDayOf(person.id) * DAY + DAY / 2, now = { ...clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), ms };
-  for (const [lang, expected] of [
-    ["es", [
-      ["Mujer de unos 40 años", "Caminando · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: le cae bien"],
-      ["Rosa Quintero, 35 años", "¡Hoy cumple 35 años!", "Panadera", "Vive en San Cristóbal", "Va para la panadería · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: conocida"],
-      ["Rosa Quintero, 35 años", "¡Hoy cumple 35 años!", "Panadera · casada", "Vive en San Cristóbal · Calle 16 # 11-34", "Va para la panadería · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: de confianza"],
-      ["Rosa Quintero, 35 años", "¡Hoy cumple 35 años!", "Panadera · casada", "Vive en San Cristóbal · Calle 16 # 11-34", "Va para la panadería · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: amiga"],
-    ]],
-    ["en", [
-      ["Woman, about 40", "Walking · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: likes him"],
-      ["Rosa Quintero, 35", "Turns 35 today!", "Baker", "Lives in San Cristóbal", "Heading to the bakery · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: knows him"],
-      ["Rosa Quintero, 35", "Turns 35 today!", "Baker · married", "Lives in San Cristóbal · Calle 16 # 11-34", "Heading to the bakery · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: trusts him"],
-      ["Rosa Quintero, 35", "Turns 35 today!", "Baker · married", "Lives in San Cristóbal · Calle 16 # 11-34", "Heading to the bakery · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: friend"],
-    ]],
-  ]) {
+  for (const [lang, stranger, job, birthday] of [["es", ["Desconocida", "Unos 40 años"], "Panadera", "¡Hoy cumple 35 años!"], ["en", ["Stranger", "About 40"], "Baker", "Turns 35 today!"]]) {
     const [a, b, c, d, of] = await stages([], { now }, lang, ms);
-    assert.deepEqual([a, b, c, d].map((x) => x.card), expected);
-    assert.equal(of(0, { named: true }).card[0], expected[1][0]);
+    const known = (hearts) => ({ name: "Rosa Quintero", under: job, day: birthday, hearts });
+    assert.deepEqual([a, b, c, d].map((x) => x.card), [{ name: stranger[0], under: stranger[1], day: "", hearts: 0 }, known(1), known(2), known(3)]);
+    assert.deepEqual(of(0, { named: true }).card, { name: "Rosa Quintero", under: stranger[1], day: "", hearts: 0 });
     assert.equal(of(0, { named: true }).facts, a.facts);
     assert.ok(a.facts.includes(lang === "es" ? "Hoy es su cumpleaños" : "Today is her birthday"), "a birthday of today is always said");
     assert.deepEqual(d.facts, of(null).facts);
@@ -772,7 +745,7 @@ test("the facts and the card keep what he has not been told", async () => {
   const secrets = ["Julián", "Samuel", "Sara", "Calle 16", "Canela", "arriendo", "horno"];
   const now = { ...clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), ms: (yearDayOf(person.id) + 20) * DAY };
   const [a, b, c, d, of] = await stages(["talked"], { now }, "es");
-  for (const x of [a, b]) for (const s of secrets) assert.ok(!(x.facts + x.card.join("|")).includes(s), `${s}\n${x.facts}`);
+  for (const x of [a, b]) for (const s of secrets) assert.ok(!(x.facts + onCard(x.card)).includes(s), `${s}\n${x.facts}`);
   for (const s of ["Oficio", "Le gusta: la salsa", "Conoce a sus vecinos", "Cumple años"]) assert.ok(!a.facts.includes(s) && b.facts.includes(s), `${s}\n${a.facts}\n${b.facts}`);
   for (const s of ["Rosa Quintero", "Vive en San Cristóbal", "piel trigueña", "alegre", "Trata de usted", "sumercé", "color favorito", "Ahora está", "Va para la panadería", "Habló con Kino"]) assert.ok(a.facts.includes(s), `${s}\n${a.facts}`);
   for (const s of ["Está casada con Julián Peña", "Familia: dos hijos", "Calle 16", "estrato 2"]) assert.ok(!b.facts.includes(s) && c.facts.includes(s), `${s}\n${c.facts}`);
@@ -784,22 +757,13 @@ test("whoever lost their partner does not name them until trusted", async () => 
   const m = await memoryWith("talked");
   m.note(person.id, "neighbour_drowned", ZONE.name, julian.id);
   const of = (lang, trust) => full(lang, { who: paired, people: [neighbour, julian], memory: m, doing: "walking", trust });
-  for (const [lang, mourning, lost, first, job, home, near] of [
-    ["es", "Está de luto", "Perdió a su esposo, Julián", "Mujer de unos 30 años", "Panadera", "Vive en San Cristóbal", "Cerca: la droguería (60 m)"],
-    ["en", "She is in mourning", "She lost her husband, Julián", "Woman, about 30", "Baker", "Lives in San Cristóbal", "Nearby: the drugstore (60 m)"],
+  for (const [lang, mourning, lost, stranger, job] of [
+    ["es", "Está de luto", "Perdió a su esposo, Julián", ["Desconocida", "Unos 30 años"], "Panadera"],
+    ["en", "She is in mourning", "She lost her husband, Julián", ["Stranger", "About 30"], "Baker"],
   ]) {
-    const name = lang === "es" ? "Rosa Quintero, 34 años" : "Rosa Quintero, 34", walking = lang === "es" ? "Caminando · Restrepo" : "Walking · Restrepo";
-    const widow = `${job} · ${lang === "es" ? "viuda" : "widowed"}`, address = `${home} · Calle 16 # 11-34`, kino = lang === "es" ? "Con Kino: " : "With Kino: ";
-    const words = lang === "es" ? ["le da lo mismo", "conocida", "de confianza", "amiga"] : ["indifferent", "knows him", "trusts him", "friend"];
-    const cards = [0, 1, 2, 3].map((t) => of(lang, t).card), tail = cards.map((c) => c.filter((l) => l.startsWith(kino)));
-    assert.deepEqual(cards.map((c) => c.filter((l) => !l.startsWith(kino))), [
-      [first, mourning, walking, near],
-      [name, mourning, job, home, walking, near],
-      [name, lost, widow, address, walking, near],
-      [name, lost, widow, address, walking, near],
-    ]);
-    assert.deepEqual(tail, words.map((w) => [kino + w]));
-    for (const t of [0, 1]) assert.ok(!(of(lang, t).facts + of(lang, t).card.join("|")).includes("Julián"));
+    const card = (hearts, day) => ({ name: "Rosa Quintero", under: job, day, hearts });
+    assert.deepEqual([0, 1, 2, 3].map((t) => of(lang, t).card), [{ name: stranger[0], under: stranger[1], day: "", hearts: 0 }, card(1, mourning), card(2, lost), card(3, lost)]);
+    for (const t of [0, 1]) assert.ok(!(of(lang, t).facts + onCard(of(lang, t).card)).includes("Julián"));
     assert.ok(!of(lang, 2).facts.includes("Julián"), "whom they lost is told to a friend");
     assert.equal(of(lang, 3).facts, of(lang, null).facts);
   }
@@ -810,40 +774,32 @@ test("a partner who is only hurt is not named either", async () => {
   m.note(person.id, "hit", ZONE.name, julian.id);
   for (const trust of [0, 1]) {
     const { card, facts } = full("es", { who: paired, people: [julian], memory: m, trust });
-    assert.doesNotMatch(facts + card.join("|"), /Julián/);
+    assert.doesNotMatch(facts + onCard(card), /Julián/);
   }
 });
 
 const onDay = { ...clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), ms: yearDayOf(person.id) * DAY + DAY / 2 };
 const memoryAt = async (ms, ...by) => { const m = await memoryWith(); m.clock.t = ms; for (const who of by) m.note(person.id, "hit", ZONE.name, who); return m; };
 
-test("a robbery is not told on a stranger's card", () => {
-  for (const [lang, line] of [["es", "Le robaron, anda sin un peso"], ["en", "Got robbed, not a peso left"]]) {
-    assert.ok(!full(lang, { broke: true, trust: 0 }).card.includes(line));
-    assert.ok(full(lang, { broke: true, trust: 1 }).card.includes(line));
-  }
-});
-
-test("the mood is that of the second line, or none", async () => {
+test("the mood is what is seen; its line is from the first stage on", async () => {
   let twin = 0;
   while (twin === person.id || yearDayOf(twin) !== yearDayOf(person.id)) twin++;
   const who = { ...paired, spouse: twin }, people = [{ ...julian, id: twin }];
   for (const [by, over, lines] of [
-    [[], {}, [[null], ["happy", "¡Hoy cumple 35 años!"], ["happy", "¡Hoy cumple 35 años!"]]],
-    [["kino"], {}, [["angry", "Brava con Kino"], ["happy", "¡Hoy cumple 35 años!"], ["happy", "¡Hoy cumple 35 años!"]]],
-    [[], { who, people }, [[null], ["happy", "¡Hoy cumplen años los dos!"], ["happy", "¡Hoy cumplen años los dos!"]]],
+    [[], {}, [[null, ""], ["happy", "¡Hoy cumple 35 años!"], ["happy", "¡Hoy cumple 35 años!"]]],
+    [["kino"], {}, [["angry", ""], ["angry", "Brava con Kino"], ["angry", "Brava con Kino"]]],
+    [[], { who, people }, [[null, ""], ["happy", "¡Hoy cumplen años los dos!"], ["happy", "¡Hoy cumplen años los dos!"]]],
   ]) {
     const memory = await memoryAt(onDay.ms, ...by);
     for (const [i, trust] of [0, 1, 3].entries()) {
       const { card, mood } = full("es", { now: onDay, memory, trust, ...over });
-      assert.equal(mood, lines[i][0], `${trust}: ${card.join(" | ")}`);
-      if (lines[i][1]) assert.equal(card[1], lines[i][1]);
+      assert.deepEqual([mood, card.day], lines[i], `${trust}: ${onCard(card)}`);
     }
   }
   const memory = await memoryWith("talked");
   memory.note(person.id, "neighbour_drowned", ZONE.name, julian.id);
   for (const trust of [0, 1, 2, 3]) assert.equal(full("es", { who: paired, people: [julian], memory, trust }).mood, "sad");
-  assert.equal(full("es", { memory: await memoryWith(), trust: 0, broke: true }).mood, null);
+  assert.equal(full("es", { memory: await memoryWith(), trust: 0 }).mood, null);
 });
 
 test("an errand that speaks of the partner is left out until trusted", () => {
@@ -855,10 +811,10 @@ test("an errand that speaks of the partner is left out until trusted", () => {
       const of = (trust) => full(lang, { who: paired, people: [julian], memory: undefined, doing: "walking", stage: both(errand, errand), trust });
       for (const trust of [0, 1]) {
         const { card, facts } = of(trust);
-        assert.ok(!(facts + card.join("|")).includes(errand), `${trust}: ${facts}`);
-        assert.ok(facts.includes(seen) && card.some((l) => l.toLowerCase().startsWith(`${seen} · `)), card.join("|"));
+        assert.ok(!(facts + onCard(card)).includes(errand), `${trust}: ${facts}`);
+        assert.ok(facts.includes(seen), facts);
       }
-      assert.ok(of(2).facts.includes(errand) && of(2).card.some((l) => l.startsWith(errand)), of(2).card.join("|"));
+      assert.ok(of(2).facts.includes(errand), of(2).facts);
     }
   }
 });

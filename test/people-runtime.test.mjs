@@ -74,9 +74,9 @@ test("their card says it, with how they feel", () => {
   assert.equal(people.card(others[0]), null);
   people.tell("hit", list[0]);
   const { card, mood } = people.card(married, true);
-  assert.ok(card[0].startsWith(people.who(married).first));
+  assert.ok(card.name.startsWith(people.who(married).first));
   assert.equal(mood, limitOf(married, 1) === 100 ? "scared" : "angry");
-  assert.match(card[1], /Brava?o? con Kino|miedo a Kino/);
+  assert.equal(card.day, "", "not told of a stranger");
 });
 
 test("who drowns is kept: their neighbours and their spouse hear of it, once, and they stay dead", async () => {
@@ -244,12 +244,12 @@ test("on their birthday they are happy, and their spouse too, with nothing remem
   assert.equal(c.people.card(married).mood, null, "a stranger's card has no birthday line");
   c.people.tell("hit", c.list[0]);
   const sore = c.people.card(married);
-  assert.match(sore.card[1], /Kino/);
+  assert.equal(sore.card.day, "");
   assert.ok(["angry", "scared"].includes(sore.mood), sore.mood);
   befriend(c, married);
   const { card, mood } = c.people.card(married);
-  assert.match(card[1], /cumple/i);
-  assert.equal(mood, "happy");
+  assert.match(card.day, /Brav|miedo/, "anger or fear before the birthday");
+  assert.ok(["angry", "scared"].includes(mood), mood);
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -271,7 +271,7 @@ test("a drowning that could not be written, or before the list was read, is writ
   }
 });
 
-test("widowed for good: the card says so when the memory of the drowning is gone", async () => {
+test("widowed for good: the facts say so when the memory of the drowning is gone", async () => {
   const c = city([married, mate]);
   await c.people.load();
   c.people.tell("drowned", c.list[0]);
@@ -280,9 +280,8 @@ test("widowed for good: the card says so when the memory of the drowning is gone
     citizens: { count: 1, at: () => c.list[1], lookOf: (id) => hash(1, id, 10) % 60, drown() {} }, storage: { get: async () => c.store["ciudad.gone"], set: async () => {} }, lang: "es" });
   await fresh.load();
   befriend(c, mate, 6, memory);
-  const card = fresh.card(mate).card.join(" | ");
-  assert.match(card, /viud[ao]/);
-  assert.doesNotMatch(card, /casad[ao]/);
+  assert.match(fresh.facts(mate, "es"), /Perdió a su/);
+  assert.doesNotMatch(fresh.facts(mate, "es"), /Está casad/);
 });
 
 test("who holds a drowning is the last to be forgotten", () => {
@@ -298,8 +297,7 @@ test("run over by nobody: remembered without a word of Kino and without weight o
   assert.deepEqual(c.memory.of(married).map((e) => [e.what, e.by]), [["run_over", null]]);
   assert.deepEqual(c.memory.of(others[0]).map((e) => [e.what, e.by]), [["saw_run_over", null]]);
   assert.equal(c.memory.feels(married), 0);
-  const card = c.people.card(married).card.join(" | ");
-  assert.doesNotMatch(card, /Con Kino/);
+  assert.doesNotMatch(Object.values(c.people.card(married).card).join(" | "), /Kino/);
   await c.memory.load();
   await c.memory.save(true);
   const again = createMemory({ storage: { get: async () => c.store["ciudad.memory"], set: async () => {} }, now: () => c.clock.ms });
@@ -469,17 +467,19 @@ test("a brawl: who lost, who won, who saw it, and what they and theirs feel", ()
   c.turn();
   const fights = brave(witness);
   assert.deepEqual([c.people.angry(witness), c.people.angry(witness, "kino")], [fights, fights]);
-  assert.match(c.people.card(winner).card.join(" "), new RegExp(c.people.who(loser).first), "the card does not say with whom");
+  befriend(c, winner);
+  assert.match(c.people.card(winner).card.day, new RegExp(c.people.who(loser).first), "the card does not say with whom");
 });
 
-test("the card in a brawl says with whom, though they had never met", () => {
+test("a brawl or a chase is not on the card: it is seen", () => {
   const c = city([married, others[0]]), [a, b] = c.list;
   const people = createPeople({ places, memory: c.memory, clock: c.clock, citizens: { count: 2, at: (i) => c.list[i], lookOf: () => 0 }, storage: null, lang: "es",
     brawls: { against: (id) => (id === a.id ? b.id : id === b.id ? a.id : -1) } });
   a.by = b.by = "brawl"; a.move = b.move = 4;
-  for (const [p, q] of [[a, b], [b, a]]) assert.ok(people.card(p.id).card.join(" | ").includes(`Peleando con ${people.who(q.id).first}`), people.card(p.id).card.join(" | "));
+  assert.equal(people.card(a.id).card.day, "");
+  assert.ok(people.facts(a.id, "es").includes(`peleando con ${people.who(b.id).first}`), people.facts(a.id, "es"));
   a.by = null; a.move = 1; a.after = 900;
-  assert.match(people.card(a.id).card.join(" | "), /Persiguiendo a Kino/);
+  assert.ok(people.facts(a.id, "es").includes("persiguiendo a Kino"));
 });
 
 test("after many drownings the old ones give up their places like everybody else", () => {
@@ -532,9 +532,6 @@ test("a robbery: Kino takes all they carry once, they and those who see it remem
   assert.deepEqual(c.memory.of(married).map((e) => [e.what, e.by, e.n]), [["robbed", "kino", 1]]);
   assert.deepEqual(c.memory.of(others[0]).map((e) => [e.what, e.by]), [["saw_robbery", married]]);
   assert.deepEqual(c.memory.of(others[1]), []);
-  assert.doesNotMatch(c.people.card(married).card.join("\n"), /Le robaron/, "a stranger does not say it");
-  befriend(c, married);
-  assert.match(c.people.card(married).card.join("\n"), /Le robaron, anda sin un peso/);
   await c.people.save(true);
   await new Promise((r) => setTimeout(r, 5));
   const again = city([married], { saved: c.store });
@@ -587,7 +584,7 @@ test("what changes somebody's day is told at once, and read from what they remem
   people.tell("run_over", q, null);
   assert.equal(people.change(q.id).what, "hurt");
   befriend(c, q.id, 6);
-  assert.match(people.card(q.id).card.join(" | "), new RegExp(`Va para la casa ${q.id}`));
+  assert.ok(people.facts(q.id, "es").includes(`Va para la casa ${q.id}`));
   told.length = 0;
   people.tell("drowned", p);
   assert.deepEqual(told.map(([id]) => id), [married, mate]);
@@ -639,16 +636,15 @@ test("fetched by an ambulance: noted, off the street, some hours in hospital, ov
 test("the card goes up with the days he talks with them, and a blow does not take their name back", () => {
   const id = others.find((o) => { const who = city([married]).people.who(o); return reserveOf(who) === "usual" && who.job?.title; });
   const at = (days) => { const c = city([id]); befriend(c, id, days); return c; };
-  const stranger = at(0), me = stranger.people.who(id), name = `${me.first} ${me.last}`;
-  assert.doesNotMatch(stranger.people.card(id).card.join(" | "), new RegExp(me.first));
-  assert.match(stranger.people.card(id).card[0], /^(Mujer|Hombre) de unos \d0 años$/);
-  assert.ok(stranger.people.card(id, true).card[0].startsWith(name));
-  for (const [days, word] of [[1, /Con Kino: conocid[ao]/], [2, /Con Kino: de confianza/], [4, /Con Kino: amig[ao]/]]) {
+  const stranger = at(0), me = stranger.people.who(id), name = `${me.first} ${me.last.split(" ")[0]}`;
+  assert.equal(stranger.people.card(id).card.name, me.sex === "f" ? "Desconocida" : "Desconocido");
+  assert.match(stranger.people.card(id).card.under, /^Unos \d0 años$/);
+  assert.equal(stranger.people.card(id, true).card.name, name);
+  for (const [days, hearts] of [[1, 1], [2, 2], [4, 3]]) {
     const c = at(days), card = c.people.card(id).card;
-    assert.ok(card[0].startsWith(name), card.join(" | "));
-    assert.match(card.join(" | "), word);
+    assert.deepEqual([card.name, card.hearts], [name, hearts]);
     c.people.tell("hit", c.list[0]);
-    assert.ok(c.people.card(id).card[0].startsWith(name), "a blow made him forget");
+    assert.equal(c.people.card(id).card.name, name, "a blow made him forget");
   }
   const c = at(0);
   assert.equal(c.people.facts(id, "es", 0).includes("Oficio"), false);
