@@ -441,6 +441,11 @@
       "sha256": "e48b1881aec981b2de332e0d6c60592aab1d1455ce306056ebd8498917bf965a"
     },
     {
+      "path": "game/map-marks.mjs",
+      "bytes": 11143,
+      "sha256": "05a30cad46615def13884f252f4f4f9c7d914453d45b1878c3654b0b2ef1310b"
+    },
+    {
       "path": "game/memory.mjs",
       "bytes": 13655,
       "sha256": "d663892087bf9c9f30e1e37a6f15527c8ddad04602603b087f9207f34b0f7f74"
@@ -512,8 +517,8 @@
     },
     {
       "path": "game/places.mjs",
-      "bytes": 41255,
-      "sha256": "c668e65ea5d2ea787f3a36a1c41fb070a84af801ea0fd7a217375fdbab7c2976"
+      "bytes": 41352,
+      "sha256": "1ff471cfc8ae91db97317b72b3252289003b486b4e524c8bb522d01de0bebbdc"
     },
     {
       "path": "game/police-hud.mjs",
