@@ -45,7 +45,11 @@ test("lines: six of each at least, in both languages", () => {
     assert.ok(list.length >= 6);
     for (const l of list) assert.ok(l.es && l.en);
   }
-  assert.ok(LINES.to({ es: "el cine", en: "the cinema" }).every((l) => l.es.includes("el cine") && l.en.includes("the cinema")));
+  const cine = LINES.to({ es: "el cine", en: "the cinema" });
+  assert.equal(cine[0].es, "Al cine, por favor");
+  assert.ok(cine.every((l) => /(Al|el) cine/.test(l.es) && !/\ba el\b/i.test(l.es) && l.en.includes("the cinema")));
+  assert.equal(LINES.to({ es: "la iglesia", en: "the church" })[0].es, "A la iglesia, por favor");
+  assert.equal(LINES.to({ es: "El Buen Sabor", en: "the Buen Sabor" })[0].es, "A El Buen Sabor, por favor");
 });
 
 test("stopsOf: named places with a road within 3 cells, and the road cell to stop in", () => {
@@ -139,7 +143,7 @@ test("standing beside them they walk to the door and get in; driving off 3 cells
   g.cab.x = p.x; g.cab.speed = 0;
   g.until("riding");
   assert.deepEqual([g.inside(), g.taxi.client, g.types().filter((t) => t === "board").length], [true, { id: 40, p: null }, 1]);
-  assert.ok(g.heard.find((e) => e.type === "board").say.es.includes("el s70"));
+  assert.ok(g.heard.find((e) => e.type === "board").say.es.match(/(Al|el) s70/));
 });
 
 test("the stop: 40 to 110 cells, else the farthest", () => {
@@ -290,4 +294,43 @@ test("whoever falls in the water, calling or walking up, is not touched", () => 
     g.step();
     assert.deepEqual([g.taxi.client, g.taxi.state, p.by], [null, "free", null]);
   }
+});
+
+test("the slot of who calls is somebody else by then: not touched", () => {
+  const g = street();
+  g.until("hailing");
+  const p = g.taxi.client.p;
+  p.id = 41;
+  g.step();
+  assert.deepEqual([g.taxi.client, g.citizens.held(p), p.by, p.pose], [null, true, "taxi", POSE.PUNCH]);
+});
+
+test("no door to stand at while they walk up: the arm comes down and they wait", () => {
+  const map = kinds(), g = street({ map });
+  g.until("hailing");
+  const p = g.person();
+  map[6 * COLS + 16] = map[8 * COLS + 16] = KIND.WATER;
+  g.cab.x = p.x + 40;
+  g.step();
+  assert.deepEqual([g.taxi.state, p.pose, p.x], ["boarding", POSE.NONE, at(15)]);
+});
+
+test("20 s walking to a car they cannot reach: let go", () => {
+  const map = kinds(), g = street({ map });
+  g.until("hailing");
+  const p = g.person();
+  map[6 * COLS + 14] = KIND.SOLID;
+  g.cab.x = p.x - 40;
+  g.wait(19500);
+  assert.equal(g.taxi.state, "boarding");
+  g.wait(1000);
+  assert.deepEqual([g.taxi.client, g.citizens.held(p)], [null, false]);
+});
+
+test("one knock and on time is still a good ride", () => {
+  const g = street();
+  g.pickUp();
+  g.taxi.knock(80);
+  g.goTo(); g.step();
+  assert.deepEqual(g.told, [["good_ride", 40]]);
 });

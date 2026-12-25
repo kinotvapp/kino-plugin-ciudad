@@ -17,6 +17,8 @@ const STILL = 8, BESIDE = 56, PACE = 70, DOOR = 9, AT_DOOR = 6, ARRIVED = 96;
 const SHORT = 40, LONG = 110, HARD = 70, APART_MS = 1000, MOST_KNOCKS = 5;
 const HURRY_MS = 10000, PANEL_W = 228, PANEL_H = 50, METER_W = 190, TOP = 6, UNDER = 44, ARROW_R = 14; // METER_W: health, money and stars, top left
 
+const CALLING = { es: "¡Taxi!", en: "Taxi!" }, KNOCKS = { es: "Golpes", en: "Knocks" };
+
 const round500 = (n) => Math.round(n / 500) * 500;
 export const fareOf = (cells) => round500(4000 + 120 * cells);
 export const timeOf = (cells) => 15000 + cells * 32 / 80 * 1000;
@@ -25,8 +27,9 @@ const lines = (...pairs) => pairs.map(([es, en]) => ({ es, en }));
 export const LINES = {
   hail: lines(["¿Me lleva, vecino?", "Can you take me, neighbour?"], ["¡Taxi! ¡Aquí, aquí!", "Taxi! Over here!"], ["Voy de afán, hágame el favor", "I'm in a rush, do me a favour"],
     ["¡Pare, que se me hace tarde!", "Stop, I'm running late!"], ["¿Está libre, sumercé?", "Are you free?"], ["¡Menos mal pasó usted!", "Lucky you came by!"], ["Lléveme, que va a llover", "Take me, it's going to rain"]),
-  to: (name) => lines([`A ${name.es}, por favor`, `To ${name.en}, please`], [`Voy de afán para ${name.es}`, `I'm in a hurry to get to ${name.en}`], [`Déjeme en ${name.es}, si es tan amable`, `Drop me at ${name.en}, if you'd be so kind`],
-    [`Para ${name.es}, y sin paseo millonario`, `To ${name.en}, and no scenic route`], [`¿Conoce ${name.es}? Para allá vamos`, `Do you know ${name.en}? That's where we're going`], [`Hágale para ${name.es}, vecino`, `Off to ${name.en}, neighbour`]),
+  // "a el" is "al"; a capital El is part of a proper name
+  to: (name) => lines([`${name.es.startsWith("el ") ? `Al ${name.es.slice(3)}` : `A ${name.es}`}, por favor`, `To ${name.en}, please`], [`Voy de afán para ${name.es}`, `I'm in a hurry to get to ${name.en}`], [`Déjeme en ${name.es}, si es tan amable`, `Drop me at ${name.en}, if you'd be so kind`],
+    [`Para ${name.es}, y sin darle la vuelta a la ciudad`, `To ${name.en}, and not the long way round`], [`¿Conoce ${name.es}? Para allá vamos`, `Do you know ${name.en}? That's where we're going`], [`Hágale para ${name.es}, vecino`, `Off to ${name.en}, neighbour`]),
   paid: lines(["¡Qué nota de viaje! Tenga", "Great ride! Here you go"], ["Quédese con el cambio", "Keep the change"], ["Llegamos volando, gracias", "We flew here, thanks"],
     ["Muy amable, que le rinda", "Very kind, have a good shift"], ["Usted sí sabe manejar", "You really can drive"], ["¡Chévere! Dios le pague", "Lovely! Bless you"]),
   late: lines(["Llegamos para el otro año", "We got here for next year"], ["Le pago la mitad, me dejó el tiempo", "Half for you, time left me behind"], ["A pie llegaba primero", "I'd have been faster on foot"],
@@ -124,7 +127,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       const d = dist(door, p);
       if (d < near) { near = d; tx = door.x; ty = door.y; }
     }
-    if (near === Infinity) return;
+    if (near === Infinity) { p.pose = POSE.NONE; return; }
     if (near > AT_DOOR) {
       const x = p.x, y = p.y, step = Math.min(near, PACE * dt / 1000);
       p.pose = POSE.NONE; p.dir = dirIndex(tx - x, ty - y);
@@ -240,7 +243,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     if (state === "hailing") {
       goldButton(ctx, at.x - 28, at.y - 30, 56, 20, 10);
       ctx.font = font(13, true); ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(t({ es: "¡Taxi!", en: "Taxi!" }), at.x, at.y - 20);
+      ctx.fillText(t(CALLING), at.x, at.y - 20);
     }
     ctx.restore();
   }
@@ -273,7 +276,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     ctx.fillStyle = TEXT;
     ctx.fillText(pesos((ride.left ? ride.fare : ride.fare / 2) - ride.knocks * ride.fare / 10), x + w / 2 + 4, y + 34);
     ctx.font = font(11); ctx.fillStyle = ride.knocks ? HEART : SOFT; ctx.textAlign = "right";
-    ctx.fillText(`${t({ es: "Golpes", en: "Knocks" })} ${ride.knocks}/${MOST_KNOCKS}`, x + w - 8, y + 34);
+    ctx.fillText(`${t(KNOCKS)} ${ride.knocks}/${MOST_KNOCKS}`, x + w - 8, y + 34);
     ctx.restore();
   }
 }
