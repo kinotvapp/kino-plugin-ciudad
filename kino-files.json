@@ -177,8 +177,8 @@
     },
     {
       "path": "game/drivers.mjs",
-      "bytes": 3169,
-      "sha256": "6164ec933c855601a05be669d20f25ec511e2c2cc146c7d6ea504567d64cc360"
+      "bytes": 3349,
+      "sha256": "8b484142eaa66dec2f956bb1651a90a62670ce35df6226e96823df53e0d229b5"
     },
     {
       "path": "game/driving.mjs",
@@ -387,8 +387,8 @@
     },
     {
       "path": "game/kit/td-glsl.mjs",
-      "bytes": 29256,
-      "sha256": "690e2f4ad8cf89563eaaa507f34b7053f553a0a47e694780f8ff6a078f985a63"
+      "bytes": 29868,
+      "sha256": "b82bda2ac42cefc620b6900e3264cebcb79d2a0d908b041c15f1310b86c42223"
     },
     {
       "path": "game/kit/td-math.mjs",
@@ -422,8 +422,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 71012,
-      "sha256": "c1d1e239e68d09ba661f549120cfc55388bb6a428ff47e7f11aecd069f94fd23"
+      "bytes": 71475,
+      "sha256": "4ca718c7f41432f1f21eafd8b89abd461fa6f7ad69e579d7fb9de9781df765c3"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -442,8 +442,8 @@
     },
     {
       "path": "game/lane-back.mjs",
-      "bytes": 5379,
-      "sha256": "5603cde21aae12de539e96f029a75b1dc50a279c01ad5f7533e3c4afaf91bea6"
+      "bytes": 5831,
+      "sha256": "d7e36d0566d4b9e1dae9bac996c5c7dfad1ffa7ebdf479e10360e029f8850e63"
     },
     {
       "path": "game/lanes.mjs",
@@ -472,8 +472,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 149799,
-      "sha256": "c1638892add4e8f09ceca64388fb498eae68d2aad26cf2254a6a03aee22f0ad7"
+      "bytes": 150050,
+      "sha256": "84f1c603bd0c00710fea40cde9b8b1a0a4b8c5499773f863297b6d8acd440edd"
     },
     {
       "path": "game/map-marks.mjs",
@@ -526,9 +526,14 @@
       "sha256": "96eba28ff9933d39e883d4f74478865c87f417496cc54d780e72ee4f574c0f93"
     },
     {
+      "path": "game/paint.mjs",
+      "bytes": 3214,
+      "sha256": "dcbe5f8bd8950a3e4127f7695131fa60fda0c121705b7056b87a64c3b9d7b286"
+    },
+    {
       "path": "game/parked.mjs",
-      "bytes": 4580,
-      "sha256": "fe84632eacc6f00b6fe78e34883ade3c0137f374175b481b34c36854f34bdde6"
+      "bytes": 5944,
+      "sha256": "5cf09196c98fed65faa1fe75a47f4e2e495756eecf512adf8f3bf72b7786a793"
     },
     {
       "path": "game/parts.mjs",
@@ -567,8 +572,8 @@
     },
     {
       "path": "game/police.mjs",
-      "bytes": 42851,
-      "sha256": "52c032d739cd60dad88ceadaf0da6853676c4cce1ca02365d7442ecb343b671a"
+      "bytes": 42871,
+      "sha256": "1afb17c70be719131c0137845e09bb2117f793beb418817e21c22dd9f7ae2800"
     },
     {
       "path": "game/posts.mjs",
@@ -712,8 +717,8 @@
     },
     {
       "path": "game/sprites/kino-moto-dye.webp",
-      "bytes": 996,
-      "sha256": "20f28955c76f63c03f1b9f79765a1fd143e9ac7854f1e6cc7778cd9c041301cd"
+      "bytes": 988,
+      "sha256": "ad635ebda4898c329d53b4a6c7d7df70aa7c04cb2e5d21e9574666f7d502d8e3"
     },
     {
       "path": "game/sprites/kino.webp",
@@ -762,13 +767,13 @@
     },
     {
       "path": "game/sprites/sheet-shine.webp",
-      "bytes": 112014,
-      "sha256": "3bf5ab3103a07dbcba021610753bd2b966dc574c339408bb9eb1a4fff7e735a5"
+      "bytes": 164686,
+      "sha256": "72c3d96c9f07a8fb2398a20ce3a3580cba8c0501fbb236dcd33787a627bcbc84"
     },
     {
       "path": "game/sprites/sheet.webp",
-      "bytes": 463808,
-      "sha256": "bb704d1edba4748e2bf1530cf3725896c0ebfc1d47ff44360e146ffb41e4e609"
+      "bytes": 670382,
+      "sha256": "ec3177b75ad8f79c2a1c6d9f34f10b966dec09d0a79d210c2c056346084b2dba"
     },
     {
       "path": "game/stalls.mjs",
@@ -827,13 +832,13 @@
     },
     {
       "path": "game/tailor.mjs",
-      "bytes": 5624,
-      "sha256": "78eda352595bfe5de0b715058afcb58fedb44a6fbcc0aec9d3422d274820df3f"
+      "bytes": 6347,
+      "sha256": "a6542ad068973594a16df71031ca16dc5fc8a05f45274b9fde273f7441f2617a"
     },
     {
       "path": "game/taking.mjs",
-      "bytes": 9542,
-      "sha256": "e1b165870697f6766e127e876f705034ccc444886f00abb863e57451de6f3a0f"
+      "bytes": 10135,
+      "sha256": "8a0dde55d58a72988a4fbf2008c53a2481bb9b49f9aa0ebebc88e53bbc396040"
     },
     {
       "path": "game/talk-check.mjs",
@@ -892,8 +897,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 7576,
-      "sha256": "dd161a7bd58fdfcf6b5cd921c27d0dd6e373da96db4afcf135a88b9b1be50c38"
+      "bytes": 10358,
+      "sha256": "2c3e8c9e0577cee894684dc1161cb4ad728466d260b0b0e8541ff982e9b9b0ca"
     },
     {
       "path": "game/voice.mjs",

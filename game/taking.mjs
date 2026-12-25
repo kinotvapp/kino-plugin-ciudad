@@ -7,6 +7,7 @@ const LOCK_MS = 300, IN_MS = 150, HAUL_MS = 2000; // short, or the button seems 
 const CRAWL = 60; // u/s: as fast as he walks: slower than that he can get out
 const PUSH = 0.3; // so much of the stick and he thinks better of it
 const WAY = 24, STRIDE = 8, SHUT_MS = 3000; // he can get away if he can walk so many strides; so long shut in by a wreck and it is gone
+const POST = 16; // so far from the middle of its side there is room past a post
 const NONE = 0, TO_DOOR = 1, LOCK = 2, IN = 3, HAUL = 4;
 
 const NOBODYS = { empty: () => false, crewed: () => false, idle: () => true, taken() {}, raid: () => false }; // a city with no police
@@ -14,11 +15,12 @@ const isPolice = (t) => t.vehicle.id === "police" || t.vehicle.id === "patrol";
 
 /** driving: driving.mjs; standing: standing.mjs; traffic, carhits, patrol: theirs; still(car): has a pushed one (shove.mjs) come to rest? me: Kino's box, moved when he gets out; free(x, y): can he stand there? */
 export function createTaking({ driving, standing, traffic, carhits, me, free, patrol = NOBODYS, still = () => false }) {
-  let phase = NONE, ms = 0, side = -1, leaving = false, shut = 0, robbing = false, raiding = false, halted = false, armed = false; // armed: the stick has been let go of since the touch; robbing: its driver is still in it; raiding: its officers are; halted: this has told it to stand; side: of the vehicle, -1 left; shut: for how long he has been by a wreck
+  let phase = NONE, ms = 0, side = -1, along = 0, leaving = false, shut = 0, robbing = false, raiding = false, halted = false, armed = false; // armed: the stick has been let go of since the touch; robbing: its driver is still in it; raiding: its officers are; halted: this has told it to stand; side: of the vehicle, -1 left; along: how far ahead of its middle he gets in; shut: for how long he has been by a wreck
   const driven = new Set(); // the uids of those he has driven
   const mx = () => me.x + me.w / 2, my = () => me.y + me.h / 2, at = { x: 0, y: 0 };
   // The point a ahead of the middle of a vehicle and b to its right.
   const spot = (t, a, b) => { at.x = t.x + a * t.hx - b * t.hy; at.y = t.y + a * t.hy + b * t.hx; return at; };
+  const ahead = (t) => (mx() - t.x) * t.hx + (my() - t.y) * t.hy;
   const across = (t) => (my() - t.y) * t.hx - (mx() - t.x) * t.hy;
   const open = (t) => t.placed && !t.fade && !t.lifted && (t.empty || patrol.empty(t) || ((t.halted || (t.loose && still(t))) && carhits.empty(t))) && !carhits.broken(t) && !carhits.wants(t);
   // A police car of the traffic with its officers in, nearly standing (or told to by this).
@@ -49,9 +51,15 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, pa
     if (halted && patrol.idle(api.can)) traffic.resume(api.can);
     robbing = raiding = halted = false; phase = NONE; api.dx = api.dy = 0;
   }
-  // The side with room to stand at its door, that which he is on first; 0: neither.
+  const room = (t, a, s) => { spot(t, a, s * (t.vehicle.width / 2 + SIDE)); return free(at.x, at.y, t); };
+  // The side with room to stand at its door, that which he is on first; 0: neither. With a post at the door he gets in from beside it: the other side is
+  // only for who stands before or behind the car, or he would walk into it.
   function door(t) {
-    for (let k = 0, s = across(t) > 0 ? 1 : -1; k < 2; k++, s = -s) { spot(t, 0, s * (t.vehicle.width / 2 + SIDE)); if (free(at.x, at.y, t)) return s; }
+    const a = ahead(t), own = across(t) > 0 ? 1 : -1;
+    along = 0;
+    if (room(t, 0, own)) return own;
+    if (Math.abs(a) >= t.vehicle.length / 2) return room(t, 0, -own) ? -own : 0;
+    for (let k = 0; k < 3; k++) { along = k === 0 ? a : k === 1 ? POST : -POST; if (room(t, along, own)) return own; }
     return 0;
   }
   function begin(t) {
@@ -66,10 +74,10 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, pa
     return true;
   }
   function toDoor(t) {
-    const b = across(t) * side, out = t.vehicle.width / 2 + SIDE, a = (mx() - t.x) * t.hx + (my() - t.y) * t.hy;
-    spot(t, b < out - 2 && Math.abs(a) > AT ? a : 0, side * out); // first past its corner, then along it
+    const b = across(t) * side, out = t.vehicle.width / 2 + SIDE, a = ahead(t), off = Math.abs(a - along);
+    spot(t, b < out - 2 && off > AT ? a : along, side * out); // first past its corner, then along it
     const dx = at.x - mx(), dy = at.y - my(), d = Math.hypot(dx, dy);
-    if (d <= AT && Math.abs(a) <= AT + 1) return true;
+    if (d <= AT && off <= AT + 1) return true;
     api.dx = dx / (d || 1); api.dy = dy / (d || 1);
     return false;
   }

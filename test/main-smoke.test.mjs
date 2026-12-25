@@ -296,7 +296,7 @@ test("a fall: cars ignore him, it costs health even while protected, and he come
   hold(0, 0);
 });
 
-test("a switch-off: the foe is let go, he lies down, and respawns whole", () => {
+test("a switch-off: the foe is let go, he lies down, and respawns whole, with no stars", () => {
   step(150);
   const p = faceOff(-20, 0);
   city.fight.punch();
@@ -313,7 +313,9 @@ test("a switch-off: the foe is let go, he lies down, and respawns whole", () => 
   const fell = centre(), wards = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).filter((o) => o.type === "door" && o.properties?.some((q) => q.name === "use" && (q.value === "hospital" || q.value === "health-post")));
   const far = (o) => Math.hypot(o.x - fell.x, o.y - fell.y), ward = wards.sort((a, b) => far(a) - far(b))[0];
   assert.equal(wards.length, 2);
+  city.police.restore(5);
   assert.ok(until(() => health.phase === "alive", 120), "never came back");
+  assert.deepEqual([city.police.heat, city.police.state], [0, "calm"], "still wanted in hospital");
   const woke = centre();
   assert.ok(Math.hypot(woke.x - ward.x, woke.y - ward.y) <= 5 * 32, `${woke.x},${woke.y} is not by ${ward.x},${ward.y}`);
   assert.ok(city.isSidewalk(Math.floor(woke.x / 32), Math.floor(woke.y / 32)));

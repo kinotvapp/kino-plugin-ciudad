@@ -1081,7 +1081,7 @@ test("an officer right by him is told, and one further off is not", () => {
 });
 
 test("out of sight while a film ran: nobody is after him, and the stars are those so long leaves", () => {
-  for (const [minutes, left] of [[30, 3], [70, 2], [130, 1], [400, 0]]) {
+  for (const [minutes, left] of [[30, 3], [70, 2], [130, 1], [400, 0], [Infinity, 0]]) {
     const w = seen();
     w.police.alarm(3, w.kino);
     w.run(500);

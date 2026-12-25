@@ -30,8 +30,8 @@ export function createLaneBack({ traffic, blocked, tile = 32, cars = [], grids =
     rect.x = x + w / 2; rect.y = y + h / 2; rect.vehicle.length = w; rect.vehicle.width = h;
     return deeper(body, rect);
   }
-  // Does anything stand between the body and `at`: a vehicle, something solid (outside the grid is, as for driving.mjs), the water?
-  function bars(car, body) {
+  // Is there a vehicle at `at` that the body would go into?
+  function taken(car, body) {
     const { length, width } = at.vehicle;
     for (let k = 0; k < cars.length; k++) for (let i = 0; i < cars[k].length; i++) {
       const o = cars[k][i];
@@ -39,7 +39,12 @@ export function createLaneBack({ traffic, blocked, tile = 32, cars = [], grids =
       const reach = (length + width + o.vehicle.length + o.vehicle.width) / 2;
       if (Math.abs(o.x - at.x) < reach && Math.abs(o.y - at.y) < reach && deeper(body, o)) return true;
     }
-    const r = Math.hypot(length, width) / 2;
+    return false;
+  }
+  // Does anything stand between the body and `at`: a vehicle, something solid (outside the grid is, as for driving.mjs), the water?
+  function bars(car, body) {
+    if (taken(car, body)) return true;
+    const { length, width } = at.vehicle, r = Math.hypot(length, width) / 2;
     for (let k = 0; k < grids.length; k++) {
       const g = grids[k], s = g.size;
       for (let q = Math.floor((at.y - r) / s); q <= Math.floor((at.y + r) / s); q++) for (let c = Math.floor((at.x - r) / s); c <= Math.floor((at.x + r) / s); c++) {
@@ -50,9 +55,10 @@ export function createLaneBack({ traffic, blocked, tile = 32, cars = [], grids =
     }
     return soaked(at, wet) && !soaked(body, wet);
   }
+  function aim(body, x, y, angle) { at.x = x; at.y = y; at.hx = Math.sin(angle); at.hy = -Math.cos(angle); at.vehicle = body.vehicle; }
   // The body goes there, or not at all, and then it says so. through: whatever stands between.
   function ease(car, body, x, y, angle, through) {
-    at.x = x; at.y = y; at.hx = Math.sin(angle); at.hy = -Math.cos(angle); at.vehicle = body.vehicle;
+    aim(body, x, y, angle);
     if (!through && bars(car, body)) return false;
     body.x = x; body.y = y; body.angle = angle; body.hx = at.hx; body.hy = at.hy;
     return true;
@@ -60,7 +66,9 @@ export function createLaneBack({ traffic, blocked, tile = 32, cars = [], grids =
 
   // Sideways and round onto the lane, little by little: never a jump.
   function glide(car, body, dt, patience) {
-    const by = GLIDE * dt / 1000, most = SWING * dt / 1000, through = body.barred >= patience;
+    const by = GLIDE * dt / 1000, most = SWING * dt / 1000;
+    aim(body, beside.x, beside.y, Math.atan2(beside.hx, -beside.hy));
+    const through = body.barred >= patience && !taken(car, body); // never onto one that stands there: the two would wait for each other
     let turn = Math.atan2(beside.hx, -beside.hy) - body.angle;
     turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI));
     let held = !ease(car, body, body.x + Math.max(-by, Math.min(by, beside.x - body.x)), body.y + Math.max(-by, Math.min(by, beside.y - body.y)), body.angle + Math.max(-most, Math.min(most, turn)), through);
@@ -74,7 +82,7 @@ export function createLaneBack({ traffic, blocked, tile = 32, cars = [], grids =
   return {
     /** One more frame, ms after it set out: true once it is on its lane. attach(): tries to put it there; until then steer(x, y, strength) moves it, so
      *  hard towards a point on ahead, after `wait` ms it is eased over instead, and after twice that it is only let roll.
-     *  patience: once it has been barred so long (body.barred, for the caller to set back), it is eased through what bars it. */
+     *  patience: once it has been barred so long (body.barred, for the caller to set back), it is eased through what bars it, if its place on the lane is free. */
     step(car, body, dt, ms, { wait, attach, strength, steer, patience = Infinity }) {
       if (attach()) return true;
       if (ms > wait && traffic.lane(car, beside)) { glide(car, body, dt, patience); return false; }
