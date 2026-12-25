@@ -1,5 +1,5 @@
 // What each person has lived with Kino (no DOM, no GL), and how they feel about him for it. Kept in kino.storage under one key.
-export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital", "pried"]; // saved by position: only append
+export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital", "pried", "good_ride", "bad_ride"]; // saved by position: only append
 
 export const DAY = 1_440_000; // a game day: `now` is the game's clock (clock.ms), 1000 to the game minute
 // What each event weighs (below 0 against Kino) and the game days until it no longer does; it fades evenly. A feeling is the
@@ -25,6 +25,8 @@ const FEELINGS = {
   took_bribe: [0, 5], // the officer's own
   hospital: [0, 0], // an ambulance fetched them
   pried: [-1, 4], // Kino asked too much too soon
+  good_ride: [1.5, 6], // he took them somewhere in his taxi, on time and with care
+  bad_ride: [-1.5, 6], // and this one they got out of in a fright
 };
 const BY_KINO = FEELINGS.robbed; // run over by Kino himself
 const TALK = new Set(["talked", "apologised", "pried"]); // more of them on one game day do not count again; where it was is not kept

@@ -818,3 +818,15 @@ test("an errand that speaks of the partner is left out until trusted", () => {
     }
   }
 });
+
+test("the ride in his taxi is on their card, of a woman and of a man", async () => {
+  const lines = {
+    good_ride: ["Kino la llevó en taxi y manejó bien", "Kino lo llevó en taxi y manejó bien", "Kino drove her in his taxi, and drove well", "Kino drove him in his taxi, and drove well"],
+    bad_ride: ["Kino la llevó en taxi y casi la mata del susto", "Kino lo llevó en taxi y casi lo mata del susto", "Kino's taxi ride scared her half to death", "Kino's taxi ride scared him half to death"],
+  };
+  for (const [what, [hers, his, her, him]] of Object.entries(lines)) {
+    const memory = await memoryWith(what), man = { ...rosa, sex: "m" };
+    assert.ok(full("es", { memory }).facts.includes(hers) && full("es", { memory, who: man }).facts.includes(his), what);
+    assert.ok(full("en", { memory }).facts.includes(her) && full("en", { memory, who: man }).facts.includes(him), what);
+  }
+});
