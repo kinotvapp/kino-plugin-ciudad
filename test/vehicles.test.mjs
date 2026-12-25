@@ -33,7 +33,8 @@ test("sizes in world units and weights", () => {
   const of = (id) => VEHICLES.find((v) => v.id === id);
   assert.ok(Math.abs(of("taxi").length - 57.6) <= 0.5 && Math.abs(of("taxi").width - 31) <= 0.5);
   assert.deepEqual(MODELS.map((id) => of(id).length), [49, 57.2, 57.6, 57, 57.6, 57.6, 56.7, 57.6]);
-  assert.deepEqual(["taxi", "sedan", "suv", ...MODELS].map((id) => of(id).weight), [4, 3, 1.5, 3, 0.6, 1, 0.3, 0.8, 1, 2, 0.3]);
+  assert.deepEqual(["taxi", "sedan", "suv", ...MODELS].map((id) => of(id).weight), [4, 2.4, 1.3, 2.4, 0.5, 0.8, 0.25, 0.65, 0.8, 1.6, 0.3]);
+  assert.ok(Math.abs(["sedan", "suv", ...MODELS].reduce((n, id) => n + of(id).weight, 0) - 11) < 1e-9, "together, what the four painted cars weighed: as many taxis, motorbikes and buses as before");
 });
 
 test("sheet.png is 1024x1024", () => {

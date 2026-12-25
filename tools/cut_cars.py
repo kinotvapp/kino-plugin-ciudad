@@ -41,8 +41,8 @@ RESERVED = [(0, 0, 40, 40), (320, 236, 540, 252), (896, 0, 1024, 224), (768, 448
 # made with those sizes: the drawing is fitted to them, not they to the drawing. The seventh figure, a red bus, is not used.
 TABLE = [
     ("taxi", "car", 24, 170, 173, 459, 57.50, 31.00, 4),
-    ("sedan", "car", 527, 670, 176, 459, 57.60, 30.60, 3),  # the silver one: every car of those is painted
-    ("suv", "car", 688, 857, 163, 473, 55.04, 31.00, 1.5),
+    ("sedan", "car", 527, 670, 176, 459, 57.60, 30.60, 2.4),  # the silver one: every car of those is painted
+    ("suv", "car", 688, 857, 163, 473, 55.04, 31.00, 1.3),
     ("buseta", "heavy", 883, 1045, 92, 526, 85.33, 30, 1),
     ("motorbike", "moto", 1245, 1360, 212, 441, 28, 15.03, 2),  # drawn larger than its body: ZOOM
     ("delivery-truck", "heavy", 1382, 1538, 163, 494, 74.67, 30, 1),
@@ -52,7 +52,7 @@ POLICE = TABLE[-1]
 TRUCK_ROW = [t[0] for t in TABLE].index("delivery-truck")
 # The new models (car_paint.CELLS): id, length in world units, spawn weight. As wide as their drawing gives.
 # None longer than the sedan: a longer one swings its corners over the kerb and into the busway's buses (traffic.mjs).
-MODELS = [("hatchback", 49, 3), ("classic", 57.2, 0.6), ("pickup", 57.6, 1), ("sport", 57, 0.3), ("jeep", 57.6, 0.8), ("minivan", 57.6, 1), ("crossover", 56.7, 2), ("convertible", 57.6, 0.3)]
+MODELS = [("hatchback", 49, 2.4), ("classic", 57.2, 0.5), ("pickup", 57.6, 0.8), ("sport", 57, 0.25), ("jeep", 57.6, 0.65), ("minivan", 57.6, 0.8), ("crossover", 56.7, 1.6), ("convertible", 57.6, 0.3)]
 PX_UNIT = 1.96  # sheet px of a world unit, as the sedan is drawn
 PAINTED = {"sedan", "suv", "motorbike", "delivery-truck", *(m[0] for m in MODELS)}  # the game gives each its colour
 SQUEEZED = {"buseta", "delivery-truck"}  # drawn as wide for their length as on the owner sheet: the game squeezes them to their width
