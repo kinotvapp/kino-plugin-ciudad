@@ -1,7 +1,7 @@
 {
   "id": "kino-ciudad",
   "name": "Bogotá City",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "apiVersion": 41,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -24,9 +24,27 @@
       "offline": true,
       "index": {
         "path": "kino-files.json",
-        "bytes": 28952,
-        "sha256": "1d337e3177b0a9f972313934dfe58208262ff5f178b9a5de59df3ad959f5dc0a"
-      }
+        "bytes": 5318,
+        "sha256": "5111dca77b33303dfe8d15aa6d0b41d12342b52348c072b4513792a2cf5ced33"
+      },
+      "packs": [
+        {
+          "id": "arte",
+          "title": {
+            "es": "La ciudad",
+            "en": "The city"
+          },
+          "prefetch": "always"
+        },
+        {
+          "id": "juego",
+          "title": {
+            "es": "El juego",
+            "en": "The game"
+          },
+          "prefetch": "always"
+        }
+      ]
     }
   },
   "consumes": {
@@ -55,5 +73,9 @@
         "phone"
       ]
     }
+  },
+  "signature": {
+    "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
+    "value": "b8b5db0e1dc8bd04ec7bec154f8523c57884f2304146d58f3949c0655aeadd7ae0e121f7335756065137fd5c71f27175cd11f7bc3a09153605333e4f41f36502"
   }
 }
