@@ -87,8 +87,8 @@
     },
     {
       "path": "game/card.mjs",
-      "bytes": 10128,
-      "sha256": "17fad2e715f3eff6881a5ff6ee0f8c0a9da17e387109cf969dfa8839999c802b"
+      "bytes": 10330,
+      "sha256": "e4df982a456c96b2bb167bda284d26d933f07b66b3b3075722249532326f501e"
     },
     {
       "path": "game/carhits.mjs",
@@ -452,8 +452,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 132413,
-      "sha256": "717f632a789964ea5f8ba2eace312380d8f2196a9e213736fb4ca1d0a01cdbcf"
+      "bytes": 132550,
+      "sha256": "85f0bffe20a4b54bccd42b68779d9df92fd8568f2d4ac0df0edac3082ca12fd1"
     },
     {
       "path": "game/map-marks.mjs",

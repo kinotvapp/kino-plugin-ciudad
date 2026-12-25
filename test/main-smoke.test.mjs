@@ -68,7 +68,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; }, get missionsNow() { return missionsNow; }, get cityMap() { return cityMap; } };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; }, get missionsNow() { return missionsNow; }, get cityMap() { return cityMap; }, scaler };\n" + anchor);
 // index.html's title, as this opening of the page has it (intro-page.mjs).
 let shell = null;
 async function titlePage() {
@@ -2707,6 +2707,78 @@ test("the map: while it is on the world stands still, also in a chase, and no ti
   assert.notEqual(moving(), was, "the city does not go on");
 });
 
+test("the map: opening it hushes the voices and stops the sounds; closing it holds the scaler", async () => {
+  await fresh();
+  const done = [], { voices, sfx, scaler } = __g;
+  for (const [who, name] of [[voices, "hushAll"], [sfx, "stopAll"], [scaler, "hold"]]) {
+    const own = who[name];
+    who[name] = (...a) => { done.push(name); return own.apply(who, a); };
+  }
+  tapAt(...MINI);
+  assert.ok(__g.cityMap.on);
+  assert.deepEqual(done, ["hushAll", "stopAll"]);
+  step(2);
+  done.length = 0;
+  tapAt(...CROSS);
+  assert.deepEqual(done, ["hold"]);
+});
+
+test("the map: a card over the minimap keeps its taps; beside it the minimap opens the map", async () => {
+  await fresh();
+  __g.story.talked(2416, 0); // the errand's box under the minimap: the card's button comes over it
+  step(5);
+  const { place } = card, on = [820, 60]; // on the minimap's circle
+  // The card as if they stood where it reaches over the minimap: held there, placeCard runs every frame.
+  const show = () => {
+    card.place = place;
+    const p = faceOff(-60, 0);
+    tap(p);
+    step(2);
+    assert.equal(card.id, p.id, "no card");
+    card.place = () => place(750, 0, 0, 100, 300);
+    step(2);
+    assert.ok(card.covers(...on), "the card is not over the minimap");
+  };
+  show();
+  let bottom = on[1];
+  while (card.covers(on[0], bottom)) bottom++;
+  tapAt(on[0], bottom - 32); // its button, 44 high and 10 from the bottom
+  step(1);
+  assert.equal(__g.cityMap.on, false, "its button opens the map");
+  assert.ok(__g.talking.on, "no talk");
+  listeners.input({ type: "down", key: "b" });
+  step(2);
+  show();
+  tapAt(...on); // a tap on the card closes it
+  step(1);
+  assert.equal(__g.cityMap.on, false, "a tap on the card opens the map");
+  assert.equal(card.id, -1);
+  show();
+  assert.ok(!card.covers(902, 60));
+  tapAt(902, 60); // the minimap beside it
+  assert.ok(__g.cityMap.on, "the minimap beside the card does not open the map");
+  card.place = place;
+});
+
+test("the map: a city that cannot be drawn closes it", async () => {
+  await fresh();
+  openMap();
+  // The context comes back and nothing can be built in it.
+  const context = els.city.getContext("webgl"), { error } = console, own = Object.getOwnPropertyDescriptor(context, "createShader");
+  console.error = noop;
+  try {
+    context.createShader = () => { throw new Error("gone"); };
+    for (const f of listeners.webglcontextlost ?? []) f({ preventDefault: noop });
+    for (const f of listeners.webglcontextrestored ?? []) f();
+    step(2);
+    assert.equal(__g.gl.available, false);
+    assert.equal(__g.cityMap.on, false, "the map stays in control, unseen");
+  } finally {
+    if (own) Object.defineProperty(context, "createShader", own); else delete context.createShader;
+    console.error = error;
+  }
+});
+
 test("the map: the stick let go while it was open counts for nothing; held on, he walks on", async () => {
   await fresh();
   for (const letGo of [true, false]) {
@@ -2737,6 +2809,12 @@ test("the map: it does not open fainted, in a talk, indoors, on a platform nor o
     Object.defineProperty(who, key, own);
     step(2);
   }
+  // Caught, with the minimap still on the screen: no frame has gone by to hide it.
+  Object.defineProperty(city.police, "state", { get: () => "caught", configurable: true });
+  tapAt(...MINI);
+  assert.equal(__g.cityMap.on, false, "caught");
+  delete city.police.state;
+  step(2);
   health.hit(health.max, true);
   step(2);
   tapAt(...MINI);

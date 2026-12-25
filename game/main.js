@@ -256,7 +256,7 @@ const play = (() => {
     return createImageBitmap(await got.blob(), options);
   };
   // A context restore that fails leaves the renderer dead: show the same message as a failed start.
-  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; sfx.ambience(false); } });
+  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; cityMap?.close(); sfx.ambience(false); } }); // a map over a broken city would hold the taps unseen
   // The city's clock (not city.clock, the lights'): it moves with play, and memories run on it.
   const timed = PREVIEW.has("hour") || PREVIEW.has("day");
   // Such a preview keeps nothing: neither the hour, nor what is remembered, nor who drowned.
@@ -356,7 +356,7 @@ const play = (() => {
   P.onDown((q) => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
     if (cityMap?.on) { cityMap.down(q.x, q.y, q.id); q.claimed = true; mapClosed(); return; } // every finger is the map's
-    if (mini.hit(q.x, q.y) && openMap()) { q.claimed = true; return; }
+    if (!card.covers(q.x, q.y) && mini.hit(q.x, q.y) && openMap()) { q.claimed = true; return; } // the card is drawn over the minimap
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   P.onMove((q) => cityMap?.move(q.x, q.y, q.id));
