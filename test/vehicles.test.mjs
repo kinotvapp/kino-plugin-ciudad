@@ -7,31 +7,33 @@ import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { VEHICLES, LIGHTS, SHEET, PIGEON, BALL, MOODS, EFFECTS, BUSES, AMBULANCE, PATROL } from "../game/vehicles.mjs";
 
-test("nine vehicles, unique ids, articulated bus not cut", () => {
-  assert.equal(VEHICLES.length, 9);
-  assert.equal(new Set(VEHICLES.map((v) => v.id)).size, 9);
-  assert.ok(!VEHICLES.some((v) => v.id.includes("articulated")));
+const MODELS = ["hatchback", "classic", "pickup", "sport", "jeep", "minivan", "crossover", "convertible"];
+const PAINTED = ["sedan", "suv", "motorbike", "delivery-truck", ...MODELS];
+
+test("fifteen vehicles, unique ids, articulated bus not cut", () => {
+  assert.deepEqual(VEHICLES.map((v) => v.id), ["taxi", "sedan", "suv", "buseta", "motorbike", "delivery-truck", "police", ...MODELS]);
+  assert.ok(MODELS.every((id) => VEHICLES.find((v) => v.id === id).kind === "car"));
   assert.deepEqual(SHEET, { w: 1024, h: 1024, cols: 16, rows: 16 });
 });
 
-test("uv rects stay in the vehicle area and never overlap", () => {
+const apart = (a, b) => a.u1 <= b.u0 || b.u1 <= a.u0 || a.v1 <= b.v0 || b.v1 <= a.v0;
+
+test("uv rects stay in the sheet and never overlap", () => {
   for (const v of VEHICLES) {
     assert.ok(["car", "moto", "heavy"].includes(v.kind), v.id);
-    assert.ok(v.u0 >= 320 / 1024 && v.u1 <= 1 && v.u0 < v.u1, v.id);
-    assert.ok(v.v0 >= 0 && v.v1 <= 192 / 1024 && v.v0 < v.v1, v.id);
+    assert.ok(v.u0 >= 0 && v.u1 <= 1 && v.u0 < v.u1 && v.v0 >= 0 && v.v1 <= 1 && v.v0 < v.v1, v.id);
     assert.ok(v.weight > 0, v.id);
-  }
-  for (const a of VEHICLES) for (const b of VEHICLES) {
-    if (a === b) continue;
-    assert.ok(a.u1 <= b.u0 || b.u1 <= a.u0 || a.v1 <= b.v0 || b.v1 <= a.v0, `${a.id} overlaps ${b.id}`);
+    for (const o of VEHICLES) assert.ok(o === v || apart(v, o), `${v.id} overlaps ${o.id}`);
   }
 });
 
-test("sizes in world units", () => {
+test("sizes in world units and weights", () => {
   // the cars 1.2 times what they were, to the scale of the people; nothing over 31, or two would not clear each other in lanes of 32
-  for (const v of VEHICLES) assert.ok(v.length > v.width && v.width <= 31, v.id);
-  const taxi = VEHICLES.find((v) => v.id === "taxi");
-  assert.ok(Math.abs(taxi.length - 57.6) <= 0.5 && Math.abs(taxi.width - 31) <= 0.5);
+  for (const v of VEHICLES) assert.ok(v.length > v.width && v.width <= 31, `${v.id} ${v.width}`);
+  const of = (id) => VEHICLES.find((v) => v.id === id);
+  assert.ok(Math.abs(of("taxi").length - 57.6) <= 0.5 && Math.abs(of("taxi").width - 31) <= 0.5);
+  assert.deepEqual(MODELS.map((id) => of(id).length), [49, 59.5, 61.5, 57, 60, 60.5, 56.7, 57.6]);
+  assert.deepEqual(["taxi", "sedan", "suv", ...MODELS].map((id) => of(id).weight), [4, 3, 1.5, 3, 0.6, 1, 0.3, 0.8, 1, 2, 0.3]);
 });
 
 test("sheet.png is 1024x1024", () => {
@@ -46,7 +48,6 @@ test("stop bar uv rects: three states and two arrows, no heads or poles, inside 
   assert.equal(LIGHTS.arrowBar.length, 2);
   assert.equal(LIGHTS.bar.length, 3);
   for (const r of rects) assert.ok(r.u0 >= 0 && r.u1 <= 1 && r.v0 >= 0 && r.v1 <= 1 && r.u0 < r.u1 && r.v0 < r.v1);
-  const apart = (a, b) => a.u1 <= b.u0 || b.u1 <= a.u0 || a.v1 <= b.v0 || b.v1 <= a.v0;
   for (const [i, a] of rects.entries()) {
     for (const b of VEHICLES) assert.ok(apart(a, b), "light overlaps a sprite");
     for (const b of rects.slice(i + 1)) assert.ok(apart(a, b), "lights overlap");
@@ -260,15 +261,12 @@ const PIECES = [
   { name: "patrol lit", of: PATROL, width: PATROL.width, ...px(PATROL.lit) },
   ...Object.entries({ ...EFFECTS, ...BUSES }).map(([name, r]) => ({ name, ...r, ...px(r) })),
 ];
-const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"];
+const CARS = ["taxi", "sedan", "suv", "police", ...MODELS];
 
-test("the upper half: nothing drawn outside its pieces", () => {
-  const img = decode("sheet.png"), inside = new Uint8Array(1024 * 512);
+test("nothing drawn outside the pieces", () => {
+  const img = decode("sheet.png"), inside = new Uint8Array(1024 * 1024);
   const fill = (x, y, w, h) => { for (let j = y; j < y + h; j++) inside.fill(1, j * 1024 + x, j * 1024 + x + w); };
-  for (const r of [...VEHICLES, ...PIGEON, BALL, ...Object.values(LIGHTS).flat()]) {
-    const p = px(r);
-    fill(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0);
-  }
+  for (const p of [...PIECES, ...[...VEHICLES, ...PIGEON, BALL, ...Object.values(LIGHTS).flat()].map(px)]) fill(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0);
   for (const r of Object.values(MOODS)) fill(r.x, r.y, r.w, r.h);
   for (let i = 0; i < inside.length; i++) if (!inside[i]) assert.equal(img.at(i % 1024, i >> 10), 0, `stray pixel at ${i % 1024}, ${i >> 10}`);
 });
@@ -282,16 +280,15 @@ test("which vehicle has which states, and the effects and buses", () => {
   assert.deepEqual(Object.keys(BUSES), ["front", "rear", "bellows", "feeder"]);
 });
 
-test("new pictures: in the lower half, 4 px free around each, tight to the art, nothing drawn outside them", () => {
-  const img = decode("sheet.png"), inside = new Uint8Array(1024 * 512);
-  for (const [i, p] of PIECES.entries()) {
-    assert.ok(p.x0 >= 4 && p.x1 <= 1020 && p.y0 >= 516 && p.y1 <= 1020, `${p.name} too near an edge`);
-    for (const o of PIECES.slice(i + 1)) {
+test("the pictures: 4 px free around each and from the edges, tight to the art", () => {
+  const img = decode("sheet.png"), all = [...PIECES, ...VEHICLES.map((v) => ({ name: v.id, ...px(v) }))];
+  for (const [i, p] of all.entries()) {
+    assert.ok(p.x0 >= 4 && p.x1 <= 1020 && p.y0 >= 4 && p.y1 <= 1020, `${p.name} too near an edge`);
+    for (const o of all.slice(i + 1)) {
       assert.ok(Math.max(p.x0 - o.x1, o.x0 - p.x1, p.y0 - o.y1, o.y0 - p.y1) >= 4, `${p.name} and ${o.name} too close`);
     }
     let l = p.x1, r = 0, t = p.y1, b = 0;
     for (let y = p.y0; y < p.y1; y++) for (let x = p.x0; x < p.x1; x++) {
-      inside[(y - 512) * 1024 + x] = 1;
       if (img.at(x, y) >= 128) { l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); b = Math.max(b, y + 1); }
     }
     // The open and dented ones keep the everyday picture's frame, which the art may miss by a pixel or two; the star's
@@ -299,10 +296,9 @@ test("new pictures: in the lower half, 4 px free around each, tight to the art, 
     const slack = ["open", "dented", "dentedOpen"].includes(p.state) ? 2 : p.name === "star" ? 1 : 0;
     assert.ok(Math.max(l - p.x0, p.x1 - r, t - p.y0, p.y1 - b) <= slack, `${p.name}: art ${[l, t, r, b]} in ${[p.x0, p.y0, p.x1, p.y1]}`);
   }
-  for (let i = 0; i < inside.length; i++) if (!inside[i]) assert.equal(img.at(i % 1024, 512 + (i >> 10)), 0, `stray pixel at ${i % 1024}, ${512 + (i >> 10)}`);
 });
 
-test("new pictures: world sizes in the drawing's proportions", () => {
+test("world sizes in the drawing's proportions", () => {
   for (const p of PIECES) {
     const length = p.h ?? p.length ?? p.of.length, width = p.w ?? p.width;
     if (["delivery-truck", "ambulance"].includes(p.of?.id)) continue; // squeezed like the everyday one; the next test holds it to that
@@ -353,6 +349,28 @@ test("open and dented vehicles: the body stays where it is, and only the door st
       const d = right(p.x1, p.y0 + y) - right(old.x1, old.y0 + y);
       assert.ok(Math.abs(d) <= 1, `${p.name}: right side ${d} px off in row ${y}`);
     }
+  }
+});
+
+// car_paint.py: paint is (s, s + w, s), the game takes w = g - max(r, b) for the colour; the rest has no more green than that.
+test("painted vehicles: green paint in every drawing, grey otherwise; the police, taxi and buses are not painted", () => {
+  assert.deepEqual(VEHICLES.filter((v) => v.paint).map((v) => v.id), ["sedan", "suv", "motorbike", "delivery-truck", ...MODELS]);
+  assert.ok(!AMBULANCE.paint && !PATROL.paint && !Object.values(BUSES).some((b) => b.paint));
+  const img = decode("sheet.png");
+  for (const v of VEHICLES.filter((o) => o.paint)) for (const r of [v, ...STATES.filter((s) => v[s]).map((s) => v[s])]) {
+    const p = px(r);
+    let solid = 0, paint = 0, tinted = 0, boxed = 0;
+    for (let y = p.y0; y < p.y1; y++) for (let x = p.x0; x < p.x1; x++) {
+      if (img.at(x, y) < 128) continue;
+      solid++;
+      const [red, g, b] = img.rgb(x, y), w = g - Math.max(red, b);
+      if (w > 40) { paint++; if (Math.abs(red - b) > 24) tinted++; if (y > p.y0 + (p.y1 - p.y0) * 0.45) boxed++; }
+    }
+    const name = `${v.id} at ${p.x0}, ${p.y0}`;
+    // a motorbike is mostly tyres and engine
+    assert.ok(paint > solid * (v.id === "motorbike" ? 0.04 : 0.12), `${name}: ${paint} of ${solid} painted`);
+    assert.ok(tinted < paint * 0.03, `${name}: ${tinted} of ${paint} are not (s, s + w, s)`);
+    if (v.id === "delivery-truck") assert.equal(boxed, 0, `${name}: paint on the box`);
   }
 });
 
