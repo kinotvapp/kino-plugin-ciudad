@@ -920,14 +920,14 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
         }
       }
       // Kino in the corridor: brake to stop GAP behind him. One that cannot stop in time brakes as hard as it can and
-      // still hits him (the game's hit test), slower. Blocked: sure to stop short of him (a car this slow always is), and
+      // still hits him (the game's hit test), slower. Blocked: sure to stop short of him (one that stands is), and
       // so until he leaves the corridor; the honk clock (kinoMs) runs once it is slow.
       let kino = false;
       if (obOn || (ob && car.go >= 0)) {
         const v = car.speed, e = kinoEdge(car, len / 2 + v * v / (2 * BRAKE) + GAP + half);
         if (e < Infinity) {
           target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, e - len / 2 - GAP - v * dt)));
-          kino = car.blockedByKino || v < SLOW || brakeDist(v) < e - len / 2 - 1;
+          kino = car.blockedByKino || v === 0 || brakeDist(v) < e - len / 2 - (v < SLOW ? 0 : 1); // a crawl may be a hair from him
         }
       }
       car.kinoMs = !kino ? 0 : car.speed < SLOW ? car.kinoMs + dt * 1000 : car.kinoMs;

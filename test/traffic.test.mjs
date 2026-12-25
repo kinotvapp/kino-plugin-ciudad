@@ -1182,7 +1182,7 @@ test("halt: in a junction, on a crosswalk or in a turn it rolls on until it is o
     tr.halt(car);
     const at = drive(tr, 6000, () => car.halted, dt);
     assert.ok(at > 0 && car.speed === 0 && !inTheWay(car), `step ${dt}, seed ${seed}, ${y}: at ${car.x / T},${car.y / T} after ${at}`);
-    assert.ok(Math.hypot(car.x - x0, car.y - y0) < 8 * T, `rolled ${Math.hypot(car.x - x0, car.y - y0) / T} cells`);
+    assert.ok(Math.hypot(car.x - x0, car.y - y0) < 8 * T / PACE, `rolled ${Math.hypot(car.x - x0, car.y - y0) / T} cells`);
     if (!was) continue;
     assert.ok(at > 100);
   }

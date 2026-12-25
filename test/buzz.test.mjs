@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PACE } from "../game/driving.mjs";
 import { createBuzz } from "../game/buzz.mjs";
 
 function make({ kept = null, can = true, vibrate } = {}) {
@@ -88,7 +89,7 @@ test("near: a car that passes close and fast is felt once, at its nearest", () =
 });
 
 test("near: slow, far, parked, unplaced and one that hits him are not felt", () => {
-  assert.equal(drive([car({ speed: 70 })], 9000).length, 0, "slow");
+  assert.equal(drive([car({ speed: 70 * PACE })], 9000).length, 0, "slow");
   assert.equal(drive([car({ y: 45 })]).length, 0, "far");
   assert.equal(drive([car({ speed: 0, x: 0 })]).length, 0, "parked");
   assert.equal(drive([car({ placed: false })]).length, 0);
