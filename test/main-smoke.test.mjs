@@ -1305,7 +1305,7 @@ test("beside a TransmiKino in the street he says that he has to go to a station;
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens, grid, dip } = city);
   const { transit, ride } = city, { voices } = __g, { say } = voices, said = [];
-  voices.say = (text, ...a) => { if (/station|\$ 3\.500/.test(text)) said.push(text); return say.call(voices, text, ...a); };
+  voices.say = (text, ...a) => { if (/station|\$ ?3\.500/.test(text)) said.push(text); return say.call(voices, text, ...a); };
   step(150);
   const bus = transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
   assert.ok(bus, "every bus is at a station");
