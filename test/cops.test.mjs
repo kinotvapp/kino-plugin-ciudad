@@ -8,6 +8,8 @@ const { NONE, GUARD, PUNCH, HURT, DOWN } = POSE;
 const grid = (rows) => Uint8Array.from(rows.join(""), (ch) => ({ ".": KIND.ROAD, w: KIND.WALK, "~": KIND.WATER })[ch]);
 const PLAZA = Array(24).fill("w".repeat(24));
 const NOWHERE = { x: -100, y: -100, w: 0, h: 0 };
+// As in game/cops.mjs: their blow, the wait before the first, and the least between two of different officers.
+const DAMAGE = 12, FIRST_MS = 500, APART_MS = 900;
 
 // Real citizens held as police.mjs holds its officers, in steps of `dt` ms. The officers start in a row 40 to his right.
 function world({ rows = PLAZA, officers = 1, seed = 1, dt = 10, hitKino = () => true, x = 400, y = 400 } = {}) {
@@ -47,19 +49,19 @@ test("two at once stand one on each side of him, and the third in front", () => 
   assert.ok(Math.abs(c.y - kino.y - GAP) <= 1 && Math.abs(c.x - kino.x) <= 1, `${c.x - kino.x} ${c.y - kino.y}`);
 });
 
-test("their blows land at 120 ms for 14, and never two within 500 ms", () => {
+test("their blows land at 120 ms for their damage, and never two too close", () => {
   const one = world(), three = world({ officers: 3 });
   let began = -1;
   one.run(3000, () => { if (began < 0 && one.p.pose === PUNCH) began = one.ms; });
-  assert.ok(began >= 500);
+  assert.ok(began >= FIRST_MS);
   assert.equal(one.hits[0][0] - began, 120);
-  assert.deepEqual(one.hits[0].slice(1), [14, one.p]);
+  assert.deepEqual(one.hits[0].slice(1), [DAMAGE, one.p]);
   const [e] = one.log, [[dx, dy]] = one.flinches;
   assert.deepEqual([e.type, e.x, e.y, e.who, e.says, e.dx, e.dy], ["hurt", 400, 400, null, "", dx, dy]);
   assert.ok(Math.abs(Math.hypot(dx, dy) - 1) < 1e-9 && dx < 0);
   one.run(17000);
   three.run(20000);
-  for (let i = 1; i < three.hits.length; i++) assert.ok(three.hits[i][0] - three.hits[i - 1][0] >= 500, `${three.hits[i - 1][0]} ${three.hits[i][0]}`);
+  for (let i = 1; i < three.hits.length; i++) assert.ok(three.hits[i][0] - three.hits[i - 1][0] >= APART_MS, `${three.hits[i - 1][0]} ${three.hits[i][0]}`);
   assert.ok(three.hits.length > one.hits.length, `${three.hits.length} ${one.hits.length}`);
 });
 
@@ -186,7 +188,7 @@ test("the same at 60 and 25 frames a second", () => {
   assert.ok(Math.abs(fast - slow) < 0.1 * Math.max(fast, slow), `${fast} ${slow}`);
 });
 
-test("hit in turn while they cover up, two different officers never land within 500 ms, answers included", () => {
+test("hit in turn while they cover up, two different officers never land too close, answers included", () => {
   let stopped = 0, turns = 0;
   for (let seed = 1; seed <= 10; seed++) {
     const w = world({ officers: 3, seed }), { crew, cops, hits } = w;
@@ -201,7 +203,7 @@ test("hit in turn while they cover up, two different officers never land within 
     for (let i = 1; i < hits.length; i++) {
       if (hits[i][2] === hits[i - 1][2]) continue;
       turns++;
-      assert.ok(hits[i][0] - hits[i - 1][0] >= 500, `seed ${seed}: ${hits[i - 1][0]} ${hits[i][0]}`);
+      assert.ok(hits[i][0] - hits[i - 1][0] >= APART_MS, `seed ${seed}: ${hits[i - 1][0]} ${hits[i][0]}`);
     }
   }
   assert.ok(stopped > 0 && turns > 0, `${stopped} ${turns}`);

@@ -6,8 +6,8 @@ import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT } = POSE;
 const SPEED = 90; // u/s, to their place
-const PUNCH_MS = 180, LANDS = 120, REACH = 34, STRIKE = 30, DAMAGE = 14, FIRST_MS = 500, GAP_MS = 1500, GAP_SPREAD = 501, APART_MS = 500;
-const HURT_MS = 200, BLOCKS = [35, 80], BLOCKS_IN_ROW = 2, BLOCK_DAMAGE = 1;
+const PUNCH_MS = 180, LANDS = 120, REACH = 34, STRIKE = 30, DAMAGE = 12, FIRST_MS = 500, GAP_MS = 2200, GAP_SPREAD = 501, APART_MS = 900;
+const HURT_MS = 200, BLOCKS = [25, 60], BLOCKS_IN_ROW = 2, BLOCK_DAMAGE = 1;
 const JAB = 2 * BODY, RECOIL = 3 * BODY; // as the foe's in fight.mjs
 
 /** hitKino(damage, p): takes his health, false when he cannot be hurt now; flinch(dx, dy): he is thrown, the unit vector of the push. */
