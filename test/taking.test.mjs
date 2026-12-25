@@ -91,17 +91,17 @@ test("one he has driven before is `own`", () => {
   assert.deepEqual([w.driving.on, w.taking.can.uid, w.taking.kind], [false, 7, "own"]);
 });
 
-test("a parked one: locked, its alarm at once and 1.5 s longer; it leaves its place", () => {
+test("a parked one: locked, its alarm at once and 0.3 s longer; it leaves its place", () => {
   const w = world({ parked: true }), free = world({ empty: true });
   w.taking.press(); free.taking.press();
   const a = w.run(6000, () => w.driving.on), b = free.run(6000, () => free.driving.on);
-  assert.ok(Math.abs(a - b - 1500) < 60, `${a} ${b}`);
+  assert.ok(Math.abs(a - b - 300) < 60, `${a} ${b}`);
   assert.deepEqual([w.said, w.log], [["locked", "in"], ["alarm", "carhits.take 7", "standing.take"]]);
   assert.deepEqual([free.said, free.log], [["in"], ["carhits.take 7", "standing.take"]], "one he left himself is open");
 });
 
 test("he thinks better of it: the stick; or it is not his to take any more: its driver is back, or somebody hits him", () => {
-  for (const spoil of [(w) => w.step(1), (w) => { w.driver = true; w.step(); }, (w) => w.step(0, false)]) for (const ms of [100, 700]) {
+  for (const spoil of [(w) => w.step(1), (w) => { w.driver = true; w.step(); }, (w) => w.step(0, false)]) for (const ms of [100, 350]) {
     const w = world({ at: [445, 420] });
     w.taking.press(); w.run(ms);
     assert.ok(w.taking.busy);
@@ -195,7 +195,7 @@ test("one that was pushed: not to be entered while it slides; left locked, it is
   w.thing.locked = true;
   w.taking.press(); free.taking.press();
   const a = w.run(6000, () => w.driving.on), b = free.run(6000, () => free.driving.on);
-  assert.ok(Math.abs(a - b - 1500) < 60, `${a} ${b}`);
+  assert.ok(Math.abs(a - b - 300) < 60, `${a} ${b}`);
   assert.deepEqual(w.said, ["locked", "in"]);
 });
 

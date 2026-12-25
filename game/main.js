@@ -178,7 +178,7 @@ const BY_BUS = [
   ["Ni modo de colarme: a la estación y a pagar.", "No sneaking in: to the station, and pay."],
 ].map(([es, en]) => ({ es: es.replace("{price}", BUS_FARE), en: en.replace("{price}", BUS_FARE) }));
 const BUS_NEAR = 40, BUS_GONE = 120, BUS_AGAIN_MS = 20000, BUS_SHOWN_MS = 2600; // from its side; so far from all of them he comes up anew
-const ROB = { es: "Robar", en: "Steal" }, GET_IN = { es: "Subir", en: "Get in" }; // over a vehicle he can take; the second, one he has driven
+const ROB = { es: "Robar", en: "Steal" }, ROBBING = { es: "Robando…", en: "Stealing…" }, GET_IN = { es: "Subir", en: "Get in" }; // over a vehicle he can take; the second, one he has driven
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 // The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
 const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
@@ -422,7 +422,8 @@ const play = (() => {
   // Over the car or motorbike he can take; at the wheel the way out is the round button's.
   const carShown = () => canPunch() && !fadeIn && !city.driving.on && !!city.taking.can && !city.taking.busy && !fought() && card.id === -1 && !city.ride.busy && !city.movies.busy && !city.shopping.busy;
   const take = () => city.taking.press(); // false, nobody to have out of it: it honks, and the touch is spent
-  const carButton = createCarButton({ pointers: P, onPress: take, visible: carShown, label: () => t(city.taking.kind === "own" ? GET_IN : ROB) });
+  const atDoor = () => canPunch() && !fadeIn && city.taking.busy && !!city.taking.can; // it stays, dark: he sees that he was heard while the door gives way
+  const carButton = createCarButton({ pointers: P, onPress: take, visible: () => carShown() || atDoor(), label: () => t(city.taking.kind === "own" ? GET_IN : city.taking.busy ? ROBBING : ROB), lit: () => !city.taking.busy });
   // At the wheel of a police car, over the way out: its siren and its lights.
   const sirenShown = () => canPunch() && !fadeIn && card.id === -1 && city.driving.on && (city.driving.vehicle.id === "police" || city.driving.vehicle === PATROL);
   const toggleSiren = () => { if (!(city.driving.siren = !city.driving.siren)) sfx.siren.stop(OWN_SIREN); };
@@ -953,7 +954,7 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, city.footGrid);
         knockLeft -= dt;
       } else if (alive) {
-        const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || ride.busy || movies.busy || shopping.busy || talking.on ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow
+        const door = taking.busy, push = door ? (taking.dx || taking.dy ? 1 : 0) : fight.busy || ride.busy || movies.busy || shopping.busy || talking.on ? 0 : strength; // he runs to the door; no walking in the middle of a blow
         state = walker.update(push ? (door ? taking : pad).dx : 0, push ? (door ? taking : pad).dy : 0, push, dt, city.police.state === "chase" || fight.pursued);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, city.footGrid);
       }
@@ -1286,7 +1287,7 @@ const play = (() => {
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.moving || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing || byBus.ms < BUS_SHOWN_MS;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
-      const carUp = carShown(); // it follows its vehicle: repainted while up, and once more when gone
+      const carUp = carShown() || atDoor(); // it follows its vehicle: repainted while up, and once more when gone
       if (carUp) placeCarButton();
       const sirenNow = sirenShown() ? (city.driving.siren ? 3 : 1) + (sirenButton.held ? 1 : 0) : workShown() ? (city.driving.working ? 7 : 5) + (workButton.held ? 1 : 0) : 0;
       const fareUp = !!city.taxi.client || fare.ms > 0; // it follows them: repainted while up, and once more when gone
