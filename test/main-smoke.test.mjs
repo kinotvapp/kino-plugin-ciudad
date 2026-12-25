@@ -18,6 +18,7 @@ import { isOpen, pesos } from "../game/prices.mjs";
 import { attendant } from "../game/shopping.mjs";
 import { dirIndex } from "../game/walker.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
+import { open as introPage } from "./intro-page.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
@@ -65,12 +66,19 @@ const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
   "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story };\n" + anchor);
+// index.html's title, as this opening of the page has it (intro-page.mjs).
+let shell = null;
+async function titlePage() {
+  shell = await introPage({ search: "?autostart", kino: !!globalThis.kino });
+  globalThis.intro = shell.intro;
+}
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
   for (const type of Object.keys(listeners)) delete listeners[type];
   paused.length = resumed.length = 0;
   globalThis.__g = null;
+  await titlePage();
   await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
   // However long that takes on a busy machine; a city that never comes ends in a failure, not in a test that hangs.
   for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
@@ -1342,8 +1350,8 @@ function obstacleNow() {
   traffic.setObstacle = set;
   return last;
 }
-// "Walk", the first button of the title.
-const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
+// "Sobrevivir": the first OK on a title may only bring its button; 400 ms later it takes a press.
+const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); shell.later(400); listeners.input({ type: "down", key: "ok" }); };
 
 test("at the wheel (?drive): the stick drives, the camera goes higher and ahead, he is out of everybody's way, and nobody appears or vanishes on the screen", async () => {
   location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
@@ -1586,6 +1594,7 @@ test("the city is made behind the title, once, also when he sets out before it i
     asked.length = 0;
     for (const type of Object.keys(listeners)) delete listeners[type];
     globalThis.__g = null;
+    await titlePage();
     await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
     step(5);
     tapAtWalk(); // at once
@@ -2503,43 +2512,43 @@ test("the cars and bikes in the lots between buildings are real ones: the button
   store.clear();
 });
 
-// The title, from the city: what is painted there.
+// The title, from the city: its button is back on the page.
 function atTitle(back) {
   back();
   step(30);
-  written.length = 0;
-  step(2);
-  assert.ok(written.includes("Caminar") || written.includes("Walk"), "not at the title");
-  return written.includes("Salir") || written.includes("Exit");
+  assert.ok(shell.enter.parent && shell.intro.up === false, "not at the title");
+  assert.ok(shell.el("go"), "no button");
 }
 
-test("inside Kino the menu can be left, and its plugins are Kino's own", async () => {
-  const own = { call: async () => { throw new Error("none here"); } };
+test("inside Kino back leaves from the title, and its plugins are Kino's own", async () => {
+  const own = { call: async () => { throw new Error("none here"); } }, { exit } = kino.app;
+  let exits = 0;
   kino.plugins = own;
-  await open();
-  assert.equal(atTitle(() => listeners.input({ type: "down", key: "b" })), true);
-  assert.equal(kino.plugins, own);
-});
-
-test("Vibración is in the menu only with a motor; with a Kino that has no haptics the game goes as before", async () => {
-  const shown = () => written.some((s) => s === "Vibración" || s === "Vibration");
-  written.length = 0;
+  kino.app.exit = () => exits++;
   await open();
   atTitle(() => listeners.input({ type: "down", key: "b" }));
-  assert.ok(shown(), "no toggle");
+  listeners.input({ type: "down", key: "b" });
+  assert.equal(exits, 1);
+  assert.equal(kino.plugins, own);
+  kino.app.exit = exit;
+});
+
+test("vibration is on the title only with a motor; with a Kino that has no haptics the game goes as before", async () => {
+  await open();
+  atTitle(() => listeners.input({ type: "down", key: "b" }));
+  assert.ok(shell.el("buzz"), "no button");
   const haptics = kino.haptics;
   delete kino.haptics;
   const g = await open();
   g.city.fight.punch();
   step(60);
-  written.length = 0;
   atTitle(() => listeners.input({ type: "down", key: "b" }));
-  assert.ok(!shown(), "a toggle with no motor");
+  assert.ok(!shell.el("buzz"), "a button with no motor");
   kino.haptics = haptics;
 });
 
 // Last: from here on there is no `kino`.
-test("in a browser: no way out of the menu, and leaving the page saves all of it before the handler returns", async () => {
+test("in a browser: no way out of the title, and leaving the page saves all of it before the handler returns", async () => {
   const kept = new Map(), on = {}, hear = (type, f) => (on[type] ??= []).push(f), fire = (type, e = {}) => { for (const f of on[type] ?? []) f({ preventDefault() {}, ...e }); };
   Object.assign(document, { body: null, documentElement: {}, visibilityState: "visible", addEventListener: hear });
   delete globalThis.kino;
@@ -2571,11 +2580,10 @@ test("in a browser: no way out of the menu, and leaving the page saves all of it
   fire("visibilitychange");
   step(1);
   assert.ok(clock.ms - left < 100, `${clock.ms - left} ms gone by`);
-  assert.equal(atTitle(() => fire("keydown", { code: "Escape" })), false);
+  atTitle(() => fire("keydown", { code: "Escape" }));
   fire("keydown", { code: "Escape" }); // at the title, back does nothing
   step(30);
-  written.length = 0;
-  step(2);
-  assert.ok(written.includes("Caminar"));
-  assert.ok(written.includes("Su partida se guarda en este navegador.") && !written.includes("Vibración"), "a computer: the line, and no toggle");
+  assert.ok(shell.enter.parent);
+  assert.equal(shell.el("saved").textContent, "Su partida se guarda en este navegador.");
+  assert.ok(!shell.el("buzz"), "a computer: no vibration");
 });
