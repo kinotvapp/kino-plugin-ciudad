@@ -4,13 +4,15 @@
 // <audio> takes Kino's game audio focus away for good (see docs/2026-12-22-sound-design.md, Ruling).
 import { sound } from "./kit/engine.mjs";
 import { createSiren } from "./siren.mjs";
+import { createNature } from "./nature.mjs";
 
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~3.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience",
-  "punch-1", "punch-2", "punch-3", "kick-1", "kick-2", "step-tile-1", "step-tile-2", "step-grass-1", "step-grass-2", "step-earth-1", "step-earth-2"];
+  "punch-1", "punch-2", "punch-3", "kick-1", "kick-2", "step-tile-1", "step-tile-2", "step-grass-1", "step-grass-2", "step-earth-1", "step-earth-2", "bird-1", "bird-2", "bird-3"];
 // A blow to a body is one of these files, at its full peak; BESIDE: how loud each is when it lands beside him (the owner: a
 // punch 0.38 over the street, a kick a tenth over it, one he takes a sixth, and lower). Until they are in, the made ones.
 const TAKES = { punch: ["punch-1", "punch-2", "punch-3"], kick: ["kick-1", "kick-2"] }, BESIDE = { punch: 0.38, kick: 0.42, hurt: 0.437 }, HURT_RATE = 0.85;
+const OPEN = 11000, FAR = 700, FAR_LEVEL = 0.7; // the city's low-pass in the street and in the middle of a park, Hz; its level there
 /** The sounds made in code and their lengths in seconds. */
 export const MADE = { faint: 0.9, fall: 0.4, wake: 0.4, hurt: 0.25, blip: 0.12, cash: 0.35, swing: 0.12, punch: 0.14, kick: 0.2, thud: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
@@ -49,7 +51,13 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   }
   const out = bank.master || ac.destination;
   // ambience: per start a looping source -> its fade gain; then one level gain (cars near) -> master
-  const ambLevel = ac.createGain(); ambLevel.connect(out);
+  const ambLevel = ac.createGain();
+  // and after the level two low-passes, open in the street: in a park they close and the city is heard far off
+  const far = ac.createBiquadFilter ? [ac.createBiquadFilter(), ac.createBiquadFilter()] : [];
+  for (const f of far) { f.type = "lowpass"; f.Q.value = -3; f.frequency.value = OPEN; }
+  far.reduce((from, f) => (from.connect(f), f), ambLevel).connect(out);
+  const nature = createNature(ac, bank.sfx || ac.destination, bank.buffers, SR);
+  let shade = 0;
   let amb = null, ambFade = null, level = -1, wantAmb = false, focusLost = false, ducked = false;
   const applyMaster = () => { if (bank.master) bank.master.gain.value = bank.muted ? 0 : ducked ? DUCK : 1; };
   bank.onMute = applyMaster;
@@ -65,6 +73,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     amb.start(0, amb.loopStart);
   };
   const ambOff = (fade) => {
+    nature.stop();
     if (!amb) return;
     const t = ac.currentTime, src = amb, g = ambFade;
     amb = ambFade = null;
@@ -193,8 +202,15 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     stopAll() { motorOff(); siren.stopAll(); for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
     /** Starts (true) or fades out (false) the city ambience; it starts once its buffer is decoded. */
     ambience(on) { wantAmb = on; if (on) ambOn(); else ambOff(true); },
-    /** Ambience level 0..1 (cars near): written to its gain only when it moves by more than 0.01. */
-    ambienceLevel(v) { ambOn(); /* the kit's ready rejects at the first failed file, maybe before the ambience decoded: retry every frame */ if (Math.abs(v - level) > 0.01) ambLevel.gain.value = level = v; },
+    /** Every frame. Ambience level 0..1 (cars near): written to its gain only when it moves by more than 0.01. park 0..1: how
+     *  much of a park he is in, and minute the city's, for what is heard there (nature.mjs). */
+    ambienceLevel(v, park = 0, minute = 720) {
+      ambOn(); // the kit's ready rejects at the first failed file, maybe before the ambience decoded: retry every frame
+      v *= 1 - (1 - FAR_LEVEL) * park;
+      if (Math.abs(v - level) > 0.01) ambLevel.gain.value = level = v;
+      if (Math.abs(park - shade) > 0.005 || !park && shade) { shade = park; for (const f of far) f.frequency.value = OPEN * (FAR / OPEN) ** park; }
+      if (amb && !bank.muted && !focusLost) nature.update(park, minute); else nature.stop();
+    },
     setMuted(v) {
       const done = bank.setMuted(v);
       if (v) { api.stopAll(); ambOff(false); } else ambOn();

@@ -45,7 +45,7 @@ test.after(() => { globalThis.Audio = savedAudio; assert.equal(audioElements, 0,
 test("decodes every effect file and the ambience", async () => {
   const { ac, sfx } = make();
   await sfx.ready;
-  assert.deepEqual(ac.decoded.sort(), ["ambience", "brake", "horn-bus", "horn-car", "horn-moto", "kick-1", "kick-2", "passby-bus", "passby-car", "punch-1", "punch-2", "punch-3", "step-1", "step-2",
+  assert.deepEqual(ac.decoded.sort(), ["ambience", "bird-1", "bird-2", "bird-3", "brake", "horn-bus", "horn-car", "horn-moto", "kick-1", "kick-2", "passby-bus", "passby-car", "punch-1", "punch-2", "punch-3", "step-1", "step-2",
     "step-earth-1", "step-earth-2", "step-grass-1", "step-grass-2", "step-tile-1", "step-tile-2"].map((n) => `sounds/${n}.mp3`));
 });
 
@@ -395,3 +395,100 @@ test("while a take is missing the made blow is heard; a ground whose step is mis
   assert.equal(played(ac).url, "sounds/step-2.mp3");
   assert.deepEqual(sfx.buffers.thud.getChannelData(0), sfx.buffers.kick.getChannelData(0));
 });
+
+// the park: the city's two low-passes, its leaves, birds and crickets
+function park() {
+  const ac = fakeContext();
+  ac.filters = [];
+  ac.createBiquadFilter = () => { const f = node({ frequency: param(0), Q: param(1) }); ac.filters.push(f); return f; };
+  const kino = fakeKino(), sfx = createSfx({ kino, audio: ac, fetchBytes: async (url) => ({ url }) });
+  const leaves = () => ac.sources.filter((s) => s.loop && s.buffer && !s.buffer.url);
+  const birds = () => ac.sources.filter((s) => s.buffer?.url?.includes("bird-"));
+  const crickets = () => ac.sources.filter((s) => !s.loop && s.buffer && !s.buffer.url);
+  const stay = (secs, p, minute) => { for (let i = 0; i < secs * 20; i++) { ac.currentTime += 0.05; sfx.ambienceLevel(0.25, p, minute); } };
+  return { ac, sfx, kino, leaves, birds, crickets, stay };
+}
+
+test("in a park the city is lower and goes through two low-passes that close to 700 Hz; in the street they are open", async () => {
+  const { ac, sfx, stay } = park();
+  await sfx.ready; sfx.ambience(true);
+  const level = ambSources(ac)[0].connected[0].connected[0], [a, b] = ac.filters;
+  assert.deepEqual([level.connected, a.connected, b.connected], [[a], [b], [sfx.bank.master]]);
+  stay(1, 0, 720);
+  assert.deepEqual([level.gain.value, a.frequency.value, a.type, b.type], [0.25, 11000, "lowpass", "lowpass"]);
+  stay(1, 1, 720);
+  assert.ok(Math.abs(level.gain.value - 0.175) < 1e-9 && Math.abs(a.frequency.value - 700) < 1e-6 && a.frequency.value === b.frequency.value);
+  stay(1, 0, 720);
+  assert.deepEqual([level.gain.value, a.frequency.value], [0.25, 11000]);
+});
+
+test("the leaves: one loop made here, without a seam and no louder than in the sample, only in a park", async () => {
+  const { ac, sfx, leaves, stay } = park();
+  await sfx.ready; sfx.ambience(true);
+  stay(2, 0, 720);
+  assert.equal(leaves().length, 0);
+  stay(2, 0.5, 720);
+  const [s, more] = leaves(), d = s.buffer.getChannelData(0);
+  assert.ok(!more && s.started && s.connected[0].gain.value === 0.5 && s.connected[0].connected[0] === sfx.bank.sfx);
+  const rms = Math.sqrt(d.reduce((t, v) => t + v * v, 0) / d.length);
+  assert.ok(rms > 0.002 && rms <= 0.0065, `rms ${rms}`);
+  let step = 0;
+  for (let i = 1; i < d.length; i++) step = Math.max(step, Math.abs(d[i] - d[i - 1]));
+  assert.ok(Math.abs(d[0] - d.at(-1)) <= step, "seam");
+  stay(1, 0, 720);
+  assert.ok(s.stopped);
+});
+
+test("birds by day, one now and then and never the same twice running; fewer at noon, more at first light; none by night", async () => {
+  const count = async (minute, p = 1) => {
+    const { sfx, birds, crickets, stay } = park();
+    await sfx.ready; sfx.ambience(true);
+    stay(300, p, minute);
+    return { birds: birds(), crickets: crickets().length };
+  };
+  const day = (await count(600)).birds;
+  assert.ok(day.length > 60 && day.length < 180, `${day.length} in 300 s`);
+  for (let i = 1; i < day.length; i++) assert.notEqual(day[i].buffer.url, day[i - 1].buffer.url);
+  for (const s of day) {
+    const pan = s.connected[0], g = pan.connected[0].gain.value;
+    assert.ok(Math.abs(pan.pan.value) <= 1 && g >= 0.025 && g <= 0.05 && s.playbackRate.value >= 0.94 && s.playbackRate.value <= 1.06, `${g}`);
+  }
+  assert.ok((await count(720)).birds.length < day.length * 0.75, "noon");
+  assert.ok((await count(360)).birds.length > day.length * 1.3, "first light");
+  for (const minute of [1100, 1200, 0, 320]) assert.equal((await count(minute)).birds.length, 0, `minute ${minute}`);
+  for (const minute of [330, 1090]) assert.ok((await count(minute)).birds.length > 0, `minute ${minute}`);
+  assert.equal((await count(600)).crickets, 0);
+});
+
+test("crickets by night, soft and sparse, three of them at their own places and pitches, 4.2 to 4.6 kHz", async () => {
+  for (const [minute, heard] of [[1110, true], [1400, true], [200, true], [1100, false], [300, false]]) {
+    const { sfx, crickets, stay } = park();
+    await sfx.ready; sfx.ambience(true);
+    stay(30, 1, minute);
+    const all = crickets();
+    assert.equal(all.length > 0, heard, `minute ${minute}`);
+    if (!heard) continue;
+    assert.ok(all.length < 30 * 3, `${all.length}`);
+    assert.equal(new Set(all.map((s) => s.connected[0].pan.value)).size, 3);
+    for (const s of all) assert.ok(s.playbackRate.value * 4400 >= 4190 && s.playbackRate.value * 4400 <= 4610 && s.connected[0].connected[0].gain.value === 0.011);
+  }
+});
+
+test("the park goes with Sonido, the focus, the pause and the scene, and takes no voice", async () => {
+  const { ac, sfx, kino, leaves, birds, stay } = park();
+  await sfx.ready; sfx.ambience(true);
+  for (let i = 0; i < 8; i++) sfx.play("brake", { gain: 0.01 });
+  stay(10, 1, 600);
+  assert.ok(birds().length > 0 && sfx.voices === 8 && ac.sources.filter((s) => s.buffer?.url === "sounds/brake.mp3").every((s) => !s.stopped));
+  for (const [off, on] of [[() => sfx.setMuted(true), () => sfx.setMuted(false)], [() => kino.focus({ focus: "loss" }), () => kino.focus({ focus: "gain" })], [() => sfx.ambience(false), () => sfx.ambience(true)]]) {
+    off();
+    const n = ac.sources.length;
+    stay(10, 1, 600);
+    assert.ok(leaves().every((s) => s.stopped), String(off));
+    assert.equal(ac.sources.length, n, String(off));
+    on();
+    stay(1, 1, 600);
+    assert.ok(leaves().some((s) => !s.stopped), String(on));
+  }
+});
+

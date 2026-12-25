@@ -174,11 +174,11 @@ test("no light is baked in: on every surface, what faces up-left is no brighter 
   }
 });
 
-test("what is underfoot: the ground, and what is laid over it", () => {
+test("what is underfoot: the ground, what is laid over it, and how much of a park is round it", () => {
   const ids = [0, 1, 2, 3, 5, 6, 7], cols = 40, rows = 40;
-  // the first row has one of each ground
+  // the first row has one of each ground; from row 10 down all is grass, the right half of it built over
   const at = (x, y, w, h, type, properties = {}) => ({ type, x: x * 32, y: y * 32, w: w * 32, h: h * 32, properties });
-  const f = footingOf({ cols, rows, tile: 32, idAt: (c, r) => (r === 0 ? ids[c] ?? 1 : 1),
+  const f = footingOf({ cols, rows, tile: 32, idAt: (c, r) => (r >= 10 ? 2 : r === 0 ? ids[c] ?? 1 : 1), builtAt: (c, r) => r >= 10 && c >= 30,
     objects: [at(0, 2, 1, 1, "cover", { surface: "slab" }), at(1, 2, 1, 1, "cover", { surface: "cobble" }), at(2, 2, 1, 1, "cover", { surface: "soil" }), at(3, 2, 1, 1, "cover", { surface: "grass" }),
       at(4, 2, 1, 1, "cover", { surface: "asphalt" }), at(5, 2, 1, 1, "court"), at(6, 2, 1, 1, "court", { dirt: true }), at(7, 2, 1, 1, "cover", { surface: "stairs" }),
       { type: "path", x: 16, y: 4 * 32 + 16, properties: { width: 32 }, polyline: [{ x: 0, y: 0 }, { x: 160, y: 0 }] }] });
@@ -186,5 +186,11 @@ test("what is underfoot: the ground, and what is laid over it", () => {
   assert.deepEqual(ids.map((_, c) => on(c, 0)), ["road", "tile", "grass", "road", "tile", "grass", "earth"]);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((c) => on(c, 2)), ["tile", "tile", "earth", "grass", "road", "grass", "earth", "tile"]);
   assert.deepEqual([on(0, 4), on(5, 4), on(7, 4), on(0, 5)], ["earth", "earth", "tile", "tile"]);
+  const share = (c, r) => f.park(c * 32 + 16, r * 32 + 16);
+  assert.equal(share(15, 25), 1, "the middle of a lawn");
+  assert.equal(share(15, 5), 0, "paving, with a little green near");
+  assert.ok(share(15, 11) > 0.2 && share(15, 11) < 0.9, `its edge ${share(15, 11)}`);
+  assert.equal(share(35, 25), 0, "built over");
+  assert.equal(f.park(-50, 9999), f.park(0, 39 * 32), "off the map");
 });
 

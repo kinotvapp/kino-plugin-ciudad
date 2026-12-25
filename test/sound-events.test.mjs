@@ -178,3 +178,12 @@ test("each ground has its two steps and its loudness, softer running, and each s
     }
   }
 });
+
+test("the park comes and goes over about a second and a half", () => {
+  const ev = createSoundEvents(), go = (secs, park) => { for (let f = 0; f < secs * 60; f++) ev.update(DT, false, true, 0, 0, [], still, "grass", park); return ev.park; };
+  assert.equal(go(1, 0), 0);
+  const half = go(0.25, 1), most = go(1.25, 1);
+  assert.ok(half > 0.3 && half < 0.6 && most > 0.93 && most < 1, `${half} ${most}`);
+  assert.ok(go(1.5, 0) < 0.07);
+});
+

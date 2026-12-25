@@ -447,7 +447,7 @@ const play = (() => {
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
     const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp";
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
-    const footing = footingOf({ cols: map.cols, rows: map.rows, tile: TILE, idAt, objects: shown }); // what his feet sound like
+    const footing = footingOf({ cols: map.cols, rows: map.rows, tile: TILE, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r), objects: shown }); // what his feet and a park sound like
     await go.step("posts");
     // The street names' posts last: they keep clear of whatever else would hide them.
     await go.run(postSteps({ objects: shown, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -925,9 +925,9 @@ const play = (() => {
         fight.reset();
         dropSparks();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
-      sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state, city.footing.at(me.x + KINO_BOX / 2, me.y + KINO_BOX / 2));
+      sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state, city.footing.at(me.x + KINO_BOX / 2, me.y + KINO_BOX / 2), away ? 0 : city.footing.park(me.x + KINO_BOX / 2, me.y + KINO_BOX / 2));
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
-      sfx.ambienceLevel(movies.watching ? 0 : sounds.level);
+      sfx.ambienceLevel(movies.watching ? 0 : sounds.level, movies.watching ? 0 : sounds.park, clock.minuteOfDay);
       // People: Kino stands still for them while knocked back or switched off.
       const moving = alive && knockLeft <= 0 && !dip.sinking, pace = driving.on ? driving.speed : 0;
       kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;

@@ -76,9 +76,11 @@ const without = (from, to, gaps) => {
 // What the ground of each id sounds like underfoot, and each surface laid over it (patios and covers).
 const UNDERFOOT = ["road", "tile", "grass", "road", "grass", "tile", "grass", "earth"];
 const LAID = { asphalt: "road", sidewalk: "tile", slab: "tile", cement: "tile", cobble: "tile", stairs: "tile", tile: "tile", grass: "grass", soil: "earth", earth: "earth" };
+const PARK_REACH = 4, PARK_FROM = 0.45, PARK_FULL = 0.8; // cells round him; the share of green where a park begins and where it is one
 
-/** Made once with the city: at(x, y) is what is under a foot there, "tile", "road", "grass" or "earth". */
-export function footingOf({ cols, rows, tile, idAt, objects }) {
+/** Made once with the city: at(x, y) is what is under a foot there, "tile", "road", "grass" or "earth"; park(x, y), 0..1, how much
+ *  of a park is round it, by the share of open green. */
+export function footingOf({ cols, rows, tile, idAt, builtAt, objects }) {
   const under = Array.from({ length: cols * rows }, (_, k) => UNDERFOOT[idAt(k % cols, k / cols | 0)] ?? "road");
   // the cells whose middle the piece covers; has(x, y): is that middle in it
   const lay = (x0, y0, x1, y1, what, has) => {
@@ -96,8 +98,17 @@ export function footingOf({ cols, rows, tile, idAt, objects }) {
       });
     }
   }
+  // sum[r][c]: the green cells above and left of (c, r); what is built over is not green
+  const W = cols + 1, sum = new Int32Array(W * (rows + 1));
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) sum[(r + 1) * W + c + 1] = sum[r * W + c + 1] + sum[(r + 1) * W + c] - sum[r * W + c] + (under[r * cols + c] === "grass" && !builtAt(c, r) ? 1 : 0);
+  const park = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const c0 = Math.max(0, c - PARK_REACH), c1 = Math.min(cols, c + PARK_REACH + 1), r0 = Math.max(0, r - PARK_REACH), r1 = Math.min(rows, r + PARK_REACH + 1);
+    const green = (sum[r1 * W + c1] - sum[r0 * W + c1] - sum[r1 * W + c0] + sum[r0 * W + c0]) / ((c1 - c0) * (r1 - r0));
+    park[r * cols + c] = Math.max(0, Math.min(1, (green - PARK_FROM) / (PARK_FULL - PARK_FROM)));
+  }
   const cell = (x, y) => Math.max(0, Math.min(rows - 1, Math.floor(y / tile))) * cols + Math.max(0, Math.min(cols - 1, Math.floor(x / tile)));
-  return { at: (x, y) => under[cell(x, y)] };
+  return { at: (x, y) => under[cell(x, y)], park: (x, y) => park[cell(x, y)] };
 }
 
 /** idAt(c, r): of the ground, undefined off the map; builtAt(c, r): is there a building. objects: loadTiled's. stops: { c, r, dir } of the lane cells where cars

@@ -12,7 +12,7 @@ const PASS = { heavy: "passby-bus", moto: "passby-car", car: "passby-car" }, HIG
 // His footsteps by what is under his feet (ground.mjs footingOf): the two sounds and how loud he walks; running, RUN_SOFT of
 // that. STEP_RATE: a little higher or lower from one step to the next.
 const STEPS = { road: [["step-1", "step-2"], 0.1], tile: [["step-tile-1", "step-tile-2"], 0.105], grass: [["step-grass-1", "step-grass-2"], 0.125], earth: [["step-earth-1", "step-earth-2"], 0.115] };
-const RUN_SOFT = 0.76, STEP_RATE = [1, 0.95, 1.04, 0.98];
+const RUN_SOFT = 0.76, STEP_RATE = [1, 0.95, 1.04, 0.98], PARK_S = 0.5; // s; the park is nearly all there in three of these
 export const HORN = { heavy: "horn-bus", moto: "horn-moto", car: "horn-car" };
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -26,7 +26,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
     kinoNext = new Float32Array(n).fill(KINO_HORN_MS);
   };
   grow(64);
-  const api = { events, count: 0, level: AMB_MIN };
+  const api = { events, count: 0, level: AMB_MIN, park: 0 };
   let quiet = false;
   const emit = (name, pan0, pan1, gain, rate0, rate1) => {
     if (quiet || api.count >= pool) return;
@@ -36,8 +36,8 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
   /** Marks car slot i as touching Kino without hurting him this frame (call before update). */
   api.touch = (i) => { if (i < cap) touching[i] = 1; };
   /** dt ms; kx, ky: Kino's centre; walk: walker state { moving, running, frame };
-   *  ground: what is under his feet. */
-  api.update = (dt, muted, alive, kx, ky, cars, walk, ground = "road") => {
+   *  ground: what is under his feet; park: how much of a park is round him, 0..1, eased into api.park. */
+  api.update = (dt, muted, alive, kx, ky, cars, walk, ground = "road", park = 0) => {
     if (cars.length > cap) grow(cars.length);
     api.count = 0; quiet = muted || !alive;
     hornCool -= dt; brakeCool -= dt;
@@ -100,6 +100,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
     // ambience follows how many cars are near, eased over about a second
     const target = AMB_MIN + (AMB_MAX - AMB_MIN) * Math.min(1, near / AMB_FULL);
     api.level += (target - api.level) * Math.min(1, s);
+    api.park += (park - api.park) * Math.min(1, s / PARK_S);
     return api;
   };
   return api;
