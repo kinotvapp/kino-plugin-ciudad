@@ -15,10 +15,10 @@ function world({ id = "taxi", angle = 0, empty = false, parked = false, driver =
   const traffic = { cars: thing.empty ? [] : [thing], take: (t) => { w.log.push("traffic.take"); t.placed = false; t.x = t.y = -1e9; } };
   const standing = w.standing = { list: thing.empty ? [thing] : [], take: (t) => { w.log.push("standing.take"); standing.list = standing.list.filter((o) => o !== t); }, put: (v, x, y, a, uid) => { const t = { ...thing, vehicle: v, x, y, angle: a, hx: Math.sin(a), hy: -Math.cos(a), uid, empty: true, parked: false, placed: true }; standing.list.push(t); return t; } };
   // Who can be robbed is carhits.mjs's own answer; what becomes of the driver is w.how: "fled", "fights" or null.
-  const { robbable } = createCarhits({ traffic, citizens: {}, driverOf: () => (w.driver ? 5 : -1) });
-  w.how = "fled";
+  const { robbable } = createCarhits({ traffic, citizens: {} });
+  w.how = "fled"; w.wants = false;
   const carhits = { empty: () => !w.driver, broken: () => w.broken, alarm: () => w.log.push("alarm"), take: (t) => w.log.push(`carhits.take ${t.uid}`),
-    robbable: (t) => !w.broken && robbable(t), rob: () => { w.log.push("rob"); return true; }, unrob: () => w.log.push("unrob"), haul: () => { if (w.how) w.driver = false; return w.how; } };
+    robbable: (t) => w.driver && !w.broken && robbable(t), wants: () => w.wants, rob: () => { w.log.push("rob"); return true; }, unrob: () => w.log.push("unrob"), haul: () => { if (w.how) w.driver = false; w.wants = w.how === "fights"; return w.how; } };
   const driving = w.driving = createDriving({ grids: [grid] });
   const free = (x, y, own) => { const b = { x: x - 4, y: y - 4, w: 8, h: 8 }, c = Math.floor(x / T), r = Math.floor(y / T); return room() && !taken(x, y) && !grid.cells[r * 40 + c] && !carOverlaps(own, b); };
   const taking = w.taking = createTaking({ driving, standing, traffic, carhits, me, free });
@@ -64,12 +64,14 @@ test("to its door and the driver out: who runs leaves it to him, and he drives o
   assert.deepEqual([w.said, w.log], [["in"], ["rob", "carhits.take 7", "traffic.take"]]);
 });
 
-test("who fights: his hands are free, and the car is offered again", () => {
+test("who fights: his hands are free, and the car is not offered while they want it", () => {
   const w = world({ driver: true });
   w.how = "fights"; w.taking.press();
   assert.ok(w.run(4000, () => !w.taking.busy) > 0);
   w.step();
-  assert.deepEqual([w.said, w.log, w.driving.on, w.taking.can, w.taking.kind], [["fight"], ["rob"], false, w.thing, null]);
+  assert.deepEqual([w.said, w.log, w.driving.on, w.taking.can, w.taking.press()], [["fight"], ["rob"], false, null, false]);
+  w.wants = false; w.step();
+  assert.deepEqual([w.taking.can, w.taking.kind], [w.thing, null]);
 });
 
 test("he thinks better of it, is hit, or takes too long: it drives on, nobody is left halted", () => {
