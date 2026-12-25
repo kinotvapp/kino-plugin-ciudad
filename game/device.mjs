@@ -29,7 +29,7 @@ export const pageXY = (x, y, turned, pageH) => (turned ? [y, pageH - x] : [x, y]
 
 const KEYS = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
-  Space: "punch", KeyE: "act", Enter: "act", NumpadEnter: "act", Escape: "back",
+  Space: "punch", KeyM: "map", KeyE: "act", Enter: "act", NumpadEnter: "act", Escape: "back",
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [[`Digit${n}`, n], [`Numpad${n}`, n]])),
 };
 export const keyName = (code) => KEYS[code] ?? null;

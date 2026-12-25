@@ -3,7 +3,7 @@
 import { COLOURS, dyeOf } from "./clothes.mjs";
 import { LOOKS, POLICE, UNIFORMS, WEAR } from "./looks.mjs";
 
-export const FACE_PX = 192, KEPT = 24;
+export const FACE_PX = 256, KEPT = 24;
 const HEAD_0 = { f: 2125, m: 500 }, PIECES = 125, HEADS = 8, UNIT = 1.6; // HEAD_0: the piece in PARTS of the first head of each sex
 const URLS = ["sprites/faces.webp", "sprites/faces-dye.webp"];
 const PARTS = ["skin", "hair", "top"];

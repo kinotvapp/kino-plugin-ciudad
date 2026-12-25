@@ -375,3 +375,21 @@ test('for the keys: the button under the lines, while it is there', () => {
   card.act.go();
   assert.deepEqual([run, card.id, card.act], [[1], -1, null]);
 });
+
+test('covers says whether a point is on the card, only while it is shown', () => {
+  let visible = true;
+  const { card, tap } = make({ visible: () => visible });
+  assert.equal(card.covers(400, 100), false, 'closed');
+  tap(400, 200);
+  card.place(400, 200, 180);
+  const { x0, y0, x1, y1 } = paint(card).box, mid = [(x0 + x1) / 2, (y0 + y1) / 2];
+  assert.equal(card.covers(...mid), true);
+  assert.equal(card.covers(x0 + 1, y0 + 1), true);
+  assert.equal(card.covers(x1 + 2, mid[1]), false);
+  assert.equal(card.covers(mid[0], y0 - 12), false);
+  visible = false;
+  assert.equal(card.covers(...mid), false, 'hidden');
+  visible = true;
+  card.hide();
+  assert.equal(card.covers(...mid), false, 'gone');
+});
