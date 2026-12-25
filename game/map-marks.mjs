@@ -9,6 +9,7 @@
 // drawMe(ctx, x, y, s, angle)   angle as driving.mjs has it: 0 is up, clockwise
 // drawWay(ctx, route, from, toMap, w)   route: { points: [{ x, y, s }] }; from: units gone along it; toMap(x, y, out)
 // ARROW, arrowPicture(canvas) -> ImageData: the arrow of the way on the ground, pointing up, and its free place of the sheet
+// arrowGlow(hour)            how much brighter than the hour leaves it the arrow is drawn: by night, about the gold of the day
 import { GOLD, INK, round } from "./ui-look.mjs";
 
 const filter = (id, es, en, sign, kinds) => ({ id, name: { es, en }, sign, kinds });
@@ -118,6 +119,7 @@ export function signPictures({ canvas, atlas, make }) {
 
 // Stamped on the sprite sheet (gl.stamp). What gl.quad draws is not blended: hard edges, and a margin against the mipmaps.
 export const ARROW = { x: 192, y: 320, w: 64, h: 64 };
+export const arrowGlow = (hour) => (hour >= 18 || hour < 6 ? 2.8 : 1);
 export function arrowPicture(canvas) {
   canvas.width = ARROW.w; canvas.height = ARROW.h;
   const g = canvas.getContext("2d", { willReadFrequently: true });

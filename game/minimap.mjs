@@ -8,6 +8,8 @@
 //   update      now in ms; state { x, y, angle, driving, guide, sites, signs, missions: [{ x, y, main }],
 //                                  box: { lines: [string], metres, turn, carrying } | null, key: string | null }
 // metres(units) -> what is left of a way in metres, by tens, never 0: what box.metres takes
+// createBoxWords({ lang }) -> (guide, story, arrived) => state.box: the goal or the name, the metres, the turn and what he carries,
+//   or that he is there. One object, reused: called every frame, it makes nothing while the words are the same
 import { TURNED } from "./camera.mjs";
 import { easeTo } from "./kit/td-math.mjs";
 import { t } from "./kit/text.mjs";
@@ -21,9 +23,25 @@ const WALK = 2.6, DRIVE = 1.9; // view units a cell (32 world units), on foot an
 const PX = 6 / 32; // px of the picture a world unit
 const EVERY = 50, ZOOM_MS = 300, GAP = 18, SIGN = 10, RIM = R - 4;
 const GROUND = "#111a30", NAME = font(11, true), SMALL = font(10), METRES = font(11);
-const CARRY = { es: "Lleva: ", en: "Carrying: " };
+const CARRY = { es: "Lleva: ", en: "Carrying: " }, ARRIVED = { es: "Llegó", en: "You have arrived" };
 
 export const metres = (units) => Math.max(10, Math.round(units * 3 / 320) * 10); // a cell is 3 m
+
+export function createBoxWords({ lang } = {}) {
+  const box = { lines: [""], metres: null, turn: null, carrying: null };
+  // t() makes objects: only when the { es, en } it is asked about is another.
+  const once = () => { let from = null, said = null; return (source) => { if (source !== from) { from = source; said = source && t(source, lang); } return said; }; };
+  const name = once(), thing = once();
+  return (guide, story, arrived) => {
+    const { to } = guide;
+    if (arrived) { box.lines[0] = name(ARRIVED); box.metres = box.turn = box.carrying = null; return box; }
+    if (!to) return null;
+    box.lines[0] = name((to.mission && story.goal) || to.name); // a mission just done: the guide hears of it at its next update
+    box.metres = metres(guide.left); box.turn = guide.turn;
+    box.carrying = thing((to.mission && story.carrying) || null);
+    return box;
+  };
+}
 
 export function createMinimap({ canvas, lang }) {
   const ctx = canvas.getContext("2d"), words = block(2), carry = block(1);

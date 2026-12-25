@@ -322,7 +322,7 @@ test("how far along, what is left and the turn ahead", () => {
 });
 
 test("the arrows stay put on the ground", () => {
-  for (const [driving, near, gap] of [[false, 18, 22], [true, 30, 40]]) {
+  for (const [driving, near, gap] of [[false, 18, 22], [true, 44, 40]]) {
     const { guide, me, go } = setup(), out = Array.from({ length: 14 }, () => ({ x: 0, y: 0, angle: 0 }));
     me.driving = driving;
     assert.equal(wayMarks(guide, driving, out), 0);
@@ -375,4 +375,17 @@ test("with no way the guide points straight and asks again once he has moved on"
   me.x += 5 * T;
   for (let k = 0; k < 10; k++) go();
   assert.equal(asked.length, 2);
+});
+
+test("searching: while a question is out, not with its answer, not when there is no way", () => {
+  const asks = [];
+  const guide = createGuide({ paths: { ask: () => { const q = { done: false, route: null, run: () => q.done }; asks.push(q); return q; } } });
+  const me = { x: 0, y: 0, angle: 0, driving: false, away: false }, go = () => guide.update(20, me, null);
+  assert.equal(guide.searching, false);
+  guide.set({ x: 3000, y: 0, name: null });
+  go();
+  assert.deepEqual([guide.searching, guide.route], [true, null]);
+  asks[0].done = true; // no way at all
+  go();
+  assert.deepEqual([guide.searching, guide.route], [false, null]);
 });

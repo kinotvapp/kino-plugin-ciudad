@@ -67,7 +67,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; } };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; }, get missionsNow() { return missionsNow; } };\n" + anchor);
 // index.html's title, as this opening of the page has it (intro-page.mjs).
 let shell = null;
 async function titlePage() {
@@ -2590,6 +2590,41 @@ test("the minimap: the arrow to don Carlos from the start, the way once the erra
   put(at.x, at.y);
   step(3);
   assert.equal(els.mini.style.display, "none");
+  store.clear();
+});
+
+test("the maps' missions: offered, then under way; the minimap hidden in a talk, fainted and on the title", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  step(30);
+  const { story, talking } = __g, shown = () => els.mini.style.display;
+  const now = () => { const list = __g.missionsNow(); assert.equal(list.length, 1); return list[0]; };
+  const carlos = { es: "Don Carlos", en: "Don Carlos" }, at = (c, r) => [(c + 0.5) * 32, (r + 0.5) * 32];
+  const offered = now();
+  assert.deepEqual([offered.id, offered.name.es, offered.who, offered.main, offered.active], ["mandado", "El mandado", carlos, true, false]);
+  assert.deepEqual([offered.x, offered.y], at(230, 66));
+  story.talked(2416, 0);
+  step(2);
+  const under = now();
+  assert.deepEqual([under.id, under.who, under.main, under.active], ["mandado", carlos, true, true]);
+  assert.deepEqual([under.x, under.y], at(377, 129));
+  assert.equal(shown(), "block");
+  const on = Object.getOwnPropertyDescriptor(talking, "on");
+  Object.defineProperty(talking, "on", { get: () => true, configurable: true });
+  step(2);
+  assert.equal(shown(), "none", "in a talk");
+  Object.defineProperty(talking, "on", on);
+  step(2);
+  assert.equal(shown(), "block");
+  health.hit(health.max, true);
+  step(2);
+  assert.equal(shown(), "none", "fainted");
+  assert.ok(until(() => health.phase === "alive", 900));
+  step(60);
+  assert.equal(shown(), "block");
+  toStreets();
+  assert.equal(shown(), "none", "on the title");
   store.clear();
 });
 

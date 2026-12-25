@@ -2,12 +2,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TURNED } from "../game/camera.mjs";
-import { createMinimap, metres } from "../game/minimap.mjs";
+import { createBoxWords, createMinimap, metres } from "../game/minimap.mjs";
+import { GOLD } from "../game/ui-look.mjs";
 
 function setup() {
   const calls = [];
   const ctx = new Proxy({ measureText: (s) => ({ width: 6 * s.length }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) },
-    { get: (o, k) => (k in o ? o[k] : (...a) => { calls.push([k, ...a]); }), set: (o, k, v) => { o[k] = v; return true; } });
+    { get: (o, k) => (k in o ? o[k] : (...a) => { calls.push([k, ...a]); }), set: (o, k, v) => { o[k] = v; calls.push(["set", k, v]); return true; } });
   const canvas = { style: {}, getContext: () => ctx };
   const mini = createMinimap({ canvas, lang: "es" });
   mini.layout({ scale: 2, viewW: 800, viewH: 360, offsetX: 0, offsetY: 0 }, 2);
@@ -48,11 +49,19 @@ test("it paints only when something moved", () => {
 });
 
 test("without its picture", () => {
-  const { mini, of } = setup();
+  const { mini, of, calls } = setup();
   const route = { points: [{ x: 3200, y: 3200, s: 0 }, { x: 3200, y: 3500, s: 300 }], length: 300 };
   mini.update(0, state({ guide: guide({ route, to: { x: 3200, y: 3500 } }), missions: [{ x: 3300, y: 3200, main: true }] }));
   assert.equal(of("drawImage").length, 0);
-  assert.ok(of("fill").length > 3 && of("stroke").length > 3 && of("lineTo").length > 1);
+  let colour, width, gold = 0;
+  for (const [name, k, v] of calls) {
+    if (name === "set" && k === "strokeStyle") colour = v;
+    if (name === "set" && k === "lineWidth") width = v;
+    if (name === "stroke" && colour === GOLD && width === 3.4) gold++;
+  }
+  assert.equal(gold, 1, "the way's gold line");
+  const east = 100 * 2.6 / 32;
+  assert.ok(of("translate").some(([x, y]) => Math.abs(x - 740 - east * Math.cos(TURNED)) < 0.01 && Math.abs(y - 60 - east * Math.sin(TURNED)) < 0.01), "the mission's mark in its place");
 });
 
 test("what is beyond the edge", () => {
@@ -71,5 +80,39 @@ test("metres", () => {
     const { mini, texts } = setup();
     mini.update(0, state({ box: { lines: ["Droguería"], metres: metres(units), turn: null, carrying: null } }));
     assert.ok(texts().includes(words), `${texts()}`);
+  }
+});
+
+const goal = { es: "Lleve el mercado a la casa de doña Rosa, la de la puerta verde, antes de que se le haga de noche", en: "Take the groceries to Rosa's house, the one with the green door, before it gets dark on you" };
+const thing = { es: "un mercado", en: "a bag of groceries" }, place = { es: "Droguería", en: "Drugstore" };
+const led = (over) => guide({ to: { x: 0, y: 0, name: place }, left: 1004, turn: 1, ...over });
+
+test("what the box says: the goal or the name, the metres, the turn, what he carries, that he is there", () => {
+  const words = createBoxWords({ lang: "es" }), story = { goal, carrying: thing };
+  assert.equal(words(guide(), story, false), null);
+  assert.deepEqual(words(led(), story, false), { lines: ["Droguería"], metres: 90, turn: 1, carrying: null });
+  assert.deepEqual(words(led({ to: { mission: true, name: place } }), story, false), { lines: [goal.es], metres: 90, turn: 1, carrying: "un mercado" });
+  assert.deepEqual(words(led({ to: { mission: true, name: place } }), { goal: null, carrying: null }, false), { lines: ["Droguería"], metres: 90, turn: 1, carrying: null }, "done, and the guide has not heard yet");
+  assert.deepEqual(words(guide(), story, true), { lines: ["Llegó"], metres: null, turn: null, carrying: null });
+  assert.deepEqual(createBoxWords({ lang: "en" })(guide(), story, true).lines, ["You have arrived"]);
+});
+
+test("the same destination is translated once, and the box is one object", () => {
+  let asked = 0;
+  const words = createBoxWords({ lang: { toString: () => { asked++; return "es"; } } }), story = { goal, carrying: thing }, to = led({ to: { mission: true, name: place } });
+  const first = words(to, story, false), once = asked;
+  assert.ok(once > 0);
+  for (let i = 0; i < 100; i++) assert.equal(words(to, story, false), first);
+  assert.equal(asked, once);
+});
+
+test("a goal too long for two lines is cut, in both languages, inside the box", () => {
+  for (const lang of ["es", "en"]) {
+    const { mini, of } = setup();
+    mini.update(0, state({ box: createBoxWords({ lang })(led({ to: { mission: true, name: place } }), { goal, carrying: thing }, false) }));
+    const said = of("fillText").filter(([, , y]) => y > 110);
+    assert.equal(said.length, 4, `${said.map((a) => a[0])}`); // two lines, the metres, what he carries
+    assert.ok(said[1][0].endsWith("…") && goal[lang].startsWith(said[0][0]), said[1][0]);
+    for (const [words, x, y] of said) assert.ok(x >= 652 && x + 6 * words.length <= 792 && y <= 192, words);
   }
 });

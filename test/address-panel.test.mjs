@@ -79,7 +79,7 @@ test("while something else is on it is gone at once; the places are looked up on
   assert.equal(looks, 1);
 });
 
-test("every post says full names, only of what is within reach, clear of Kino and of the buttons", () => {
+test("every post says full names, only of what is within reach, clear of Kino, of the buttons and of the minimap's box", () => {
   const v = panelOver();
   for (const o of posts) {
     const p = postFoot(o), lines = o.properties.lines;
@@ -90,7 +90,7 @@ test("every post says full names, only of what is within reach, clear of Kino an
       const said = v.said.join(" "), k = W / 400, kino = { x0: W / 2 - 16 * k, y0: H / 2 - 16 * k, x1: W / 2 + 16 * k, y1: H / 2 + 16 * k }, b = v.box;
       assert.ok(!/\b(KR|CL|AV|DG|TV)\b/.test(said), said);
       assert.ok(!(b.x0 < kino.x1 && kino.x0 < b.x1 && b.y0 < kino.y1 && kino.y0 < b.y1), `over Kino by ${lines} ${dx},${dy}`);
-      assert.ok(b.x0 >= 0 && b.x1 <= W - 76 && b.y0 >= 60 && b.y1 <= H, `${lines} ${JSON.stringify(b)}`);
+      assert.ok(b.x0 >= 0 && b.x1 <= W - 156 && b.y0 >= 60 && b.y1 <= H, `${lines} ${JSON.stringify(b)}`);
       for (const m of said.matchAll(/, (\d+) m/g)) assert.ok(Number(m[1]) <= Math.ceil(REACH * 3 / 32 / 5) * 5, said);
     }
   }

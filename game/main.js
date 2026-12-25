@@ -118,8 +118,8 @@ import { createStoryCast } from "./story-cast.mjs";
 import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
 import { createGuide, createPaths, wayMarks } from "./guide.mjs";
-import { ARROW, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
-import { createMinimap, metres } from "./minimap.mjs";
+import { ARROW, arrowGlow, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
+import { createBoxWords, createMinimap } from "./minimap.mjs";
 import { CAST } from "./story-data.mjs";
 import { pesos } from "./prices.mjs";
 
@@ -273,9 +273,8 @@ const play = (() => {
   const mini = createMinimap({ canvas: document.getElementById("mini"), lang: kino.device.lang });
   const going = { x: 0, y: 0, angle: 0, driving: false, away: false }, sought = { id: "", x: 0, y: 0, name: null };
   let soughtOf = null, soughtStep = -1;
-  const marked = { x: 0, y: 0, main: true }, words = { lines: [""], metres: null, turn: null, carrying: null };
+  const marked = { x: 0, y: 0, main: true }, boxWords = createBoxWords({ lang: kino.device.lang });
   const miniState = { x: 0, y: 0, angle: 0, driving: false, guide: null, sites: null, signs: null, missions: [], box: null, key: null };
-  const ARRIVED = { es: "Llegó", en: "You have arrived" };
   const saveAll = (leaving) => { if (leaving) { talking.stop(); voices.hushAll(); } clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); city?.wardrobe.save(leaving); saveHeat(); };
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
   let keptHeat = 0;
@@ -1117,12 +1116,12 @@ const play = (() => {
       city.doors.under(gl);
       const glow = hour >= 18 || hour < 6 ? 1.5 : 1; // what is brighter than the hour leaves it
       city.purse.ground(gl, glow);
-      const wide = city.driving.on ? 22 : 13;
+      const wide = city.driving.on ? 22 : 13, shine = arrowGlow(hour);
       // z 1.25: under the bars of the lights (1.5), over the contact shadows (1)
       for (let i = 0, n = wayMarks(guide, city.driving.on, arrows); i < n && room > 0; i++) {
         const m = arrows[i];
         if (!inView(m, cam, BIRD_MARGIN)) continue;
-        gl.quad(m.x, m.y, 1.25, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, glow);
+        gl.quad(m.x, m.y, 1.25, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, shine);
         room--;
       }
       const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
@@ -1299,7 +1298,7 @@ const play = (() => {
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
   function tellStory() {
     const to = story.target;
-    told.guided = !!guide.route && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
+    told.guided = !!(guide.route || guide.searching) && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
     if (!to) return told;
     const at = needed?.id === to.id ? needed : to;
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;
@@ -1326,21 +1325,13 @@ const play = (() => {
     const on = !problem && miniOn();
     mini.show(on);
     if (!on) return;
-    const to = story.target;
-    miniState.missions.length = 0;
+    const to = story.target, n = to ? 1 : 0;
     if (to) {
       const at = needed?.id === to.id ? needed : to;
       marked.x = at.x; marked.y = at.y;
-      miniState.missions.push(marked);
     }
-    const there = arrived > 0;
-    miniState.box = there || guide.to ? words : null;
-    if (there) { words.lines[0] = t(ARRIVED); words.metres = words.turn = words.carrying = null; }
-    else if (guide.to) {
-      const mission = guide.to.mission;
-      words.lines[0] = t((mission && story.goal) || guide.to.name); words.metres = metres(guide.left); words.turn = guide.turn;
-      words.carrying = mission && story.carrying ? t(story.carrying) : null;
-    }
+    if (miniState.missions.length !== n) { if (n) miniState.missions[0] = marked; else miniState.missions.length = 0; }
+    miniState.box = boxWords(guide, story, arrived > 0);
     miniState.x = city.me.x + KINO_BOX / 2; miniState.y = city.me.y + KINO_BOX / 2; miniState.angle = going.angle; miniState.driving = city.driving.on;
     miniState.guide = guide; miniState.sites = sites; miniState.signs = signs;
     mini.update(now, miniState);

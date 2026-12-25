@@ -12,6 +12,7 @@
 //   update(dt, me, mission) me { x, y, angle, driving, away }, away: on a bus, travelling, indoors, fainted or caught; mission
 //                          { id, x, y, name } or null. "there" once when a chosen place is reached, else null
 //   to, route              the place led to and the way there, or null; version grows with each new answer
+//   searching              a way is being looked for: a question is out
 //   at, left, turn         units gone along the route and to go (as the crow flies without one); the angle he takes at the next
 //                          corner, or that of the last stretch; null without a route
 //   along(s, out)          out { x, y, angle } so many units along the route, or null
@@ -202,7 +203,7 @@ export function createGuide({ paths }) {
   let chosen = null, mission = null, dropped = null, key = null, driving = false, asked = false, pending = null, since = 0, offMs = 0;
   let onIt = false; // whether he has been near the route since the last answer
 
-  const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, update, along };
+  const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, update, along, get searching() { return !!pending; } };
 
   function forget() {
     guide.route = guide.turn = pending = null;
@@ -310,7 +311,7 @@ export function createGuide({ paths }) {
 export function wayMarks(guide, driving, out) {
   const { route } = guide;
   if (!route) return 0;
-  const gap = driving ? 40 : 22, first = guide.at + (driving ? 30 : 18);
+  const gap = driving ? 40 : 22, first = guide.at + (driving ? 44 : 18); // at the wheel, clear of the car's nose
   let n = 0;
   for (let k = Math.floor((route.length - first) / gap); k >= 0 && n < out.length; k--) guide.along(route.length - k * gap, out[n++]);
   return n;
