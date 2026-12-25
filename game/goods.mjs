@@ -1,6 +1,5 @@
 // The picture of each thing that is bought, on a small canvas made once: its cell of sprites/goods.webp (tools/make_goods.py),
-// or its emoji while the game has no sheet.
-export const SHEET = false; // true once sprites/goods.webp is in the game: until then nothing asks for it
+// or its emoji until the sheet has come.
 export const PX = 128, COLUMNS = 4, URL_OF_SHEET = "sprites/goods.webp";
 // In the order of the sheet's cells.
 export const GOODS = { gaseosa: "🥤", empanada: "🥟", tinto: "☕", pan: "🥖", desayuno: "🍳", almuerzo: "🍛", sopa: "🍲", torta: "🍰", fruta: "🍎", jugo: "🧃", "hot-dogs": "🌭", arepas: "🫓",
@@ -8,7 +7,7 @@ export const GOODS = { gaseosa: "🥤", empanada: "🥟", tinto: "☕", pan: "�
   boleta: "🎟️", crispetas: "🍿", savings: "🐷", mercado: "🛒" };
 const SAME = { coffee: "tinto", fruit: "fruta", empanadas: "empanada" };
 
-export function createGoods({ sheet = SHEET, canvas = () => globalThis.document?.createElement("canvas"), Picture = globalThis.Image } = {}) {
+export function createGoods({ canvas = () => globalThis.document?.createElement("canvas"), Picture = globalThis.Image } = {}) {
   const kept = new Map(); // "thing colour source" -> canvas
   let art = null, loading = null;
 
@@ -26,7 +25,7 @@ export function createGoods({ sheet = SHEET, canvas = () => globalThis.document?
     pictureOf(thing, rgb = null) {
       const name = SAME[thing] ?? thing, emoji = GOODS[name];
       if (!emoji) return null;
-      if (sheet && !loading) load();
+      if (Picture && !loading) load();
       const key = `${name} ${rgb ?? ""} ${art ? "sheet" : "emoji"}`;
       let c = kept.get(key);
       if (c) return c;

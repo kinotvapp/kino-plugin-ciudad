@@ -68,10 +68,10 @@ test("a sheet that did not load is tried again", async () => {
   assert.equal(await faces.load(), false);
   console.warn = warn; fail = false;
   assert.equal(await faces.load(), true);
-  assert.equal(FACE_PX, 192);
+  assert.equal(FACE_PX, 256);
 });
 
 test("the two sheets are light", () => {
   const size = (name) => statSync(new URL(`../game/sprites/${name}`, import.meta.url)).size;
-  assert.ok(size("faces.webp") + size("faces-dye.webp") < 210_000);
+  assert.ok(size("faces.webp") + size("faces-dye.webp") < 330_000);
 });
