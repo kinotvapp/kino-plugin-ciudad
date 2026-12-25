@@ -1,0 +1,183 @@
+// The way to where he wants to go, on foot or at the wheel. Pure.
+//
+// createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 }): kinds and ways as createWays; lanes as buildLanes; open(c, r)
+// may Kino step on that cell (he crosses streets and lawns, which the neighbours do not).
+//   snap(x, y)             the middle of the nearest cell people walk on that is joined to the rest of the city, or null
+//   ask(from, to, driving) from { x, y, angle }, to { x, y, box? }: { run(nodes), route }. run looks at so many cells more at most
+//                          and says whether it is done; then `route` is { points: [{ x, y, s }], length } or null: only the ends
+//                          and the corners, s the units from the start. On foot it ends on reaching `box` { x0, y0, x1, y1 }.
+import { KIND } from "./citizens.mjs";
+const { WALK, CROSS } = KIND;
+
+const YARD = 400; // cells looked at, at most, for the way out to the pavement
+const TURN = 3, NEAR = 8, ASTERN = 4; // a turn costs so many cells more; a car takes a lane this near; a quarter turn from its angle is as bad as so many cells
+
+export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 }) {
+  const cell = (v) => Math.floor(v / tile), middle = (c) => (c + 0.5) * tile;
+  const four = (i) => [i - cols, i + cols, i % cols ? i - 1 : -1, (i + 1) % cols ? i + 1 : -1];
+
+  // The pavement cells of the largest piece of people's ground, made at the first question.
+  let joined = null, pavement;
+  function join() {
+    const size = kinds.length, seen = new Uint8Array(size), queue = new Int32Array(size); // no array a cell: it is one frame's work
+    const add = (j, end) => { if (seen[j] || (kinds[j] !== WALK && kinds[j] !== CROSS)) return end; seen[j] = 1; queue[end] = j; return end + 1; };
+    let largest = [], most = 0;
+    for (let start = 0, from = 0; start < size; start++) {
+      let end = add(start, from);
+      if (end === from) continue;
+      for (let k = from; k < end; k++) {
+        const i = queue[k], c = i % cols;
+        if (i >= cols) end = add(i - cols, end);
+        if (i + cols < size) end = add(i + cols, end);
+        if (c) end = add(i - 1, end);
+        if (c < cols - 1) end = add(i + 1, end);
+      }
+      if (end - from > most) { most = end - from; largest = queue.subarray(from, end); }
+      from = end;
+    }
+    pavement = largest.filter((i) => kinds[i] === WALK);
+    joined = new Uint8Array(size);
+    for (const i of pavement) joined[i] = 1;
+  }
+
+  function snap(x, y) {
+    if (!joined) join();
+    let best = null, least = Infinity;
+    for (const i of pavement) {
+      const dx = middle(i % cols) - x, dy = middle(Math.floor(i / cols)) - y, far = dx * dx + dy * dy;
+      if (far < least) { least = far; best = i; }
+    }
+    return best === null ? null : { x: middle(best % cols), y: middle(Math.floor(best / cols)) };
+  }
+
+  // The route over these cells, each in a straight line from the one before, up to the first inside `box`.
+  function routeOf(cells, box) {
+    const points = [];
+    let c = cells[0] % cols, r = Math.floor(cells[0] / cols), s = 0;
+    const inside = () => !!box && middle(c) >= box.x0 && middle(c) < box.x1 && middle(r) >= box.y0 && middle(r) < box.y1;
+    const put = () => {
+      const x = middle(c), y = middle(r), b = points.at(-1), a = points.at(-2);
+      if (a && Math.sign(b.x - a.x) === Math.sign(x - b.x) && Math.sign(b.y - a.y) === Math.sign(y - b.y)) { b.x = x; b.y = y; b.s = s; }
+      else points.push({ x, y, s });
+    };
+    put();
+    for (const i of cells) {
+      const tc = i % cols, tr = Math.floor(i / cols);
+      while ((c !== tc || r !== tr) && !inside()) { c += Math.sign(tc - c); r += Math.sign(tr - r); s += tile; put(); }
+    }
+    return { points, length: s };
+  }
+
+  // From his cell over open ground to the first joined pavement: the cells gone over, or null.
+  function out(x, y) {
+    const c = cell(x), r = cell(y);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
+    const start = r * cols + c, queue = [start], from = new Map([[start, -1]]);
+    for (const i of queue) {
+      if (joined[i]) {
+        const path = [];
+        for (let j = i; j >= 0; j = from.get(j)) path.push(j);
+        return path.reverse();
+      }
+      for (const j of four(i)) if (queue.length < YARD && j >= 0 && j < kinds.length && !from.has(j) && open(j % cols, Math.floor(j / cols))) { from.set(j, i); queue.push(j); }
+    }
+    return null;
+  }
+
+  function onFoot(x, y, to) {
+    const { box } = to, tx = to.x, ty = to.y;
+    let path, inner;
+    const question = {
+      route: null,
+      run(nodes) {
+        if (path === undefined) {
+          if (!joined) join();
+          path = out(x, y);
+          const end = path && snap(tx, ty);
+          if (!end) path = null;
+          else { const last = path.at(-1); inner = ways.ask({ x: middle(last % cols), y: middle(Math.floor(last / cols)) }, end, 0, true); }
+        }
+        if (!inner) return true;
+        if (!inner.run(nodes)) return false;
+        const way = inner.trip?.first;
+        if (way) question.route = routeOf([...path, ...way.cells], box);
+        inner = null;
+        return true;
+      },
+    };
+    return question;
+  }
+
+  // In a heap each number is how far, times the number of nodes, plus the node.
+  function push(heap, v) {
+    let i = heap.length;
+    heap.push(v);
+    for (let up; i > 0 && heap[up = (i - 1) >> 1] > v; i = up) heap[i] = heap[up];
+    heap[i] = v;
+  }
+  function pop(heap) {
+    const top = heap[0], v = heap.pop(), left = heap.length;
+    let i = 0;
+    for (let k = 1; k < left; k = 2 * i + 1) {
+      if (k + 1 < left && heap[k + 1] < heap[k]) k++;
+      if (heap[k] >= v) break;
+      heap[i] = heap[k]; i = k;
+    }
+    if (left) heap[i] = v;
+    return top;
+  }
+
+  // A* over the lanes, to any node about as near `to` as the nearest there is.
+  function atWheel(x, y, angle, to) {
+    const { nodes } = lanes, n = nodes.length, c = cell(x), r = cell(y), tc = cell(to.x), tr = cell(to.y);
+    const heading = Math.round(angle / (Math.PI / 2)), far = (node) => Math.abs(node.c - tc) + Math.abs(node.r - tr);
+    let best, from, heap, goal, done = false;
+    // the guess never says more than it is to the nearest node that will do
+    const guess = (i) => Math.max(0, far(nodes[i]) - goal);
+    function begin() {
+      let start = -1, least = Infinity, nearest = -1, away = Infinity;
+      goal = Infinity;
+      for (let i = 0; i < n; i++) {
+        const node = nodes[i], d = Math.abs(node.c - c) + Math.abs(node.r - r), q = (node.dir - heading) & 3, score = d + ASTERN * Math.min(q, 4 - q);
+        if (d <= NEAR && score < least) { least = score; start = i; }
+        if (d < away) { away = d; nearest = i; }
+        goal = Math.min(goal, far(node));
+      }
+      if (start < 0) start = nearest;
+      goal += 1;
+      best = new Int32Array(n).fill(0x7fffffff); from = new Int32Array(n).fill(-1); heap = [];
+      if (start >= 0) { best[start] = 0; push(heap, guess(start) * n + start); }
+    }
+    function route(end) {
+      const cells = [];
+      for (let i = end; i >= 0; i = from[i]) cells.push(nodes[i].r * cols + nodes[i].c);
+      return routeOf(cells.reverse());
+    }
+    const question = {
+      route: null,
+      run(count) {
+        if (done) return true;
+        if (!heap) begin();
+        while (heap.length) {
+          if (count <= 0) return false;
+          const v = pop(heap), i = v % n, node = nodes[i];
+          if ((v - i) / n !== best[i] + guess(i)) continue; // a cheaper way there was found since
+          count--;
+          if (far(node) <= goal) { question.route = route(i); break; }
+          for (const j of node.next) {
+            const next = nodes[j], g = best[i] + Math.abs(next.c - node.c) + Math.abs(next.r - node.r) + (next.dir === node.dir ? 0 : TURN);
+            if (g < best[j]) { best[j] = g; from[j] = i; push(heap, (g + guess(j)) * n + j); }
+          }
+        }
+        done = true; heap = best = from = null;
+        return true;
+      },
+    };
+    return question;
+  }
+
+  return {
+    snap,
+    ask: (from, to, driving) => (driving ? atWheel(from.x, from.y, from.angle, to) : onFoot(from.x, from.y, to)),
+  };
+}
