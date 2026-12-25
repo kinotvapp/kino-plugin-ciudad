@@ -24,6 +24,7 @@ const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "getout", "fist": the round button
 const CAR_WORDS = ["Robar", "Steal", "Subir", "Get in"]; // the button over a vehicle
+let sirenAt = null; // where the word of the button of a patrol car was last painted
 let carAt = null; // where its word was last painted
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
@@ -35,7 +36,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 const ctx2d = () => new Proxy({
   createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (s === "Sirena" || s === "Siren") sirenAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -1500,11 +1501,76 @@ test("a car waiting at a light: Robar over it, the fist still a fist; its driver
   tapAt(view.viewW - 46, view.viewH - 46);
   assert.ok(until(() => fight.busy, 5) && !taking.busy, "the fist does not punch");
   assert.ok(until(() => !fight.busy && taking.can === car, 120), "not offered after the blow");
-  step(2); tapCar(); step();
+  const { rival } = city.cops, { press } = taking, { update } = city.movies;
+  city.cops.rival = () => ({ id: -2, x: car.x, y: car.y }); step(2);
+  assert.ok(!carWord(), "with an officer at him");
+  city.cops.rival = rival; step(2);
+  taking.press = () => false; tapCar(); step(2);
+  assert.ok(!fight.busy, "a press that comes to nothing is no punch");
+  taking.press = press;
+  let back = true; // as when a film is over: the picture comes back from black
+  city.movies.update = (...a) => { const did = update(...a); if (!back) return did; back = false; return true; };
+  step(2);
+  assert.ok(!carWord() && taking.can === car, "over the black");
+  city.movies.update = update;
+  assert.ok(until(() => carWord(), 120), "it does not come back");
+  tapCar(); step();
   assert.ok(taking.busy && !carWord(), "on his way to the door there is no button");
   assert.ok(until(() => { nobodyNear(); return driving.on; }, 600), "not off with it");
   assert.equal(driving.uid, uid);
   driving.leave();
+});
+
+// A patrol car of the chase whose officers have got out of it beside him; he takes it.
+async function intoPatrol() {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  const { patrol, police, taking, driving } = city, out = () => patrol.units.find((u) => u.out && patrol.empty(u.car));
+  police.alarm(2, centre());
+  assert.ok(until(() => { health.heal(health.max); return !!out(); }, 5400), `${police.state} ${patrol.units.map((u) => u.mode)}`);
+  const { car } = out(), { rival } = city.cops;
+  city.cops.rival = () => null; // whoever is at him does not get between
+  const side = [1, -1].map((s) => ({ x: car.x - s * car.hy * (car.vehicle.width / 2 + 9), y: car.y + s * car.hx * (car.vehicle.width / 2 + 9) })).find((p) => !isSolidCell(grid, Math.floor(p.x / 32), Math.floor(p.y / 32)));
+  const stay = () => { health.heal(health.max); city.fight.reset(); };
+  put(side.x, side.y);
+  assert.ok(until(() => { stay(); return taking.can === car && !!carWord(); }, 300), "not offered");
+  tapCar();
+  assert.ok(until(() => { stay(); return driving.on; }, 600), "not in");
+  city.cops.rival = rival;
+}
+
+test("a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more", async () => {
+  await intoPatrol();
+  const { police, driving, traffic } = city, { uid, x, y } = driving;
+  assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  step(60);
+  assert.ok(driving.on && driving.uid === uid && Math.hypot(driving.x - x, driving.y - y) < 40, "it goes off by itself");
+  assert.ok(!traffic.cars.some((c) => c.placed && c.uid === uid), "somebody else has it too");
+  assert.match(driving.vehicle.id, /^(patrol|police)$/);
+  store.clear();
+});
+
+test("its siren: on and off by the button, silent once he is out of it", async () => {
+  await intoPatrol();
+  const { police, driving, patrol } = city, { siren } = __g.sfx, { set, stop } = siren, on = new Set();
+  police.report = () => {};
+  siren.set = (id) => on.add(id); siren.stop = (id) => on.delete(id);
+  step(2);
+  assert.ok(sirenAt && !driving.siren && !on.has("own"), "off when he gets in");
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.siren && on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(!driving.siren && !on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.on && driving.siren && on.has("own"));
+  tapAt(__g.view.viewW - 46, __g.view.viewH - 46);
+  assert.ok(until(() => !driving.on, 300), "still in");
+  step(2);
+  assert.ok(!driving.siren && !on.has("own"), "still wailing");
+  siren.set = set; siren.stop = stop;
+  store.clear();
 });
 
 test("beside a vehicle that can be taken: in a talk there is no button and no getting in; at the wheel nobody can be talked to", async () => {
