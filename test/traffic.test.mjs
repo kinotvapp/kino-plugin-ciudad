@@ -1496,10 +1496,11 @@ test("fits: whoever puts the cars on the street may refuse a place", () => {
   assert.ok(none.cars.every((c) => !c.placed));
 });
 
-test("the game's twenty cars are one of each by their weights: motorbikes and trucks too", () => {
+test("the game's cars are as many of each as their weights: motorbikes and trucks too", () => {
   for (const seed of [1, 2, 3]) {
-    const ids = make({ vehicles: VEHICLES, count: 20, seed }).cars.map((c) => c.vehicle.id);
-    for (const v of VEHICLES) assert.equal(ids.filter((id) => id === v.id).length, v.weight, `${v.id}, seed ${seed}`);
+    // ten cars for each unit of weight (they go down to a tenth): exactly as many of each as it weighs
+    const count = Math.round(10 * VEHICLES.reduce((n, v) => n + v.weight, 0)), ids = make({ vehicles: VEHICLES, count, seed }).cars.map((c) => c.vehicle.id);
+    for (const v of VEHICLES) assert.equal(ids.filter((id) => id === v.id).length, Math.round(10 * v.weight), `${v.id}, seed ${seed}`);
   }
 });
 
