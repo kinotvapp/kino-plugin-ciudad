@@ -112,6 +112,19 @@ report({ what: "patrol_car", p })   // he has driven off in one: MOST of 4 stars
 
 **Depends on 3 being merged (both change `main.js`).** **Files:** `game/main.js`, `test/main-smoke.test.mjs`; `game/ride.mjs` or `game/company.mjs` only if the bubble needs it. No new file.
 
-- On foot, with his hands free, within 40 u of the body of a TransmiKino bus and not on a station's platform: Kino says it himself, in his voice (`kinoSays`) and in a bubble over his head: es "Para subirme tengo que ir a una estación.", en "I have to go to a station to get on."
+- On foot, with his hands free, within 40 u of the body of a TransmiKino bus and not on a station's platform: Kino says it himself, in his voice (`kinoSays`) and in a bubble over his head, one of these, never the last one again (`{price}`: `pesos()` of `transit.transmikino` in `prices.mjs`, 3.500 today; never written by hand):
+
+| es | en |
+|---|---|
+| Para subirme tengo que ir a una estación. | I have to go to a station to get on. |
+| ¿{price} el pasaje? ¡Está muy caro! | {price} a ride? That's so expensive! |
+| Aquí no para. Toca ir hasta la estación. | It doesn't stop here. I have to go to the station. |
+| {price}... con eso me como una empanada. | {price}... I could get an empanada for that. |
+| ¡Uy, {price}! Cada año lo suben más. | Ouch, {price}! It goes up every year. |
+| Si quiero montar, es por la estación. | If I want a ride, it's through the station. |
+| Por {price} mejor me voy caminando. | For {price} I'd rather walk. |
+| Ni modo de colarme: a la estación y a pagar. | No sneaking in: to the station, and pay. |
+
+The first time in a game it is the first one: it says what to do
 - Once for each time he comes up to one (again after he has been 120 u from all of them), and never twice in 20 s. Not in a chase, a fight, a talk, a panel, at the wheel or on a bus.
 - [ ] Smoke: "beside a TransmiKino in the street he says that he has to go to a station; once; on a platform, not". Commit: `feat: Kino says where a TransmiKino is boarded`
