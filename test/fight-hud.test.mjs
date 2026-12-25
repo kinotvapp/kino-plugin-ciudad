@@ -233,6 +233,18 @@ function carSetup() {
   return s;
 }
 
+test("a second button of the car's says its own word: of glass with light letters while it is not lit, gold while it is", () => {
+  const P = pointers({ target: { addEventListener() {}, removeEventListener() {} } }), ctx = drawing();
+  let lit = false;
+  const b = createCarButton({ pointers: P, onPress() {}, visible: () => true, label: () => "Sirena", lit: () => lit });
+  b.place(300, 200, 915, 412);
+  const painted = () => { ctx.texts.length = 0; b.draw(ctx); return ctx.texts[0]; };
+  assert.equal(painted().s, "Sirena");
+  assert.notEqual(painted().style, INK);
+  lit = true;
+  assert.equal(painted().style, INK);
+});
+
 test("over a vehicle: it is where it is put, whole, and off the corners", () => {
   const s = carSetup(), { at } = s.button, W = 915, H = 412;
   s.button.place(300, 200, W, H);

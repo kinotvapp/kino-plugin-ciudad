@@ -1,7 +1,7 @@
 // Fight controls on the #ui canvas: the fist button, the button over a vehicle he can take, a foe's energy bar and the ground-to-screen mapping.
 import { touchButton } from "./kit/touch.mjs";
 import { COLOURS, CORNER, colourIndex } from "./health-hud.mjs";
-import { font, goldButton, INK, orb } from "./ui-look.mjs";
+import { font, glassButton, goldButton, INK, orb, TEXT } from "./ui-look.mjs";
 
 export let R = 30; // of the round buttons on the right
 export const MARGIN = 46; // theirs from the corner (ride.mjs has its own)
@@ -66,8 +66,9 @@ const W = 64, H = 30, HIT = 44, TOP = CORNER.h; // of the button over a vehicle.
 /**
  * The button over the car or motorbike Kino can take: what it is for, said where the vehicle is.
  * onPress fires once per touch, at touch down; visible(): false hides it and ignores touches. label(): what it says.
+ * lit(): gold, else of glass; the same shape serves the buttons at the wheel that are on or off.
  */
-export function createCarButton({ pointers, onPress, visible, label }) {
+export function createCarButton({ pointers, onPress, visible, label, lit = () => true }) {
   const at = { x: -1e4, y: -1e4 }; // its middle; nowhere until it is put
   let finger = null;
   const offs = [
@@ -93,8 +94,9 @@ export function createCarButton({ pointers, onPress, visible, label }) {
     draw(ctx) {
       if (!visible()) return;
       ctx.save();
-      goldButton(ctx, at.x - W / 2, at.y - H / 2, W, H, H / 2, finger !== null);
-      ctx.font = font(13, true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = INK;
+      const gold = lit();
+      (gold ? goldButton : glassButton)(ctx, at.x - W / 2, at.y - H / 2, W, H, H / 2, finger !== null);
+      ctx.font = font(13, true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = gold ? INK : TEXT;
       ctx.fillText(label(), at.x, at.y);
       ctx.restore();
     },

@@ -1008,6 +1008,23 @@ test("officers get out of a car at its doors, only two, only while they are afte
   assert.ok(out >= 1 && out <= 2 && w.police.crew.length === before + out, `${out}`);
 });
 
+test("he drives off in a patrol car: four stars at least and a chase at once, seen by nobody", () => {
+  for (const [stars, after] of [[0, 4], [2, 4], [5, 5]]) {
+    const w = world({ posts: [] });
+    w.seeing = () => false;
+    if (stars) w.police.alarm(stars, w.kino);
+    w.police.report({ what: "patrol_car", p: { id: -1, x: w.kino.x, y: w.kino.y } });
+    assert.deepEqual([w.police.state, w.police.heat], ["chase", after]);
+  }
+});
+
+test("a blow at the door of a patrol car with its officers in: one to an officer, though who he is is not known yet", () => {
+  const w = world({ posts: [] });
+  w.patrol = true; // their own car sees it
+  w.police.report({ what: "blow", p: { id: -1, x: w.kino.x, y: w.kino.y, officer: true } });
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 3]);
+});
+
 test("a patrol car that sees him keeps the chase on; lost by all, it ends", () => {
   const w = world({ posts: [] });
   Object.assign(w.kino, { car: true, rolling: true });

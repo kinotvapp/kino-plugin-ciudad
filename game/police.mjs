@@ -634,9 +634,10 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       }
       return true;
     },
-    /** Officers get out of a car at those doors, two at most; how many did. Only those who are not in the streets already. */
-    dismount(doors) {
-      if (state !== "chase" && state !== "pull") return 0;
+    /** Officers get out of a car at those doors, two at most; how many did. Only those who are not in the streets already. Only while they are
+     *  after him, or `inIt`: he is at the door of one they sit in. */
+    dismount(doors, inIt = false) {
+      if (!inIt && state !== "chase" && state !== "pull") return 0;
       let n = 0;
       for (const door of doors) for (const o of onDuty(door)) {
         if (crew.some((m) => m.id === o.id) || find(o.id)) continue;
@@ -662,12 +663,17 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     /** ?police=n: heat n, and officers come for him at once. */
     alarm(level, at) { heat = level; heatMs = 0; state = "coming"; scene = { x: at.x, y: at.y }; comeMs = 0; },
     /** { what: "blow" (Kino hit p) | "robbed" (he took p's money) | "attack" (p came for him or hit him) | "vehicle" (dented or taken) |
-     *  "run_over" | "felled" (he knocked out the officer p), p: { id, x, y }, id -1 for nobody }. */
+     *  "run_over" | "felled" (he knocked out the officer p) | "patrol_car" (he has driven off in one), p: { id, x, y, officer: one of them, whoever it is }, id -1 for nobody }. */
     report({ what, p }) {
       if (what === "felled") {
         if (!felled.length) cap = FIGHTERS[heat];
         heat = Math.min(MOST_WANTED, heat + 1); heatMs = 0;
         felled.push(now + LULL_MS);
+        return;
+      }
+      if (what === "patrol_car") { // theirs: seen or not, they are after him at once
+        heat = Math.max(4, heat); heatMs = 0; unseen = 0;
+        if (state !== "chase" && state !== "caught") chase();
         return;
       }
       const known = met.get(p.id), first = known && known.until > now ? known.first : null;
@@ -676,7 +682,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
         if (first !== "kino" && !job && state === "calm" && !isOfficer(p.id) && officers().some((o) => watches(o, p))) job = { id: p.id, p, cop: null, away: null, ms: 0 };
         return;
       }
-      const officer = isOfficer(p.id);
+      const officer = !!p.officer || isOfficer(p.id);
       if (what === "blow" && !officer && p.id >= 0) struck.set(p.id, { at: now, counts: true });
       // Whoever steps in between him and the one who started it, and that one: still defending himself.
       if (what === "blow" && job?.cop && (p.id === job.id || p.id === job.cop.id)) return;

@@ -590,3 +590,74 @@ test("the water is a wall to a pushed patrol car", () => {
     assert.ok(deepest <= edge + 1, `${deepest - edge} into the water at frame ${i}`);
   }
 });
+
+// Kino stealing one (taking.mjs): what a police car is to him.
+test("a police car of the traffic with its officers in: he has them out of it, it is empty and stays, and taking it leaves nobody's", () => {
+  let tried = 0;
+  for (let k = 0; k < 12 && tried < 3; k++) {
+    const g = passed(k, { stars: 2, how: "stops" }), { beat, patrol, police, traffic, kino } = g;
+    police.slip(1e9); police.restore(0); // nobody is after him
+    for (let i = 0; i < 30; i++) g.step();
+    if (police.state !== "calm" || !beat.placed || beat.reserved) continue;
+    tried++;
+    assert.deepEqual([patrol.crewed(beat), patrol.empty(beat), patrol.idle(beat)], [true, false, true], `${k}`);
+    traffic.halt(beat);
+    assert.ok(until(g, 8000, () => beat.halted) < Infinity);
+    const before = police.crew.length;
+    assert.equal(patrol.raid(beat), true, `${k}`);
+    assert.deepEqual([police.state, police.heat, police.crew.length - before, patrol.crewed(beat), patrol.empty(beat), patrol.idle(beat), patrol.raid(beat)], ["chase", 3, 2, false, true, false, false]);
+    // longer than one that rests of itself stands (the police are not run on: they would have him)
+    for (let i = 0; i < 15; i++) patrol.update(1000, { kino: { x: kino.x, y: kino.y, alive: true, hidden: false, car: null, pace: 0 }, view: g.view });
+    assert.equal(police.state, "chase", `${k}`);
+    assert.ok(patrol.empty(beat) && beat.halted, "it has driven off");
+    patrol.taken(beat);
+    assert.deepEqual([patrol.idle(beat), beat.siren], [true, false]);
+  }
+  assert.equal(tried, 3);
+});
+
+test("a unit whose officers are out is empty; taken, it is free for the next call and its siren stops", () => {
+  const g = city(0, { stars: 2 });
+  g.alarm();
+  const out = () => g.units.find((u) => u.out && g.patrol.empty(u.car));
+  assert.ok(until(g, 90000, out) < Infinity, g.units.map((u) => u.mode).join());
+  const u = out(), { car } = u;
+  assert.ok(!g.patrol.crewed(car), "they are in none of theirs for him to have out");
+  g.traffic.take(car); g.patrol.taken(car);
+  assert.deepEqual([u.mode, u.out, car.siren, g.emergency.state(car), g.sirens.has(u.id), g.patrol.after(car) && u.mode !== "off"], ["off", false, false, "off", false, false]);
+});
+
+test("nobody gets out of none: with no officer to be had raid is false, and it costs him no star", () => {
+  const g = passed(1, { stars: 2, how: "stops" }), { beat, patrol, police } = g;
+  police.slip(1e9); police.restore(0);
+  police.dismount = () => 0;
+  assert.equal(patrol.raid(beat), false);
+  assert.deepEqual([police.state, police.heat], ["calm", 0]);
+});
+
+test("a raid during a chase is three stars all the same", () => {
+  const g = passed(1, { stars: 1, how: "stops" }), { beat, patrol, police, traffic } = g;
+  g.looking = true; // a fight that is seen for long: one star and a chase
+  const hit = () => police.report({ what: "blow", p: { id: 999, x: g.kino.x, y: g.kino.y } });
+  hit(); for (let i = 0; i < 100; i++) g.step(); hit();
+  g.looking = false;
+  assert.equal(police.heat, 1);
+  traffic.halt(beat);
+  assert.equal(patrol.raid(beat), true);
+  assert.deepEqual([police.state, police.heat], ["chase", 3]);
+});
+
+test("a car nobody got out of is not empty: a unit's, nor one that rests", () => {
+  const g = city(0, { stars: 2 });
+  g.police.dismount = () => 0;
+  g.alarm();
+  assert.ok(until(g, 90000, () => g.units.some((u) => u.out && u.car.speed < 25)) < Infinity, g.units.map((u) => u.mode).join());
+  assert.deepEqual(g.units.filter((u) => g.patrol.empty(u.car)), []);
+  const r = passed(1, { stars: 2, how: "stops" }), { beat, patrol, police } = r;
+  police.dismount = () => 0;
+  const busy = () => { for (const u of r.units) u.mode = "leaving"; }; // none is free for it
+  busy();
+  assert.ok(until(r, 8000, () => { busy(); return !patrol.idle(beat) && !patrol.after(beat) && beat.halted; }) < Infinity, "it does not rest");
+  for (let i = 0; i < 30; i++) r.step();
+  assert.deepEqual([patrol.empty(beat), patrol.crewed(beat)], [false, true]);
+});

@@ -24,6 +24,7 @@ const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "getout", "fist": the round button
 const CAR_WORDS = ["Robar", "Steal", "Subir", "Get in"]; // the button over a vehicle
+let sirenAt = null; // where the word of the button of a patrol car was last painted
 let carAt = null; // where its word was last painted
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
@@ -35,7 +36,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 const ctx2d = () => new Proxy({
   createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (s === "Sirena" || s === "Siren") sirenAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -1297,6 +1298,38 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(met > 5, `${met} people in four places`);
 });
 
+test("beside a TransmiKino in the street he says that he has to go to a station; once; on a platform, not", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { transit, ride } = city, { voices } = __g, { say } = voices, said = [];
+  voices.say = (text, ...a) => { if (/station|\$ 3\.500/.test(text)) said.push(text); return say.call(voices, text, ...a); };
+  step(150);
+  const bus = transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
+  assert.ok(bus, "every bus is at a station");
+  // So far from its side, wherever it goes.
+  const beside = (far, frames) => { for (let i = 0; i < frames; i++) { health.heal(health.max); put(bus.x - bus.hy * (bus.vehicle.width / 2 + far), bus.y + bus.hx * (bus.vehicle.width / 2 + far)); step(); } };
+  beside(60, 5);
+  assert.deepEqual(said, [], "from too far");
+  beside(20, 5);
+  assert.deepEqual(said, ["I have to go to a station to get on."]);
+  written.length = 0; beside(20, 3);
+  assert.ok(written.includes(said[0]), "no bubble over his head");
+  beside(20, 1500);
+  assert.equal(said.length, 1, "again without having gone away");
+  beside(200, 3); beside(20, 3);
+  assert.equal(said.length, 2);
+  assert.notEqual(said[1], said[0]);
+  beside(200, 3); beside(20, 60);
+  assert.equal(said.length, 2, "twice in 20 s");
+  beside(200, 1300);
+  const platform = Object.getOwnPropertyDescriptor(ride, "platform");
+  Object.defineProperty(ride, "platform", { configurable: true, get: () => true });
+  beside(20, 30);
+  assert.equal(said.length, 2, "on a platform");
+  Object.defineProperty(ride, "platform", platform ?? { configurable: true, get: () => false });
+  voices.say = say;
+});
+
 test("TransmiKino and the talks: nobody to talk to from a bus or on the way, no ride buttons in a talk, and at once from a talk to the other end", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
@@ -1500,11 +1533,119 @@ test("a car waiting at a light: Robar over it, the fist still a fist; its driver
   tapAt(view.viewW - 46, view.viewH - 46);
   assert.ok(until(() => fight.busy, 5) && !taking.busy, "the fist does not punch");
   assert.ok(until(() => !fight.busy && taking.can === car, 120), "not offered after the blow");
-  step(2); tapCar(); step();
+  const { rival } = city.cops, { press } = taking, { update } = city.movies;
+  city.cops.rival = () => ({ id: -2, x: car.x, y: car.y }); step(2);
+  assert.ok(!carWord(), "with an officer at him");
+  city.cops.rival = rival; step(2);
+  taking.press = () => false; tapCar(); step(2);
+  assert.ok(!fight.busy, "a press that comes to nothing is no punch");
+  taking.press = press;
+  let back = true; // as when a film is over: the picture comes back from black
+  city.movies.update = (...a) => { const did = update(...a); if (!back) return did; back = false; return true; };
+  step(2);
+  assert.ok(!carWord() && taking.can === car, "over the black");
+  city.movies.update = update;
+  assert.ok(until(() => carWord(), 120), "it does not come back");
+  tapCar(); step();
   assert.ok(taking.busy && !carWord(), "on his way to the door there is no button");
   assert.ok(until(() => { nobodyNear(); return driving.on; }, 600), "not off with it");
   assert.equal(driving.uid, uid);
   driving.leave();
+});
+
+// A patrol car of the chase whose officers have got out of it beside him; he takes it.
+async function intoPatrol() {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  const { patrol, police, taking, driving } = city, out = () => patrol.units.find((u) => u.out && patrol.empty(u.car));
+  police.alarm(2, centre());
+  assert.ok(until(() => { health.heal(health.max); return !!out(); }, 5400), `${police.state} ${patrol.units.map((u) => u.mode)}`);
+  const { car } = out(), { rival } = city.cops;
+  city.cops.rival = () => null; // whoever is at him does not get between
+  const side = [1, -1].map((s) => ({ x: car.x - s * car.hy * (car.vehicle.width / 2 + 9), y: car.y + s * car.hx * (car.vehicle.width / 2 + 9) })).find((p) => !isSolidCell(grid, Math.floor(p.x / 32), Math.floor(p.y / 32)));
+  const stay = () => { health.heal(health.max); city.fight.reset(); };
+  put(side.x, side.y);
+  assert.ok(until(() => { stay(); return taking.can === car && !!carWord(); }, 300), "not offered");
+  tapCar();
+  assert.ok(until(() => { stay(); return driving.on; }, 600), "not in");
+  city.cops.rival = rival;
+}
+
+test("a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more", async () => {
+  await intoPatrol();
+  const { police, driving, traffic } = city, { uid, x, y } = driving;
+  assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  step(60);
+  assert.ok(driving.on && driving.uid === uid && Math.hypot(driving.x - x, driving.y - y) < 40, "it goes off by itself");
+  assert.ok(!traffic.cars.some((c) => c.placed && c.uid === uid), "somebody else has it too");
+  assert.match(driving.vehicle.id, /^(patrol|police)$/);
+  store.clear();
+});
+
+test("its siren: on and off by the button, silent once he is out of it", async () => {
+  await intoPatrol();
+  const { police, driving, patrol } = city, { siren } = __g.sfx, { set, stop } = siren, on = new Set();
+  police.report = () => {};
+  siren.set = (id) => on.add(id); siren.stop = (id) => on.delete(id);
+  step(2);
+  assert.ok(sirenAt && !driving.siren && !on.has("own"), "off when he gets in");
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.siren && on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(!driving.siren && !on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.on && driving.siren && on.has("own"));
+  tapAt(__g.view.viewW - 46, __g.view.viewH - 46);
+  assert.ok(until(() => !driving.on, 300), "still in");
+  step(2);
+  assert.ok(!driving.siren && !on.has("own"), "still wailing");
+
+  // With somebody's card open there is no button.
+  const open = Object.getOwnPropertyDescriptor(card, "id");
+  driving.enter(VEHICLES.find((v) => v.id === "police"), centre().x, centre().y, 0, "first"); step(2);
+  Object.defineProperty(card, "id", { configurable: true, get: () => 1e9 });
+  step(2); tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(!driving.siren, "a tap under the card");
+  Object.defineProperty(card, "id", open);
+  driving.leave(); step(2);
+
+  // Caught, into the lake and fainted at the wheel of one: off each time.
+  const { policeHud, dip } = city, police2 = VEHICLES.find((v) => v.id === "police");
+  const wail = () => { step(2); tapAt(sirenAt.x, sirenAt.y); step(2); assert.ok(driving.siren && on.has("own"), "not on"); };
+  const off = (when) => assert.ok(!driving.siren && !on.has("own"), when);
+  driving.enter(police2, centre().x, centre().y, 0, "second"); wail();
+  const state = Object.getOwnPropertyDescriptor(police, "state"), { update } = police, { update: tick, draw } = policeHud, { stopAll } = siren;
+  siren.stopAll = () => on.clear();
+  police.update = (...a) => { update(...a); Object.defineProperty(police, "state", { configurable: true, get: () => "caught" }); };
+  policeHud.update = () => null; policeHud.draw = () => {}; // there is no offer to show
+  step(1);
+  Object.defineProperty(police, "state", state); police.update = update; policeHud.update = tick; policeHud.draw = draw; siren.stopAll = stopAll;
+  off("caught");
+  driving.leave(); step(2);
+
+  const jetty = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
+  for (let r = 4; r < 16 && !dip.sinking; r += 2) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    const x = jetty.x + jetty.width / 2 - dx * r * 32, y = jetty.y + jetty.height / 2 - dy * r * 32;
+    if (dip.sinking || isSolidCell(city.grid, Math.floor(x / 32), Math.floor(y / 32))) continue;
+    hold(0, 0); put(x, y); step(1); if (dip.sinking) { until(() => !dip.sinking, 100); step(2); continue; }
+    driving.enter(police2, x, y, Math.atan2(dx, -dy), "third"); wail();
+    hold(dx, dy);
+    if (until(() => dip.sinking, 200)) break;
+    driving.leave();
+  }
+  hold(0, 0);
+  assert.ok(dip.sinking && !driving.on, "he never gets to the water");
+  step(2); off("under water");
+  assert.ok(until(() => !dip.sinking, 200)); step(60); // the picture is back from black
+
+  driving.enter(police2, centre().x, centre().y, 0, "fourth"); wail();
+  health.hit(1e6, true); step(2);
+  assert.equal(health.phase, "off");
+  off("fainted");
+  siren.set = set; siren.stop = stop;
+  store.clear();
 });
 
 test("beside a vehicle that can be taken: in a talk there is no button and no getting in; at the wheel nobody can be talked to", async () => {
