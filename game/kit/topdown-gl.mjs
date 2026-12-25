@@ -30,7 +30,7 @@ const LAYER_LIFT = 0.15;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 3; // the light map is 1/MAP_SCALE of the canvas each way
 const { DYE_ROWS, TURNS } = GLSL;
 const MAX_CARS = 96; // boxes that cast, a frame
-const UNDER_CAR = 0.55; // how dark it is under one
+const UNDER_CAR = 0.32; // how dark it is under one
 const HEIGHTS = 1024, SOFT = 768; // the shadow maps' texels a side
 const NORMAL_BAND = 256; // rows of a normal sheet uploaded in a frame
 const REACH = 160; // the height up to which what stands in view can be shaded
