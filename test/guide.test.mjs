@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND } from "../game/citizens.mjs";
 import { createGuide, createPaths, wayMarks } from "../game/guide.mjs";
-import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
+import { DIR, buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createWays, lawnOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
@@ -106,14 +106,51 @@ test("it stops at the edge of a park", () => {
 });
 
 test("little by little it is the same", () => {
-  let runs = 0;
-  for (const driving of [false, true]) {
-    const from = { ...mid(267, 118), angle: Math.PI }, whole = run(paths.ask(from, mid(377, 129), driving)), slow = paths.ask(from, mid(377, 129), driving);
-    while (!slow.run(200)) { assert.equal(slow.route, null); runs++; }
-    assert.deepEqual(slow.route, whole);
+  for (const [driving, nodes] of [[false, 1], [true, 200]]) {
+    const from = { ...mid(267, 118), angle: Math.PI }, slow = paths.ask(from, mid(377, 129), driving); // first: ways keeps what it has found
+    let runs = 0;
+    while (!slow.run(nodes)) { assert.equal(slow.route, null); runs++; }
+    assert.ok(runs > 1, `${driving ? "at the wheel" : "on foot"} it paused ${runs} times`);
+    assert.deepEqual(slow.route, run(paths.ask(from, mid(377, 129), driving)));
     assert.equal(slow.run(1), true);
   }
-  assert.ok(runs > 0, "it never paused");
+});
+
+// A: a `turns` strand lies on the cells of the lane that goes straight on
+test("asked from the lane where one turns off, the way turns off", () => {
+  const { nodes } = lanes, on = (i, dir) => nodes[i].next.find((j) => nodes[j].dir === dir);
+  const length = (c, r, dir, to) => run(paths.ask({ ...mid(c, r), angle: dir * Math.PI / 2 }, to, true)).length;
+  let cells = 0;
+  nodes.forEach((n) => {
+    if (!n.turns) return;
+    // to the end of the strand that leads out by a turn, and some cells past it
+    let end = n, aside;
+    for (let k = 0; end && aside === undefined && k < 20; k++) { aside = end.next.find((j) => nodes[j].dir !== end.dir); if (aside === undefined) end = nodes[on(nodes.indexOf(end), end.dir)]; }
+    if (aside === undefined) return;
+    let past = aside;
+    for (let k = 0; k < 6 && on(past, nodes[aside].dir) !== undefined; k++) past = on(past, nodes[aside].dir);
+    const to = mid(nodes[past].c, nodes[past].r), [dc, dr] = DIR[n.dir];
+    cells++;
+    const here = length(n.c, n.r, n.dir, to), before = length(n.c - 4 * dc, n.r - 4 * dr, n.dir, to);
+    assert.ok(here <= before, `from ${n.c},${n.r} heading ${n.dir}: ${here / T} cells, ${before / T} from 4 before`);
+  });
+  assert.ok(cells > 10, `${cells}`);
+});
+
+// B
+test("from the depth of the woods too, little by little", () => {
+  const four = (i) => [i - cols, i + cols, i % cols ? i - 1 : -1, (i + 1) % cols ? i + 1 : -1].filter((j) => j >= 0 && j < kinds.length);
+  const people = (i) => kinds[i] === WALK || kinds[i] === CROSS, city = new Set([66 * cols + 230]);
+  for (const i of city) for (const j of four(i)) if (people(j)) city.add(j);
+  const reached = new Set([...city].filter((i) => kinds[i] === WALK));
+  let deepest;
+  for (const i of reached) { deepest = i; for (const j of four(i)) if (open(j % cols, Math.floor(j / cols))) reached.add(j); }
+  const from = mid(deepest % cols, Math.floor(deepest / cols)), question = paths.ask(from, mid(230, 66), false);
+  let runs = 1;
+  while (!question.run(200)) runs++;
+  assert.ok(question.route, `no way from ${cellOf(from)}`);
+  assert.deepEqual(cellOf(question.route.points[0]), cellOf(from));
+  assert.ok(runs > 3, `${runs}`);
 });
 
 test("nowhere to go from", () => {
@@ -126,11 +163,11 @@ test("nowhere to go from", () => {
 // A paths by hand that counts its questions: the way goes east and then north or south, from where he asks. `slow`: unanswered.
 function fake() {
   const asked = [], paths = {
-    slow: false,
+    slow: false, none: false, aside: 0,
     ask(from, to, driving) {
       asked.push({ x: from.x, y: from.y, tx: to.x, ty: to.y, driving });
-      const a = { x: from.x, y: from.y, s: 0 }, b = { x: to.x, y: from.y, s: Math.abs(to.x - from.x) }, c = { x: to.x, y: to.y, s: b.s + Math.abs(to.y - from.y) };
-      const question = { route: null, run() { if (!paths.slow) question.route = { points: c.s > b.s ? [a, b, c] : [a, b], length: c.s }; return !paths.slow; } };
+      const y = from.y + paths.aside, a = { x: from.x, y, s: 0 }, b = { x: to.x, y, s: Math.abs(to.x - from.x) }, c = { x: to.x, y: to.y, s: b.s + Math.abs(to.y - y) };
+      const question = { route: null, run() { if (!paths.slow && !paths.none) question.route = { points: c.s > b.s ? [a, b, c] : [a, b], length: c.s }; return !paths.slow; } };
       return question;
     },
   };
@@ -305,4 +342,37 @@ test("the arrows stay put on the ground", () => {
     go();
     assert.equal(marks().at(-1), 1601);
   }
+});
+
+// D
+test("a car far from the lane its way starts at does not ask again while it stands", () => {
+  const { guide, asked, me, paths, go } = setup();
+  paths.aside = 9 * T;
+  me.driving = true;
+  guide.set(place(3000, 2000));
+  for (let k = 0; k < 100; k++) go();
+  assert.equal(asked.length, 1);
+});
+
+test("who joined the way and came back near where he asked gets a new one", () => {
+  const { guide, asked, me, go } = setup();
+  guide.set(place(3000, 1000));
+  go();
+  for (const x of [1150, 1300]) { me.x = x; go(); }
+  me.x = 1100; // 200 from what is left of the way, 100 from where he asked
+  for (let k = 0; k < 20; k++) go();
+  assert.equal(asked.length, 2);
+});
+
+// E
+test("with no way the guide points straight and asks again once he has moved on", () => {
+  const { guide, asked, me, paths, go } = setup(), out = Array.from({ length: 14 }, () => ({ x: 0, y: 0, angle: 0 }));
+  paths.none = true;
+  guide.set(place(START.x + 600, START.y + 800));
+  for (let k = 0; k < 40; k++) assert.equal(go(), null);
+  assert.deepEqual([guide.route, guide.left, guide.turn, guide.along(0, out[0]), wayMarks(guide, false, out)], [null, 1000, null, null, 0]);
+  assert.equal(asked.length, 1);
+  me.x += 5 * T;
+  for (let k = 0; k < 10; k++) go();
+  assert.equal(asked.length, 2);
 });

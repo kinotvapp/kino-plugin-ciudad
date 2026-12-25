@@ -17,9 +17,9 @@
 //   along(s, out)          out { x, y, angle } so many units along the route, or null
 // wayMarks(guide, driving, out): fills `out` with the arrows ahead of him, counted back from the end: how many.
 import { KIND } from "./citizens.mjs";
+import { pop, push } from "./ways.mjs";
 const { WALK, CROSS } = KIND;
 
-const YARD = 400; // cells looked at, at most, for the way out to the pavement
 const TURN = 3, NEAR = 8, ASTERN = 4; // a turn costs so many cells more; a car takes a lane this near; a quarter turn from its angle is as bad as so many cells
 
 export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 }) {
@@ -78,34 +78,49 @@ export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 })
     return { points, length: s };
   }
 
-  // From his cell over open ground to the first joined pavement: the cells gone over, or null.
-  function out(x, y) {
-    const c = cell(x), r = cell(y);
-    if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
-    const start = r * cols + c, queue = [start], from = new Map([[start, -1]]);
-    for (const i of queue) {
-      if (joined[i]) {
-        const path = [];
-        for (let j = i; j >= 0; j = from.get(j)) path.push(j);
-        return path.reverse();
-      }
-      for (const j of four(i)) if (queue.length < YARD && j >= 0 && j < kinds.length && !from.has(j) && open(j % cols, Math.floor(j / cols))) { from.set(j, i); queue.push(j); }
-    }
-    return null;
+  // From his cell over open ground to the first joined pavement: run(nodes) looks at so many cells more at most and says how many
+  // are left of them, -1 while it has not ended; then `path` is the cells gone over, or null.
+  function wayOut(x, y) {
+    const c = cell(x), r = cell(y), inside = c >= 0 && r >= 0 && c < cols && r < rows;
+    const queue = inside ? [r * cols + c] : [], from = new Map([[queue[0], -1]]);
+    let k = 0;
+    const search = {
+      path: null,
+      run(nodes) {
+        for (; k < queue.length; k++, nodes--) {
+          if (nodes <= 0) return -1;
+          const i = queue[k];
+          if (joined[i]) {
+            const path = [];
+            for (let j = i; j >= 0; j = from.get(j)) path.push(j);
+            search.path = path.reverse();
+            break;
+          }
+          for (const j of four(i)) if (j >= 0 && j < kinds.length && !from.has(j) && open(j % cols, Math.floor(j / cols))) { from.set(j, i); queue.push(j); }
+        }
+        return nodes;
+      },
+    };
+    return search;
   }
 
   function onFoot(x, y, to) {
     const { box } = to, tx = to.x, ty = to.y;
-    let path, inner;
+    let search, path, inner;
     const question = {
       route: null,
       run(nodes) {
-        if (path === undefined) {
+        if (search === undefined) {
           if (!joined) join();
-          path = out(x, y);
+          search = wayOut(x, y);
+        }
+        if (search) {
+          nodes = search.run(nodes);
+          if (nodes < 0) return false;
+          ({ path } = search);
+          search = null;
           const end = path && snap(tx, ty);
-          if (!end) path = null;
-          else { const last = path.at(-1); inner = ways.ask({ x: middle(last % cols), y: middle(Math.floor(last / cols)) }, end, 0, true); }
+          if (end) { const last = path.at(-1); inner = ways.ask({ x: middle(last % cols), y: middle(Math.floor(last / cols)) }, end, 0, true); }
         }
         if (!inner) return true;
         if (!inner.run(nodes)) return false;
@@ -116,25 +131,6 @@ export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 })
       },
     };
     return question;
-  }
-
-  // In a heap each number is how far, times the number of nodes, plus the node.
-  function push(heap, v) {
-    let i = heap.length;
-    heap.push(v);
-    for (let up; i > 0 && heap[up = (i - 1) >> 1] > v; i = up) heap[i] = heap[up];
-    heap[i] = v;
-  }
-  function pop(heap) {
-    const top = heap[0], v = heap.pop(), left = heap.length;
-    let i = 0;
-    for (let k = 1; k < left; k = 2 * i + 1) {
-      if (k + 1 < left && heap[k + 1] < heap[k]) k++;
-      if (heap[k] >= v) break;
-      heap[i] = heap[k]; i = k;
-    }
-    if (left) heap[i] = v;
-    return top;
   }
 
   // A* over the lanes, to any node about as near `to` as the nearest there is.
@@ -156,7 +152,10 @@ export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 })
       if (start < 0) start = nearest;
       goal += 1;
       best = new Int32Array(n).fill(0x7fffffff); from = new Int32Array(n).fill(-1); heap = [];
-      if (start >= 0) { best[start] = 0; push(heap, guess(start) * n + start); }
+      if (start < 0) return;
+      // with it those on its cell heading its way: where one turns off, the lane that turns lies on the one that goes straight on
+      const { c: sc, r: sr, dir } = nodes[start];
+      for (let i = 0; i < n; i++) if (nodes[i].c === sc && nodes[i].r === sr && nodes[i].dir === dir) { best[i] = 0; push(heap, guess(i) * n + i); }
     }
     function route(end) {
       const cells = [];
@@ -201,13 +200,14 @@ export function createGuide({ paths }) {
   const from = { x: 0, y: 0 }, sought = { x: 0, y: 0 }; // where he was and where it was at the last question
   const last = { x: NaN, y: NaN };
   let chosen = null, mission = null, dropped = null, key = null, driving = false, asked = false, pending = null, since = 0, offMs = 0;
+  let onIt = false; // whether he has been near the route since the last answer
 
   const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, update, along };
 
   function forget() {
     guide.route = guide.turn = pending = null;
     guide.at = offMs = 0;
-    asked = false;
+    asked = onIt = false;
   }
   function aim() {
     if (chosen) guide.to = chosen;
@@ -284,12 +284,14 @@ export function createGuide({ paths }) {
       if (!asked) ask(me);
       if (pending?.run(NODES)) {
         guide.route = pending.route; guide.at = 0; guide.version++;
-        pending = null;
+        pending = null; onIt = false;
       }
       const off = guide.route ? follow(me) : Infinity;
-      // astray: far from the way, and from where it was asked for (a car park may be further from its lane than that)
+      // astray: far from the way; until he has been near it, far too from where it was asked for (a car park may be further from
+      // its lane than that)
       const limit = driving ? ASTRAY_DRIVING : ASTRAY;
-      offMs = !pending && off > limit && Math.hypot(me.x - from.x, me.y - from.y) > limit ? offMs + dt : 0;
+      onIt ||= off <= limit;
+      offMs = !pending && off > limit && (onIt || Math.hypot(me.x - from.x, me.y - from.y) > limit) ? offMs + dt : 0;
       if (!pending && since >= AGAIN_MS && (offMs >= OFF_MS || Math.hypot(to.x - sought.x, to.y - sought.y) > MOVED)) ask(me);
     }
     const { route } = guide;
