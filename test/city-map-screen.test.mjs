@@ -140,6 +140,18 @@ test("the box below: name, neighbourhood and the metres once the way is known, a
   assert.ok(car.texts().includes("Centro · 210 m en carro"));
 });
 
+test("with a rider in his taxi the box says so and has no button, on their place or another; nor does the key do it", () => {
+  const s = setup({ to: { x: 3000, y: 3000, name: { es: "el taller", en: "the garage" } } });
+  s.guide.onErrand = true;
+  for (const at of [s.screen(3000 / 32, 3000 / 32), [W / 2 + 60, H / 2]]) {
+    s.tap(...at);
+    assert.ok(s.texts().includes("Primero deja a tu pasajero"), `${s.texts()}`);
+    assert.ok(!s.texts().includes("Quitar") && !s.texts().includes("Llévame"));
+    s.map.key("act");
+    assert.ok(s.map.on && !s.said.length);
+  }
+});
+
 test("Llévame fixes it and closes; on the destination it says Quitar and drops it", () => {
   const s = setup({ missions: [] });
   s.tap(...s.screen(210, 136));

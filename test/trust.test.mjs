@@ -72,3 +72,7 @@ test("a clock that starts over, short of a friend: the same before and after", (
   assert.equal(trustOf(WHO.usual, { memory, ms: at }), KNOWN, "that same day");
   for (const ms of [at + 100 * DAY, at - 100 * DAY]) assert.equal(trustOf(WHO.usual, { memory, ms }), TRUSTED, `${ms - at}`);
 });
+
+test("the ride in his taxi may be spoken of by a stranger", () => {
+  assert.deepEqual([NEEDS.good_ride, NEEDS.bad_ride], [0, 0]);
+});

@@ -169,6 +169,20 @@ test("one is said to be nearly there only a few seconds before, not since it was
   assert.ok(before[before.length >> 1] > 2 && before.at(-1) < 14, before.map((s) => s.toFixed(0)).join(" ")); // it brakes, or waits at a light
 });
 
+test("one that is run into while people get on is off its stop: whoever was shown its door can tell, and nobody else is", () => {
+  const stop = some(1, 1)[0], g = street(stop, 1);
+  while (!g.boarded && g.t < 80000) g.step();
+  const c = g.by, { w } = g.boarded;
+  g.step(20);
+  const shown = g.busetas.door(w.x, w.y);
+  assert.ok(shown && !shown.stand.gone, "it still stands");
+  g.traffic.detach(c); // shove.mjs takes it
+  g.step();
+  assert.ok(shown.stand.gone, "its stop is left hung");
+  assert.equal(g.busetas.door(w.x, w.y), null);
+  assert.ok(g.traffic.attach(c), "back where it stood");
+});
+
 test("in a full street one is sent, too: there is room for it where traffic.mjs would put a car itself", () => {
   const waits = [];
   for (const [k, stop] of some(12, 1).entries()) {

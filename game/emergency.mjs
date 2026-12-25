@@ -62,7 +62,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
   // where it may stand: one way in and one out, off the junctions and the crosswalks
   const plain = nodes.map(({ c, r, dir, next, prev }, n) => next.length === 1 && prev.length === 1 && nodes[next[0]].dir === dir && nodes[prev[0]].dir === dir && jAt[cell(n)] < 0 && !isCross(c, r));
   const runs = [], hurried = new Map(); // hurried: car -> { cruise (its own), frame }
-  let frame = 0;
+  let frame = 0, routed = -1; // routed: the last frame a way was looked for
 
   // Node -> [a node before it, where the move is asked for, which, cells, what else it costs], by the rules of traffic.mjs: a long one turns neither left at a
   // light nor right off or onto a street with a busway in it.
@@ -129,6 +129,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
   // Onto the street where the way is the shortest, out of view.
   function enter(run, view) {
     const { car, goal } = run;
+    routed = frame;
     const places = [];
     for (let band = 0; band < 3 && !places.length; band++) {
       field(run, LIMIT, band);
@@ -258,10 +259,11 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
     if (!known && !run.due) run.lost = run.due = true;
     if (g < 0) return;
     if (g !== run.at || !run.stop) { run.at = g; run.stop = stopAt(car, g); }
-    const [hx, hy] = DIR[run.stop.dir], dx = run.stop.x - car.x, dy = run.stop.y - car.y, d = dx * hx + dy * hy;
-    if (car.hx * hx + car.hy * hy < 0.999 || Math.abs(dx * hy - dy * hx) > 2 || d < -tile / 2) return;
+    // by its line, not its body: that may still be easing onto the lane (traffic.attach)
+    const [hx, hy] = DIR[run.stop.dir], dx = run.stop.x - car.tx, dy = run.stop.y - car.ty, d = dx * hx + dy * hy;
+    if (car.ux * hx + car.uy * hy < 0.999 || Math.abs(dx * hy - dy * hx) > 2 || d < -tile / 2) return;
     // there, or in a queue just short of it
-    const queue = run.still > QUEUE_MS && d < 3 * tile && room(car, lanes.at(Math.floor((car.x + hx * long(car) / 2) / tile), Math.floor((car.y + hy * long(car) / 2) / tile), run.stop.dir));
+    const queue = run.still > QUEUE_MS && d < 3 * tile && room(car, lanes.at(Math.floor((car.tx + hx * long(car) / 2) / tile), Math.floor((car.ty + hy * long(car) / 2) / tile), run.stop.dir));
     if (queue || d <= car.speed * (car.speed / (2 * BRAKE) + dt / 1000) + 1) run.told = traffic.halt(car);
   }
 
@@ -269,7 +271,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
     const { car } = run;
     if (!car.placed) {
       if (!run.again || !run.out) { off(run); return; } // somebody has taken it
-      if ((run.since += dt) < AGAIN_MS) return;
+      if ((run.since += dt) < AGAIN_MS || routed === frame) return;
       run.since = 0; run.ms += AGAIN_MS; run.out = !enter(run, view);
       if (run.out && run.ms > TRIP_MS) off(run);
       return;
@@ -286,7 +288,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
       else { if (car.halted && run.state === "coming") { run.state = "there"; run.stop = { x: car.x, y: car.y, dir: run.stop.dir }; letGo(run); } else if (!car.halted && !car.halting) traffic.halt(car); return; }
     }
     if (car.halted || car.halting) return; // somebody else has stopped it, or it is about to drive on
-    if (run.due && run.since >= AGAIN_MS) route(run);
+    if (run.due && run.since >= AGAIN_MS && routed !== frame) { routed = frame; route(run); } // one a frame: several at once would stop it
     if (!run.calm) { lights(run, tMs, dt); hurry(car); }
     run.ms += dt; run.still = car.speed < SLOW ? run.still + dt : 0;
     arrive(run, dt);
@@ -311,7 +313,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
       return true;
     }
     if (run) off(run); // it waits for room to be put on the street again
-    if (!car.reserved || car.placed) return false;
+    if (!car.reserved || car.placed || routed === frame) return false; // a way was worked out this frame: ask again
     run = { car, x, y, speed, calm, lane: laneBy(x, y), move: new Int8Array(nodes.length), goal: new Int32Array(nodes.length), state: "coming", stop: null, at: -1, J: null, ms: 0, still: 0, since: 0, due: false, lost: false, told: false, again: false, out: false, quiet: false, steer: null, clear: null };
     run.steer = (n) => run.move[n]; run.clear = () => clear(run.J);
     if (!enter(run, view)) return false;

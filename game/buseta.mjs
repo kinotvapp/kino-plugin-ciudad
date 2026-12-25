@@ -74,7 +74,7 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
   // Before the berth on some way to it, out of the picture, on a plain piece with nobody about; and only if its way leads by.
   // Whether one is on its way; none is taken off the street before there is a place for it.
   function send(w, waiting, view) {
-    const car = mine.find((c) => !stands.has(c) && !waiting.some((q) => comes(c, q)) && !holds(c) && !c.halted && !c.halting && !(c.placed && inside(view, c.x, c.y)));
+    const car = mine.find((c) => !stands.has(c) && !waiting.some((q) => comes(c, q)) && !holds(c) && !c.halted && !c.halting && !c.loose && !(c.placed && inside(view, c.x, c.y)));
     if (!car) return false;
     const i = traffic.cars.indexOf(car), places = [];
     for (const b of berths(w.x, w.y)) {
@@ -102,14 +102,14 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
       for (const c of mine) {
         const s = stands.get(c);
         if (!s) {
-          if (!c.placed || c.halted || c.halting || holds(c)) continue;
+          if (!c.placed || c.halted || c.halting || c.loose || holds(c)) continue;
           for (const w of waiting) for (const b of berths(w.x, w.y)) {
             const d = ahead(c, b);
             if (d > -tile / 2 && d <= c.speed * (c.speed / (2 * BRAKE) + dt / 1000) + 1 && !stands.has(c) && traffic.halt(c)) stands.set(c, { ms: 0, next: 0, left: false, x: 0, y: 0 });
           }
           continue;
         }
-        if (!c.placed || holds(c)) { s.gone = true; stands.delete(c); continue; }
+        if (!c.placed || c.loose || holds(c)) { s.gone = true; stands.delete(c); continue; }
         if (s.left) { if (!c.halted && Math.hypot(c.x - s.x, c.y - s.y) > AWAY) stands.delete(c); continue; }
         if (!c.halted) continue; // braking, or rolling on to where it can stand
         s.ms += dt; s.next -= dt;

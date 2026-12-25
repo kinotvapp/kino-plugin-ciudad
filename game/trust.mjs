@@ -25,7 +25,7 @@ export function trustOf(who, { memory, ms, answers = 0 }) {
 }
 
 export const NEEDS = Object.fromEntries([
-  "errand visit barrio hit robbed run_over stole_car car fight bumped won saw_fight saw_robbery spouse_by_kino others_fight saw_accident arrested bribed took_bribe accident cheer prices film cinema food hunger animal colour tv birthday_today time rain",
+  "errand visit barrio hit robbed run_over stole_car car bad_ride fight bumped won good_ride saw_fight saw_robbery spouse_by_kino others_fight saw_accident arrested bribed took_bribe accident cheer prices film cinema food hunger animal colour tv birthday_today time rain",
   "like trait pet nopet job study seeking retired homemaker neighbour drowned payday broke hobby birthday",
   "spouse alone children grown grand family home tenants gossip spouse_hurt low money oddjobs birthday_mate",
   "story worry wish fought loss",

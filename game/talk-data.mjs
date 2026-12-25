@@ -503,6 +503,7 @@ export const SORRY = {
     run_over: [["Perdón por haber[l{o|a}/te] atropellado.", "Sorry I ran you over."], ["[Perdóneme/Perdóname]. Debí frenar.", "Forgive me. I should have braked."]],
     stole_car: [["Perdón por llevarme lo que no era mío.", "Sorry I drove off in what wasn't mine."]],
     car: [["Perdón por la abolladura.", "Sorry about the dent."]],
+    bad_ride: [["Perdón por el susto en el taxi.", "Sorry about the fright in the taxi."], ["[Perdóneme/Perdóname]. Manejé como un loco.", "Forgive me. I drove like a maniac."]],
     bumped: [["Perdón por el tropezón.", "Sorry I bumped into you."]],
     saw: [["Perdón por lo que [vio/viste].", "Sorry about what you saw."]],
     spouse: [["Perdón por lo de {spouse}.", "Sorry about {spouse}."]],
@@ -903,6 +904,18 @@ export const TOPICS = {
     ask: [["¿Y la abolladura?", "How is that dent?"]],
     lines: [["En eso ando. El latonero dice que sale fácil. La cuenta, no tanto.", "I'm on it. The body shop says it comes out easily. The bill, not so much."], ["Ahí está. Yo le digo «la firma de Kino».", "Still there. I call it 'Kino's signature'."], ["De esa me encargo yo. [Usted encárguese/Tú encárgate] de no hacer otra.", "I'll take care of that one. You take care not to make another."]],
     more: [{ ask: [["¿Y sale muy cara?", "Is it very expensive?"]], lines: [["Más que un tinto y menos que uno nuevo.", "More than a coffee and less than a new one."], ["Lo suficiente para mirar[lo/te] feo una semana.", "Enough to give you dirty looks for a week."], ["Toca pagarla. Las abolladuras no salen con agua y jabón.", "It has to be paid. Dents don't come out with soap and water."]] }],
+  },
+  bad_ride: {
+    group: "kino", tone: "grave", about: ["del susto en el taxi", "the fright in the taxi"],
+    ask: [["¿Ya se [le/te] pasó el susto del taxi?", "Are you over that taxi ride?"]],
+    lines: [["Casi. Llegué a la casa a rezar lo que no rezaba desde la primera comunión.", "Almost. I got home and prayed as I hadn't since my first communion."], ["Todavía siento que el andén se me mueve.", "I still feel the pavement moving under me."], ["El susto va pasando. El chichón en la cabeza sigue de visita.", "The fright is passing. The bump on my head is still visiting."], ["Ese día vi pasar mi vida entera, y en carrera mínima.", "I saw my whole life flash by that day, all for the minimum fare."]],
+    more: [{ ask: [["La próxima manejo suave.", "Next time I'll drive gently."]], lines: [["¿La próxima? Primero [déjeme/déjame] volver a creer en los taxis.", "Next time? Let me learn to trust taxis again first."], ["Suave, sí. Y los huecos no son para cogerlos todos.", "Gently, yes. And you don't have to hit every pothole."], ["Bueno. Pero me agarro hasta de la guantera.", "All right. But I'll be holding on to the glovebox."]] }],
+  },
+  good_ride: {
+    group: "kino", about: ["del viaje en taxi", "the taxi ride"],
+    ask: [["¿Qué tal [le/te] pareció la carrera en el taxi?", "How did you like the taxi ride?"]],
+    lines: [["¡Muy buena! Ni un brinco. Hasta alcancé a echar un sueñito.", "Very good! Not one jolt. I even had a little nap."], ["Llegué a tiempo y sin despeinarme. En Bogotá eso es un milagro.", "I got there on time with every hair in place. In Bogotá that's a miracle."], ["De lujo, sin un solo susto. Así da gusto pagar.", "First class, not one scare. It's a pleasure to pay for that."]],
+    more: [{ ask: [["Gracias. Cuando [quiera/quieras], [l{o|a}/te] llevo otra vez.", "Thanks. Any time you like, I'll drive you again."]], lines: [["Listo. Yo levanto la mano y [usted frena/tú frenas].", "Deal. I put my hand up and you stop."], ["De una. Eso sí, sin subirme la tarifa por ser de confianza.", "You're on. Just don't put the fare up because we're friends."], ["[Le/Te] tomo la palabra. Un buen taxista no se consigue todos los días.", "I'll hold you to it. You don't find a good cabbie every day."]] }],
   },
   fight: {
     group: "kino", tone: "grave", about: ["de la pelea", "the fight"],

@@ -23,7 +23,11 @@ import { open as introPage } from "./intro-page.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
-const written = []; // every text painted; "wheel", "getout", "fist": the round button
+const written = []; // every text painted; "getout", "fist": the round button
+const CAR_WORDS = ["Robar", "Steal", "Subir", "Get in"]; // the button over a vehicle
+let sirenAt = null; // where the word of the button of a patrol car was last painted
+let carAt = null; // where its word was last painted
+let workAt = null; // where the word of the taxi's button was last painted
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
@@ -35,7 +39,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 const ctx2d = () => new Proxy({
   createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (s === "Sirena" || s === "Siren") sirenAt = { x, y }; if (s === "Trabajar" || s === "Work") workAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -87,6 +91,7 @@ async function open() {
   for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
   assert.ok(__g.city || __g.problem, "the city never comes");
   assert.ifError(__g.problem);
+  __g.report = __g.city.police.report; // the real one, for a test that wants them told
   __g.city.police.report = () => {}; // not about them here: a catch would stop the world (police.test.mjs, police-hud.test.mjs)
   step(3);
   return __g;
@@ -229,6 +234,7 @@ test("a car that reaches him right after a foe's blow hurts him", () => {
 test("what he feels: a punch that lands, a blow taken and a car that hits him vibrate once each", () => {
   const p = meet(true); // the timid would run
   step(150);
+  health.heal(health.max); // it comes back slowly (health.mjs): with what the tests before leave him he would faint, and that is felt too
   buzzes.length = 0;
   city.fight.punch();
   assert.ok(until(() => buzzes.length, 60), "the punch is not felt");
@@ -241,6 +247,7 @@ test("what he feels: a punch that lands, a blow taken and a car that hits him vi
   city.fight.reset();
   assert.ok(until(() => !health.invulnerable, 300));
   step(150);
+  health.heal(health.max); // it comes back slowly (health.mjs): with what the tests before leave him he would faint, and that is felt too
   const { traffic } = city, update = traffic.update, car = traffic.cars[0];
   traffic.update = noop;
   buzzes.length = 0;
@@ -271,6 +278,7 @@ function fall() {
 test("a fall: cars ignore him, it costs health even while protected, and he comes back on dry ground", () => {
   step(150);
   assert.equal(obstacle, me, "dry, the cars brake for him");
+  health.restore(); // it comes back slowly (health.mjs): the tests before leave him too low to live through the fall
   health.hit(10, true); // protected from here on
   const before = health.value;
   fall();
@@ -333,6 +341,9 @@ function tapAt(x, y) {
   const { scale, offsetX, offsetY } = __g.view, e = { pointerId: 7, pointerType: "touch", clientX: (at.x * scale + offsetX) / 2, clientY: (at.y * scale + offsetY) / 2, preventDefault: noop };
   for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f(e);
 }
+// The button over a car: its word since the last repaint, and a tap where it is.
+const carWord = () => written.slice(cleared).find((s) => CAR_WORDS.includes(s)) ?? null;
+const tapCar = () => { assert.ok(carWord(), "no button over it"); tapAt(carAt.x, carAt.y); };
 const drowned = [];
 let struck = -1;
 
@@ -870,7 +881,9 @@ const press = (b) => { tapAt(b.x + b.w / 2, b.y + 4); step(2); };
 test("a whole talk with ClaudIA at hand and never asked: the city's clock and Kino stand, and it is remembered after a reload", async () => {
   const asked = [];
   kino.plugins = { call: async (alias, call) => { asked.push(`${alias} ${call}`); throw new Error("no"); } };
-  const p = await talkTo(), at = clock.ms, stood = centre();
+  const p = await talkTo();
+  step(20); // the push of a blow he took just before is over
+  const at = clock.ms, stood = centre();
   assert.equal(citizens.held(p), true);
   const quad = __g.gl.quad, signs = [];
   __g.gl.quad = (...a) => { if (a[5] === MOODS.talking.x / 64 && a[6] === MOODS.talking.y / 64) signs.push(a); quad(...a); };
@@ -1289,6 +1302,38 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(met > 5, `${met} people in four places`);
 });
 
+test("beside a TransmiKino in the street he says that he has to go to a station; once; on a platform, not", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { transit, ride } = city, { voices } = __g, { say } = voices, said = [];
+  voices.say = (text, ...a) => { if (/station|\$ ?3\.500/.test(text)) said.push(text); return say.call(voices, text, ...a); };
+  step(150);
+  const bus = transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
+  assert.ok(bus, "every bus is at a station");
+  // So far from its side, wherever it goes.
+  const beside = (far, frames) => { for (let i = 0; i < frames; i++) { health.heal(health.max); put(bus.x - bus.hy * (bus.vehicle.width / 2 + far), bus.y + bus.hx * (bus.vehicle.width / 2 + far)); step(); } };
+  beside(60, 5);
+  assert.deepEqual(said, [], "from too far");
+  beside(20, 5);
+  assert.deepEqual(said, ["I have to go to a station to get on."]);
+  written.length = 0; beside(20, 3);
+  assert.ok(written.includes(said[0]), "no bubble over his head");
+  beside(20, 1500);
+  assert.equal(said.length, 1, "again without having gone away");
+  beside(200, 3); beside(20, 3);
+  assert.equal(said.length, 2);
+  assert.notEqual(said[1], said[0]);
+  beside(200, 3); beside(20, 60);
+  assert.equal(said.length, 2, "twice in 20 s");
+  beside(200, 1300);
+  const platform = Object.getOwnPropertyDescriptor(ride, "platform");
+  Object.defineProperty(ride, "platform", { configurable: true, get: () => true });
+  beside(20, 30);
+  assert.equal(said.length, 2, "on a platform");
+  Object.defineProperty(ride, "platform", platform ?? { configurable: true, get: () => false });
+  voices.say = say;
+});
+
 test("TransmiKino and the talks: nobody to talk to from a bus or on the way, no ride buttons in a talk, and at once from a talk to the other end", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
@@ -1401,10 +1446,10 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
   assert.ok(until(() => driving.speed === 0, 200));
 });
 
-test("a car whose driver is out: the wheel, in, off with its dents, out again, in again; a crash; and a parked one, with its alarm", async () => {
+test("a car whose driver is out: Robar over it, in, off with its dents, out again, in again; a crash; and a parked one, with its alarm", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens, grid, dip } = city);
-  const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "wheel", "getout"].includes(s)); };
+  const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "getout"].includes(s)); };
   const side = (c, k = 1) => ({ x: c.x - k * c.hy * (c.vehicle.width / 2 + 9), y: c.y + k * c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } city.fight.reset(); };
   const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
   let car;
@@ -1412,18 +1457,20 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   assert.ok(until(() => (car = traffic.cars.find((c) => c.placed && c.vehicle.dentedOpen && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01 && open2(side(c)) && open2(side(c, -1)))), 1200), "no car");
   car.cruise = car.speed = 0;
   put(side(car).x, side(car).y); nobodyNear(); step(3);
-  assert.equal(button(), "fist", "its driver is in it");
+  assert.equal(button(), "fist", "the fist stays");
+  assert.match(carWord(), /^(Robar|Steal)$/, "its driver is in it");
   const { uid, vehicle } = car;
   for (let n = 0; n < 5; n++) carhits.crash(car, 100, car.x, car.y);
   const id = carhits.driver(car);
   assert.ok(until(() => carhits.empty(car), 400), "nobody got out");
   for (let k = 0; k < 40; k++) { nobodyNear(); put(side(car).x, side(car).y); step(); }
   assert.ok(until(() => { nobodyNear(); return taking.can === car; }, 200), "he cannot get in");
-  assert.equal(button(), "wheel");
-  tap(); step(); nobodyNear();
+  assert.equal(button(), "fist");
+  assert.match(carWord(), /^(Robar|Steal)$/);
+  tapCar(); step(); nobodyNear();
   assert.ok(taking.busy);
   assert.ok(until(() => { nobodyNear(); return driving.on; }, 300), "not in");
-  assert.ok(!car.placed && driving.uid === uid && driving.vehicle === vehicle && carhits.look(driving).dents === 1 && !carhits.look(driving).door);
+  assert.ok((!car.placed || car.uid !== uid) && driving.uid === uid && driving.vehicle === vehicle && carhits.look(driving).dents === 1 && !carhits.look(driving).door);
   assert.ok(carhits.inCar(id) === undefined && Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((p) => p.id === id), "its driver is not in the street");
   assert.equal(button(), "getout");
   const from = { x: driving.x, y: driving.y };
@@ -1435,7 +1482,8 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   const left = standing.list.at(-1);
   assert.ok(left.uid === uid && Math.hypot(centre().x - left.x, centre().y - left.y) < 50 && carhits.look(left).dents === 1);
   assert.ok(until(() => taking.can === left, 60)); // his own again: no lock
-  tap(); assert.ok(until(() => driving.on, 200) && driving.uid === uid && !standing.list.includes(left));
+  step(2); assert.match(carWord(), /^(Subir|Get in)$/);
+  tapCar(); assert.ok(until(() => driving.on, 200) && driving.uid === uid && !standing.list.includes(left));
 
   // Into the back of one that stands.
   const other = traffic.cars.find((c) => c.placed && c.vehicle.dented && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01);
@@ -1443,14 +1491,18 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   driving.enter(vehicle, other.x - other.hx * 200, other.y - other.hy * 200, other.angle, uid);
   const { quad } = gl; let stars = 0;
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0) stars++; quad(...a); };
+  const was = { x: other.x, y: other.y, hx: other.hx, hy: other.hy };
   buzzes.length = 0;
   hold(other.hx, other.hy);
   assert.ok(until(() => { other.speed = 0; return driving.crashes.count; }, 200), "he drives through it");
+  const { blow } = driving.crashes[0];
   step(5);
   assert.ok(buzzes.length === 1 && buzzes[0][0] > 35, `the crash: ${JSON.stringify(buzzes)}`); hold(0, 0); gl.quad = quad;
-  assert.ok(driving.speed < 30 && stars > 0 && carhits.driver(other) >= 0, `${driving.speed} ${stars}`);
+  assert.ok(driving.speed < blow / 2 && stars > 0 && carhits.driver(other) >= 0, `${driving.speed} of ${blow}, ${stars}`);
   const gap = (other.x - driving.x) * other.hx + (other.y - driving.y) * other.hy;
   assert.ok(gap > (other.vehicle.length + vehicle.length) / 2 - 4, `${gap} apart`);
+  const pushed = (other.x - was.x) * was.hx + (other.y - was.y) * was.hy;
+  assert.ok(city.shove.has(other) && other.loose && pushed > 3, `pushed ${pushed}`);
   tap(); assert.ok(until(() => !driving.on, 200));
 
   // A parked one.
@@ -1458,21 +1510,183 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   sfx.play = (name, at) => { heard.push([name, at?.rate0]); play(name, at); };
   put(side(p, 1.2).x, side(p, 1.2).y); step(2); nobodyNear();
   assert.ok(until(() => { nobodyNear(); return taking.can === p; }, 60));
-  tap();
+  step(2); tapCar();
   let frames = 0;
   assert.ok(until(() => { nobodyNear(); frames++; return driving.on; }, 400), "locked for good");
   sfx.play = play;
-  assert.ok(frames > 110 && heard.some(([name, rate]) => name === "horn-car" && rate > 1), `${frames} frames, ${heard}`);
+  assert.ok(frames > 20 && frames < 90 && heard.some(([name, rate]) => name === "horn-car" && rate > 1), `${frames} frames, ${heard}`);
   assert.deepEqual([driving.uid, standing.list.includes(p), standing.at(p.x, p.y)], [p.uid, false, null]);
 });
 
-test("beside a vehicle that can be taken: in a talk there is no wheel and no getting in; at the wheel nobody can be talked to", async () => {
+test("a car waiting at a light: Robar over it, the fist still a fist; its driver out, and off with it", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { traffic, carhits, driving, taking, fight } = city, { view } = __g;
+  const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 9), y: c.y + c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } };
+  const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
+  // One whose driver runs rather than fights (fight.mjs).
+  const timid = (c) => { const id = city.drivers.of(c); return id >= 0 && limitOf(id, 1) === 100; };
+  let car;
+  step(300); // who drives which car is found out one a frame
+  assert.ok(until(() => (car = traffic.cars.find((c) => c.placed && c.vehicle.kind === "car" && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01 && open2(side(c)) && timid(c))), 1200), "no car");
+  car.cruise = car.speed = 0;
+  const { uid } = car; // the car object is used again once taken
+  put(side(car).x, side(car).y); nobodyNear(); fight.reset(); step(3);
+  assert.equal(taking.can, car);
+  assert.match(carWord(), /^(Robar|Steal)$/);
+  assert.ok(carAt.y < toView(car.x, car.y, __g.cam, view.viewW, view.viewH, { x: 0, y: 0 }).y, "over it");
+  tapAt(view.viewW - 46, view.viewH - 46);
+  assert.ok(until(() => fight.busy, 5) && !taking.busy, "the fist does not punch");
+  assert.ok(until(() => !fight.busy && taking.can === car, 120), "not offered after the blow");
+  const { rival } = city.cops, { press } = taking, { update } = city.movies;
+  city.cops.rival = () => ({ id: -2, x: car.x, y: car.y }); step(2);
+  assert.ok(!carWord(), "with an officer at him");
+  city.cops.rival = rival; step(2);
+  taking.press = () => false; tapCar(); step(2);
+  assert.ok(!fight.busy, "a press that comes to nothing is no punch");
+  taking.press = press;
+  let back = true; // as when a film is over: the picture comes back from black
+  city.movies.update = (...a) => { const did = update(...a); if (!back) return did; back = false; return true; };
+  step(2);
+  assert.ok(!carWord() && taking.can === car, "over the black");
+  city.movies.update = update;
+  assert.ok(until(() => carWord(), 120), "it does not come back");
+  tapCar(); step();
+  assert.ok(taking.busy && !carWord() && written.some((s) => /^(Robando…|Stealing…)$/.test(s)), "on his way to the door it says so");
+  assert.ok(until(() => { nobodyNear(); return driving.on; }, 600), "not off with it");
+  assert.equal(driving.uid, uid);
+  driving.leave();
+});
+
+test("a patrol car at the station: its alarm, off in it, four stars, its siren", async () => {
+  store.clear();
+  location.search = "?autostart";
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  city.cops.rival = () => null; // the officers of the station do not get between
+  const { police, standing, taking, driving } = city, { sfx } = __g, heard = [], { play } = sfx;
+  const p = standing.list.find((q) => q.parked && q.vehicle.id === "police"), stay = () => { health.heal(health.max); city.fight.reset(); };
+  const side = [1, -1].map((s) => ({ x: p.x - s * p.hy * (p.vehicle.width / 2 + 9), y: p.y + s * p.hx * (p.vehicle.width / 2 + 9) })).find((q) => !isSolidCell(grid, Math.floor(q.x / 32), Math.floor(q.y / 32)) && !standing.at(q.x, q.y));
+  sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  put(side.x, side.y);
+  assert.ok(until(() => { stay(); return taking.can === p && !!carWord(); }, 300), "not offered");
+  tapCar();
+  assert.ok(until(() => { stay(); return driving.on; }, 600), "not in");
+  sfx.play = play;
+  assert.ok(heard.includes("horn-car"), "no alarm");
+  assert.deepEqual([driving.uid, driving.vehicle.id, standing.list.includes(p)], [p.uid, "police", false]);
+  step(2);
+  assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  police.report = () => {};
+  assert.ok(sirenAt && !driving.siren, "off when he gets in");
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.siren);
+  store.clear();
+});
+
+// A patrol car of the chase whose officers have got out of it beside him; he takes it.
+async function intoPatrol() {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  const { patrol, police, taking, driving } = city, out = () => patrol.units.find((u) => u.out && patrol.empty(u.car));
+  police.alarm(2, centre());
+  assert.ok(until(() => { health.heal(health.max); return !!out(); }, 5400), `${police.state} ${patrol.units.map((u) => u.mode)}`);
+  const { car } = out(), { rival } = city.cops;
+  city.cops.rival = () => null; // whoever is at him does not get between
+  const side = [1, -1].map((s) => ({ x: car.x - s * car.hy * (car.vehicle.width / 2 + 9), y: car.y + s * car.hx * (car.vehicle.width / 2 + 9) })).find((p) => !isSolidCell(grid, Math.floor(p.x / 32), Math.floor(p.y / 32)));
+  const stay = () => { health.heal(health.max); city.fight.reset(); };
+  put(side.x, side.y);
+  assert.ok(until(() => { stay(); return taking.can === car && !!carWord(); }, 300), "not offered");
+  tapCar();
+  assert.ok(until(() => { stay(); return driving.on; }, 600), "not in");
+  city.cops.rival = rival;
+}
+
+test("a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more", async () => {
+  await intoPatrol();
+  const { police, driving, traffic } = city, { uid, x, y } = driving;
+  assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  step(60);
+  assert.ok(driving.on && driving.uid === uid && Math.hypot(driving.x - x, driving.y - y) < 40, "it goes off by itself");
+  assert.ok(!traffic.cars.some((c) => c.placed && c.uid === uid), "somebody else has it too");
+  assert.match(driving.vehicle.id, /^(patrol|police)$/);
+  store.clear();
+});
+
+test("its siren: on and off by the button, silent once he is out of it", async () => {
+  await intoPatrol();
+  const { police, driving, patrol } = city, { siren } = __g.sfx, { set, stop } = siren, on = new Set();
+  police.report = () => {};
+  siren.set = (id) => on.add(id); siren.stop = (id) => on.delete(id);
+  step(2);
+  assert.ok(sirenAt && !driving.siren && !on.has("own"), "off when he gets in");
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.siren && on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(!driving.siren && !on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.on && driving.siren && on.has("own"));
+  tapAt(__g.view.viewW - 46, __g.view.viewH - 46);
+  assert.ok(until(() => !driving.on, 300), "still in");
+  step(2);
+  assert.ok(!driving.siren && !on.has("own"), "still wailing");
+
+  // With somebody's card open there is no button.
+  const open = Object.getOwnPropertyDescriptor(card, "id");
+  driving.enter(VEHICLES.find((v) => v.id === "police"), centre().x, centre().y, 0, "first"); step(2);
+  Object.defineProperty(card, "id", { configurable: true, get: () => 1e9 });
+  step(2); tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(!driving.siren, "a tap under the card");
+  Object.defineProperty(card, "id", open);
+  driving.leave(); step(2);
+
+  // Caught, into the lake and fainted at the wheel of one: off each time.
+  const { policeHud, dip } = city, police2 = VEHICLES.find((v) => v.id === "police");
+  const wail = () => { step(2); tapAt(sirenAt.x, sirenAt.y); step(2); assert.ok(driving.siren && on.has("own"), "not on"); };
+  const off = (when) => assert.ok(!driving.siren && !on.has("own"), when);
+  driving.enter(police2, centre().x, centre().y, 0, "second"); wail();
+  const state = Object.getOwnPropertyDescriptor(police, "state"), { update } = police, { update: tick, draw } = policeHud, { stopAll } = siren;
+  siren.stopAll = () => on.clear();
+  police.update = (...a) => { update(...a); Object.defineProperty(police, "state", { configurable: true, get: () => "caught" }); };
+  policeHud.update = () => null; policeHud.draw = () => {}; // there is no offer to show
+  step(1);
+  Object.defineProperty(police, "state", state); police.update = update; policeHud.update = tick; policeHud.draw = draw; siren.stopAll = stopAll;
+  off("caught");
+  driving.leave(); step(2);
+
+  const jetty = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
+  for (let r = 4; r < 16 && !dip.sinking; r += 2) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    const x = jetty.x + jetty.width / 2 - dx * r * 32, y = jetty.y + jetty.height / 2 - dy * r * 32;
+    if (dip.sinking || isSolidCell(city.grid, Math.floor(x / 32), Math.floor(y / 32))) continue;
+    hold(0, 0); put(x, y); step(1); if (dip.sinking) { until(() => !dip.sinking, 100); step(2); continue; }
+    driving.enter(police2, x, y, Math.atan2(dx, -dy), "third"); wail();
+    hold(dx, dy);
+    if (until(() => dip.sinking, 200)) break;
+    driving.leave();
+  }
+  hold(0, 0);
+  assert.ok(dip.sinking && !driving.on, "he never gets to the water");
+  step(2); off("under water");
+  assert.ok(until(() => !dip.sinking, 200)); step(60); // the picture is back from black
+
+  driving.enter(police2, centre().x, centre().y, 0, "fourth"); wail();
+  health.hit(1e6, true); step(2);
+  assert.equal(health.phase, "off");
+  off("fainted");
+  siren.set = set; siren.stop = stop;
+  store.clear();
+});
+
+test("beside a vehicle that can be taken: in a talk there is no button and no getting in; at the wheel nobody can be talked to", async () => {
   const p = await talkTo([], (q) => q.move < 2), { standing, taking, driving } = city, { view } = __g;
   assert.ok(__g.talking.on);
   const x = centre().x + 40, y = centre().y;
   standing.put(VEHICLES.find((v) => v.id === "motorbike"), x, y, 0, "beside him");
   written.length = 0; step(5);
-  assert.ok(!taking.can && !written.includes("wheel"));
+  assert.ok(!taking.can && !written.some((s) => CAR_WORDS.includes(s)));
   tapAt(view.viewW - 46, view.viewH - 46); step(5);
   assert.ok(!taking.busy && !driving.on);
   __g.talking.stop(); step(3);
@@ -1900,20 +2114,39 @@ test("a punch goes through its drawings, the fist out as it lands", () => {
   assert.deepEqual(cols.slice(cols.indexOf(14), cols.indexOf(14) + 5), [14, 15, 10, 15, 9], `${cols}`);
 });
 
-test("a punch throws his drawing forward and lights a spark, gone after 160 ms", () => {
+test("a punch throws his drawing forward, lights up whom it hits for 100 ms and leaves a spark, gone after 160 ms", () => {
   here(); home(); step(150);
-  const p = faceOff(-20, 0), { gl } = __g, { quad, hero } = gl;
-  let sparks = [], thrown = 0, at = null, on = 0;
+  const p = faceOff(-20, 0), { gl } = __g, { quad, hero, stand } = gl;
+  let sparks = [], thrown = 0, at = null, on = 0, flash = false, lit = 0;
+  gl.stand = (...a) => { flash ||= a[1] > 1; stand(...a); };
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) { sparks.push(a[3]); at ??= a[0]; on ||= p.x; } quad(...a); };
   gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
   punched(p);
   assert.ok(Math.abs(thrown - 2) < 0.5, `${thrown}: not thrown forward`);
   const sizes = [];
-  for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
-  gl.quad = quad; gl.hero = hero;
+  for (let n = 0; n < 30; n++, sparks = [], flash = false, step()) { if (sparks.length) sizes.push(sparks[0]); lit += flash; }
+  gl.quad = quad; gl.hero = hero; gl.stand = stand;
+  assert.equal(lit, 6, `lit for ${lit} frames of 16.7 ms`);
   assert.ok(at > on - 2 && at < on + 2, `the spark at ${at - on} of them: not at the fist`); // pushed 4 since, so 3 ahead of where they were
   assert.equal(sizes.length, 10, `${sizes.length} frames of 16.7 ms`);
-  assert.ok(sizes[0] < sizes.at(-1), "it does not grow");
+  assert.ok(sizes[0] > sizes.at(-1), "largest as it lands, not once the fist is back");
+});
+
+test("a blow they stop leaves a spark too, smaller than one that lands", () => {
+  const p = meet(true), { gl } = __g, { quad } = gl, most = {};
+  let spark = 0;
+  gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) spark = Math.max(spark, a[3]); quad(...a); };
+  for (let n = 0; n < 1500 && !(most.punch && most.block); n++) {
+    __g.health.restore(); p.energy = 100;
+    if (!city.fight.busy) city.fight.punch();
+    spark = 0;
+    step();
+    const { events, count } = city.fight;
+    for (let i = 0; i < count; i++) most[events[i].type] ??= spark;
+  }
+  gl.quad = quad;
+  city.fight.reset();
+  assert.ok(most.block > 0 && most.block < 0.7 * most.punch, `${most.block} stopped, ${most.punch} landed`);
 });
 
 test("a blow: they shout over their head, help or a dare by their nerve, it goes, and #ui is cleared", () => {
@@ -1921,6 +2154,9 @@ test("a blow: they shout over their head, help or a dare by their nerve, it goes
   const p = faceOff(-20, 0), group = PHRASES[limitOf(p.id, 1) === 100 ? "help" : "dare"].map((w) => w.en);
   // nobody else about: with another on him already, one of an old fight say, whoever is hit only calls for help
   for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== p) citizens.at(i).x += 3000;
+  // nor does whom an earlier test left in the middle of a fight come back with a dare of their own
+  const { angry } = city.people;
+  city.people.angry = () => false;
   city.fight.reset(); citizens.hold(p);
   written.length = 0;
   punched(p);
@@ -1930,6 +2166,7 @@ test("a blow: they shout over their head, help or a dare by their nerve, it goes
   step(150);
   const at = written.findLastIndex((s) => group.includes(s)), after = written.length;
   step(3);
+  city.people.angry = angry;
   assert.equal(written.slice(after).some((s) => group.includes(s)), false, "it never goes");
   assert.ok(cleared > at, "left on the screen");
 });
@@ -2429,6 +2666,287 @@ test("the patrol wrecks his car: he gets out by himself and they catch him", asy
   store.clear();
 });
 
+test("calm, he drives into an ordinary police car: two stars at once, and once he stands its two officers get out", async () => {
+  store.clear();
+  const { search } = location;
+  location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
+  ({ city, health, stick, clock } = await open());
+  ({ me, citizens } = city);
+  location.search = search;
+  const { police, driving, traffic } = city;
+  police.report = __g.report;
+  step(600);
+  assert.deepEqual([police.state, police.heat], ["calm", 0]);
+  const car = traffic.cars.find((c) => c.placed && !c.reserved && c.vehicle.kind === "car" && Math.abs(c.hx * c.hy) < 0.01);
+  car.vehicle = VEHICLES.find((v) => v.id === "police");
+  car.cruise = car.speed = 0;
+  driving.enter(driving.vehicle, car.x - car.hx * 200, car.y - car.hy * 200, car.angle, "his");
+  for (const c of traffic.cars) if (c !== car && c.placed && Math.hypot(c.x - driving.x, c.y - driving.y) < 300) traffic.remove(c); // the street between them is free
+  hold(car.hx, car.hy);
+  let fast = 0;
+  assert.ok(until(() => { car.speed = 0; if (driving.crashes.count) return true; fast = Math.abs(driving.speed); return false; }, 200), "he never reaches it");
+  hold(0, 0);
+  step(2);
+  assert.ok(fast >= 100, `${fast}`);
+  assert.deepEqual([police.state, police.heat], ["chase", 2]);
+  const near = () => police.crew.filter((m) => Math.hypot(m.p.x - car.x, m.p.y - car.y) < 96).length;
+  assert.ok(until(() => Math.abs(driving.speed) < 25, 300), "he never stands");
+  assert.ok(until(() => near() >= 2, 300), `${near()} out, ${police.crew.length} after him, ${police.state}, car ${car.placed} ${car.loose} ${car.halted}`);
+  assert.ok(until(() => !driving.on, 600), `still at the wheel, ${police.state}`); // they pull him out of it
+  store.clear();
+});
+
+// Calm, no stars, on foot beside an ordinary police car that stands, nobody else in the way of his blow.
+async function besidePolice(wait = 0, moving = false) {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  hold(0, 0); step(wait);
+  const { traffic } = city;
+  const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 10), y: c.y + c.hx * (c.vehicle.width / 2 + 10) });
+  const clear = (c) => { const at = side(c), col = Math.floor(at.x / 32), row = Math.floor(at.y / 32); return c.placed && Math.abs(c.hx * c.hy) < 0.01 && !isSolidCell(grid, col, row) && !grid.buckets?.[row * grid.cols + col]; };
+  let car;
+  for (let i = 0; i < 40 && !car; i++) { // by one place and another until there is one
+    until(() => (car = traffic.cars.find((c) => c.vehicle.id === "police" && clear(c))), 600);
+    if (!car) { const other = traffic.cars.filter((c) => c.placed)[i % 7]; if (other) put(other.x, other.y); }
+  }
+  assert.ok(car, "no police car to hit");
+  if (!moving) car.cruise = car.speed = 0;
+  const at = side(car);
+  put(at.x, at.y);
+  for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } }
+  hold(car.hy, -car.hx); step(2); hold(0, 0); // facing it
+  if (!moving) step(2);
+  return car;
+}
+const officersBy = (car) => city.police.crew.filter((m) => m.p && Math.hypot(m.p.x - car.x, m.p.y - car.y) < 3 * 32).length;
+
+test("he hits a police car: two officers get out of it and come after him", async () => {
+  const car = await besidePolice(), { police } = city, { dismount } = police;
+  let fromCars = 0; // not those who were on their way on foot
+  police.dismount = (doors) => { const n = dismount(doors); fromCars += n; return n; };
+  assert.deepEqual([police.state, police.heat, city.driving.on], ["calm", 0, false]);
+  city.fight.punch();
+  assert.ok(until(() => police.state === "chase", 60), police.state);
+  assert.equal(police.heat, 2);
+  assert.ok(until(() => officersBy(car) === 2, 300), `${police.crew.length} out`);
+  assert.equal(fromCars, 2, "not out of the car");
+  assert.ok(until(() => police.state === "caught", 900), police.state);
+  store.clear();
+});
+
+// A new page at home, calm, and two officers sent for him.
+async function soughtOnFoot() {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  hold(0, 0);
+  city.police.alarm(2, centre());
+}
+
+test("chased on foot: they hit him, he falls, the box opens with him lying there; he pays and is on his feet with 30", async () => {
+  await soughtOnFoot();
+  const { police, policeHud } = city, { gl, sfx } = __g, { hero } = gl, { play } = sfx, ui = els.ui.getContext("2d"), shade = ui.createRadialGradient;
+  const heard = [];
+  let lies = null, darkened = 0;
+  sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  assert.ok(until(() => police.state === "caught", 5400), `${police.state}, ${health.value}`);
+  assert.deepEqual([health.value, health.phase], [0, "off"], "caught on his feet");
+  assert.ok(heard.filter((n) => n === "hit").length >= 8, "they never hit him"); // their blows, as fight.mjs's are heard
+  gl.hero = (...a) => { lies = a[9]; hero(...a); };
+  const { viewW, viewH } = __g.view;
+  ui.createRadialGradient = (...a) => { if (a[0] === viewW / 2 && a[1] === viewH / 2) darkened++; return shade(...a); }; // the dark about the whole screen, not the glow of a panel's picture
+  const at = clock.ms;
+  step(120);
+  assert.deepEqual([lies, darkened, health.phase, clock.ms - at], [true, 0, "off", 0], "not lying there, in the light, with the clock standing");
+  assert.ok(!heard.includes("fall"), "heard as a fall to the hospital");
+  gl.hero = hero; ui.createRadialGradient = shade; sfx.play = play;
+  police.offer.crooked = police.offer.canPay = true; // whoever got there: one who takes money
+  step(2);
+  const pay = policeHud.buttons.find((b) => b.key === "pay") ?? assert.fail(JSON.stringify(policeHud.buttons.map((b) => b.key)));
+  tapAt(pay.x + pay.w / 2, pay.y + pay.h / 2);
+  step(2);
+  assert.deepEqual([police.state, health.phase, Math.floor(health.value)], ["calm", "alive", 30]);
+  store.clear();
+});
+
+test("an officer he knocks out drops no money", async () => {
+  await soughtOnFoot();
+  const { police, cops, fight, purse } = city, { money } = city.people, { has } = money;
+  money.has = () => true; // whoever else lay there would leave their bills
+  const met = new Set(), down = () => [...met].find((p) => p.pose === POSE.DOWN && p.energy === 0 && p.out > 0); // out of the crew once down
+  assert.ok(until(() => cops.rival(centre().x, centre().y), 3600), "nobody at him");
+  let officer = null;
+  for (let i = 0; i < 3600 && !officer; i++) { if (i % 24 === 0) fight.punch(); health.heal(health.max); step(); for (const m of police.crew) met.add(m.p); officer = down(); }
+  assert.ok(officer, "none knocked out");
+  for (let i = 0; i < 360; i++) { health.heal(health.max); step(); assert.equal(purse.count, 0, "his bills are out"); }
+  assert.ok(officer.pose === POSE.DOWN && officer.out > 0, "he did not lie long enough");
+  money.has = has;
+  store.clear();
+});
+
+test("with an officer on him he does not go into a shop", async () => {
+  await chasedAtShop();
+  const { police, cops, shopping } = city, { officerNear } = police, { rival } = cops;
+  police.officerNear = () => false; // only the one on him is in the way
+  cops.rival = () => police.crew[0].p;
+  step(2);
+  theButton();
+  assert.deepEqual([shopping.busy, shopping.inside], [false, null]);
+  cops.rival = rival;
+  step(2);
+  theButton();
+  assert.equal(shopping.inside?.kind, "tienda");
+  police.officerNear = officerNear;
+  store.clear();
+});
+
+test("he knocks one out, runs, and gets away", async () => {
+  await soughtOnFoot();
+  const { police, cops, fight } = city;
+  police.report = __g.report;
+  assert.ok(until(() => cops.rival(centre().x, centre().y), 3600), "nobody at him");
+  const { update } = city.taking, free = new Set(); // what taking was told while officers were at him
+  city.taking.update = (dt, ready, push) => { if (!fight.foe && cops.rival(centre().x, centre().y)) free.add(ready); return update(dt, ready, push); };
+  const met = new Set();
+  for (let i = 0; i < 3600 && !police.lull && police.state === "chase"; i++) {
+    for (const m of police.crew) met.add(m.id);
+    if (i % 24 === 0) fight.punch();
+    step();
+  }
+  assert.deepEqual([police.state, police.heat, police.lull, health.value > 0], ["chase", 4, 1, true]);
+  assert.ok([...met].some((id) => memory.records(id).some((e) => e.what === "lost_to_kino" && e.by === "kino")), "not remembered");
+  assert.deepEqual([...free], [false], "his hands are free with officers at him");
+  city.taking.update = update;
+  const from = centre().x;
+  hold(1, 0); // east, down the street
+  assert.ok(until(() => police.state !== "chase", 90 * 60), "no end to it");
+  assert.deepEqual([police.state, police.heat, health.phase], ["calm", 4, "alive"]);
+  assert.ok(centre().x - from > 1000, `${centre().x - from} units run`);
+  hold(0, 0);
+  store.clear();
+});
+
+test("a punch on somebody else's car, no police about: as before", async () => {
+  await besidePolice();
+  const { police, traffic, carhits } = city, car = traffic.cars.find((c) => c.placed && c.vehicle.id === "taxi" && Math.abs(c.hx * c.hy) < 0.01);
+  assert.ok(car, "no taxi");
+  car.cruise = car.speed = 0;
+  city.patrol.sees = () => false;
+  const told = [];
+  police.report = ({ what, p }) => told.push([what, p.id]);
+  put(car.x - car.hy * (car.vehicle.width / 2 + 10), car.y + car.hx * (car.vehicle.width / 2 + 10));
+  for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 60) p.x += 200; }
+  hold(car.hy, -car.hx); step(2); hold(0, 0); step(2);
+  city.fight.punch();
+  assert.ok(until(() => carhits.star, 40), "the punch never landed");
+  step(40);
+  const id = carhits.driver(car);
+  assert.ok(told.every(([, who]) => who === id) && told.length > 0 === id >= 0, `told of more than its driver: ${JSON.stringify(told)}`);
+  store.clear();
+});
+
+// At the wheel, nobody else on the move: a crash of his into that car, as driving.mjs would tell it, taken by main.js in the next frame.
+async function atWheel() {
+  store.clear();
+  const { search } = location;
+  location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
+  ({ city, health, stick, clock } = await open());
+  ({ me, citizens } = city);
+  location.search = search;
+  hold(0, 0); step(600);
+  city.traffic.update = noop;
+  return city;
+}
+// `ahead` of him, so far, and coming at him when `speed`.
+function ahead(car, { speed = 0, far = 50 } = {}) {
+  const { driving } = city;
+  Object.assign(car, { placed: true, x: driving.x + driving.hx * far, y: driving.y + driving.hy * far, hx: -driving.hx, hy: -driving.hy, angle: driving.angle + Math.PI, speed });
+  return car;
+}
+function crashInto(car, blow) {
+  const { driving } = city, { update } = driving;
+  driving.update = (...a) => {
+    update(...a);
+    driving.update = update;
+    driving.crashes[0] = { car, blow, x: driving.x + driving.hx * 25, y: driving.y + driving.hy * 25, nx: -driving.hx, ny: -driving.hy };
+    driving.crashes.count = 1;
+  };
+  step(1);
+  assert.equal(driving.update, update, "no update at the wheel");
+}
+const taxiAbout = () => city.traffic.cars.find((c) => c.placed && c.vehicle.id === "taxi");
+
+test("a hard crash into a car with a driver is told twice and drawn once", async () => {
+  await atWheel();
+  const { police, carhits, driving } = city, car = ahead(taxiAbout()), told = [], real = __g.report;
+  police.report = (r) => { told.push(r.what); real(r); };
+  city.patrol.sees = () => false;
+  let seer = null; // somebody who sees it, on the pavement or wherever beside him
+  for (let id = 1; !seer && id < 900; id++) seer = citizens.arrive(id, driving.x - driving.hx * 30, driving.y - driving.hy * 30);
+  assert.ok(seer, "nobody can be brought");
+  const draws = police.draws;
+  crashInto(car, 200);
+  assert.deepEqual(told, ["vehicle", "vehicle"], `driver ${carhits.driver(car)}`);
+  assert.equal(police.draws - draws, police.state === "coming" ? 2 : 1, police.state); // called in, there is one more draw: how long they take
+  store.clear();
+});
+
+test("theirs runs into him: patrol.rammed; the damage goes by no more than 1.5 RAM of the stars; and what he hits sliding from it is not his offence", async () => {
+  await atWheel();
+  const { police, carhits, patrol, driving, shove } = city, theirs = patrol.units[0].car, rammed = [];
+  patrol.rammed = (car) => rammed.push(car);
+  patrol.update = noop; police.update = noop;
+  const takes = { 1: [6, 20], 2: [9, 20], 3: [14, 26], 4: [18, 33], 5: [24, 42] };
+  const health = () => { let h = 100; const { crash } = carhits; carhits.crash = (thing, blow, x, y) => { if (thing !== driving) return crash(thing, blow, x, y); h = 100 - Math.max(0, Math.round((blow - 40) * 0.3)); }; /* his is only read: twelve rams would end it */ return () => { carhits.crash = crash; return 100 - h; }; };
+  for (const [heat, [low, high]] of Object.entries(takes)) for (const blow of [60, 150, 350]) {
+    Object.defineProperty(police, "heat", { get: () => +heat, configurable: true });
+    step(40); // past the last bump
+    const taken = health();
+    driving.speed = 0;
+    crashInto(ahead(theirs, { speed: 120 }), blow);
+    const took = taken();
+    assert.ok(took >= low && took <= high && (blow > 60 || took === low) && (blow < 350 || took === high), `${heat} stars at ${blow}: ${took}`);
+  }
+  assert.equal(rammed.length, 15);
+  Object.assign(theirs, { placed: false, x: -1e9, y: -1e9 });
+  // sliding from that ram, into somebody's car
+  assert.ok(driving.sliding, "not pushed");
+  const told = [], car = ahead(taxiAbout()), dents = carhits.look(car).dents;
+  police.report = (r) => told.push(r.what);
+  let pushed = false;
+  const { hit } = shove;
+  shove.hit = (...a) => { pushed = true; return hit(...a); };
+  crashInto(car, 200);
+  assert.deepEqual([told, carhits.look(car).dents > dents, pushed], [[], true, true]);
+  // at rest again, it is
+  step(120);
+  crashInto(ahead(taxiAbout()), 200);
+  assert.ok(told.includes("vehicle"), `${told}`);
+  store.clear();
+});
+
+test("rammed into the car just ahead of his: no report, and that one is dented and pushed", async () => {
+  await atWheel();
+  const { police, carhits, patrol, driving, shove } = city, told = [];
+  patrol.update = noop; police.update = noop;
+  for (const c of city.traffic.cars) if (c.placed && Math.hypot(c.x - driving.x, c.y - driving.y) < 300 && c.vehicle.id !== "taxi") city.traffic.remove(c);
+  const next = taxiAbout(), car = ahead(next, { far: (driving.vehicle.length + next.vehicle.length) / 2 + 6 }), theirs = patrol.units[0].car;
+  Object.assign(theirs, { placed: true, x: driving.x - driving.hx * ((driving.vehicle.length + theirs.vehicle.length) / 2 - 6), y: driving.y - driving.hy * ((driving.vehicle.length + theirs.vehicle.length) / 2 - 6), hx: driving.hx, hy: driving.hy, angle: driving.angle, speed: 380 });
+  driving.speed = 190; // on his way, as one who flees
+  police.report = (r) => told.push(r.what);
+  let pushed = 0, hit = shove.hit;
+  shove.hit = (c, ...a) => { pushed += c === car; return hit(c, ...a); };
+  const dents = carhits.look(car).dents;
+  step(1); // the ram: driving.mjs tells it, and he is pushed
+  Object.assign(theirs, { placed: false, x: -1e9, y: -1e9 }); // it hangs back
+  step(19);
+  assert.ok(pushed && carhits.look(car).dents > dents, `never into it: pushed ${pushed}`);
+  assert.deepEqual(told, []);
+  store.clear();
+});
+
 test("from 90 units off the button is there at once, they stop, and pressing it begins the talk", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
@@ -2521,6 +3039,146 @@ function atTitle(back) {
   assert.ok(shell.enter.parent && shell.intro.up === false, "not at the title");
   assert.ok(shell.el("go"), "no button");
 }
+
+// At the wheel of a taxi with "Trabajar" put on, standing on a long road until somebody calls and has got in.
+async function fare(before) {
+  store.clear();
+  location.search = "?autostart&drive=taxi";
+  ({ city, health, stick, clock, memory, card } = await open());
+  before?.();
+  location.search = "?autostart";
+  ({ me, citizens, grid, dip } = city);
+  const { driving, taxi } = city;
+  written.length = 0; step(2);
+  assert.ok(workAt && !driving.working, "off when he gets in");
+  assert.ok(written.some((w) => /^(Con este taxi podría trabajar un rato\.|I could work a while with this taxi\.)$/.test(w)), "Kino says nothing of the taxi");
+  written.length = 0; tapAt(workAt.x, workAt.y); step(2);
+  assert.ok(written.some((w) => /^(A ver quién necesita taxi\.|Let's see who needs a taxi\.)$/.test(w)), "nothing said as he puts it on");
+  assert.ok(driving.working, "the button does not put it on");
+  assert.ok(written.some((w) => /^(Trabajando|Working)$/.test(w)), "the button does not say he is at it");
+  assert.ok(until(() => taxi.state === "hailing", 3600), `nobody calls: ${taxi.state}`);
+  const p = taxi.client.p, id = taxi.client.id, seen = toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 });
+  assert.ok(seen.x >= 40 && seen.x <= __g.view.viewW - 40 && seen.y >= 40 && seen.y <= __g.view.viewH - 40, `who calls is not in sight: ${seen.x},${seen.y} of ${__g.view.viewW}x${__g.view.viewH}`);
+  written.length = 0; step(2);
+  assert.ok(written.some((w) => /Taxi!/.test(w)), "no mark over who calls");
+  // Stopped on the road beside them.
+  const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32), [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [2, 0], [-2, 0]].find(([x, y]) => citizens.kindAt((c + x + 0.5) * 32, (r + y + 0.5) * 32) === 1);
+  driving.x = (c + dx + 0.5) * 32; driving.y = (r + dy + 0.5) * 32; driving.speed = 0;
+  assert.ok(until(() => taxi.state === "riding", 600), `not in: ${taxi.state}`);
+  return { driving, taxi, id };
+}
+
+const inStreet = (id) => Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id).includes(id);
+
+test("at the wheel of a taxi: somebody calls, gets in, is taken there on time and pays; the taxi takes three times the knocks", async () => {
+  const chosen = { x: 100, y: 100, name: { es: "Allá", en: "There" } }; // what he had chosen on the map before
+  const { driving, taxi, id } = await fare(() => __g.guide.set(chosen)), { wallet } = city.people.money, { to, fare: meter } = taxi.ride;
+  assert.deepEqual([__g.guide.to.x, __g.guide.to.y, __g.guide.to.name], [to.x, to.y, to.name], "not led to where they go");
+  written.length = 0; step(30);
+  assert.ok(__g.guide.route, "no way to where they go");
+  assert.ok(taxi.ride.total >= 15000 + __g.guide.route.length / 80 * 1000, "no time for the way there is");
+  assert.ok(!inStreet(id), "in the taxi and in the street");
+  assert.ok(written.includes(to.name.es) || written.includes(to.name.en), "no panel");
+  city.carhits.bump(driving, driving.x, driving.y, 40); // any other car is dented by that
+  assert.equal(city.carhits.look(driving).dents, 0);
+  const { update } = driving;
+  driving.update = (...a) => { update(...a); driving.hit = 120; };
+  step();
+  driving.update = update;
+  assert.equal(taxi.ride.knocks, 1, "a knock of his is not told to the ride");
+  const had = wallet.balance;
+  driving.x = to.x; driving.y = to.y; driving.speed = 0;
+  assert.ok(until(() => !taxi.client, 60), "not there");
+  assert.equal(__g.guide.to, chosen, "what he had chosen does not come back");
+  assert.equal(wallet.balance - had, meter + Math.round(meter / 4 / 500) * 500 - meter / 10);
+  assert.ok(inStreet(id), "not out into the street");
+  // One after another, without touching the button; with two stars and the police only on their way too.
+  assert.ok(driving.working);
+  const law = Object.getOwnPropertyDescriptor(city.police, "state");
+  Object.defineProperty(city.police, "state", { configurable: true, enumerable: true, get: () => "coming" });
+  assert.ok(until(() => taxi.state === "hailing", 3600), `nobody after the first: ${taxi.state}`);
+  Object.defineProperty(city.police, "state", law);
+  driving.leave(); step(2);
+  driving.enter(VEHICLES.find((v) => v.id === "taxi"), driving.x, driving.y, 0, "again"); step(2);
+  assert.ok(!driving.working, "still on after getting in again");
+  store.clear();
+});
+
+test("who may hail a taxi: not whoever goes about looking for the car he took, nor who is behind the minimap", async () => {
+  const { id } = await fare(), { viewW } = __g.view, p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q.id !== id && city.mayHail(q));
+  assert.ok(p, "nobody to try with");
+  const { onFoot } = city.carhits, { x, y } = p;
+  city.carhits.onFoot = (who) => who === p.id;
+  assert.equal(city.mayHail(p), false, "the robbed driver hails him");
+  city.carhits.onFoot = onFoot;
+  // Somebody whose mark would be in that part of the screen, by the view's own measure.
+  const stand = (fits) => {
+    for (let dx = -700; dx <= 700; dx += 4) for (let dy = -500; dy <= 500; dy += 4) {
+      p.x = x + dx; p.y = y + dy;
+      const at = toView(p.x, p.y, __g.cam, viewW, __g.view.viewH, { x: 0, y: 0 }), top = toView(p.x, p.y, __g.cam, viewW, __g.view.viewH, { x: 0, y: 0 }, 26 * BODY).y - 30;
+      if (fits(at.x, top)) return true;
+    }
+    return false;
+  };
+  assert.ok(stand((vx, top) => vx > viewW - 150 && vx < viewW - 130 && top > 90 && top < 160));
+  assert.equal(city.mayHail(p), false, "under the minimap");
+  assert.ok(stand((vx, top) => vx > viewW - 220 && vx < viewW - 170 && top > 20 && top < 60));
+  assert.equal(city.mayHail(p), true, "left of the minimap, high up");
+  p.x = x; p.y = y;
+  store.clear();
+});
+
+test("the police come: they get out and do not pay", async () => {
+  const { taxi, id } = await fare(), { wallet } = city.people.money, had = wallet.balance;
+  city.police.alarm(2, centre()); step(3);
+  assert.deepEqual([taxi.client, wallet.balance - had, inStreet(id)], [null, 0, true]);
+  store.clear();
+});
+
+test("a taxi's rider stays through a fine; into the lake, out they get and the ride is over", async () => {
+  const { driving, taxi, id } = await fare(), { wallet } = city.people.money, had = wallet.balance;
+  city.police.pullOver("red"); step(3);
+  assert.equal(taxi.state, "riding", "a fine frightens who rides");
+  const jetty = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
+  const { end } = taxi;
+  let ended = 0;
+  taxi.end = () => { ended++; end(); };
+  for (let r = 4; r < 16 && !city.dip.sinking; r += 2) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    const x = jetty.x + jetty.width / 2 - dx * r * 32, y = jetty.y + jetty.height / 2 - dy * r * 32;
+    if (city.dip.sinking || isSolidCell(grid, Math.floor(x / 32), Math.floor(y / 32))) continue;
+    driving.enter(driving.vehicle, x, y, Math.atan2(dx, -dy), "lake");
+    hold(dx, dy);
+    until(() => city.dip.sinking, 200);
+    hold(0, 0);
+  }
+  step(2);
+  taxi.end = end;
+  assert.ok(!driving.on, "he never gets to the water");
+  assert.deepEqual([ended, taxi.client, wallet.balance - had, citizens.ready(id) || inStreet(id)], [1, null, 0, true]);
+  until(() => !city.dip.sinking, 100);
+  store.clear();
+});
+
+test("who serves at a stall does not leave it to hail a taxi", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  let p = null;
+  for (const s of city.hawkers.stalls) {
+    const at = s.place.buyers[0];
+    if (!isOpen("stall", s.place.sells, clock.minuteOfDay) || !at) continue;
+    put(at.x, at.y); step(); // the eye is there: the streets are filled as after a fast travel
+    const { x, y, w, h } = __g.cam, area = { x: x - w, y: y - h, w: 2 * w, h: 2 * h };
+    city.presence.clear(clock.ms, at.x, at.y, 20000); city.presence.fill(area, area); citizens.fill(area); step(3);
+    if ((p = attendant(citizens, s.place.seller))) break;
+  }
+  assert.ok(p, "nobody serves at any stall");
+  assert.equal(city.mayHail(p), false);
+  const { x } = p;
+  p.x += 40;
+  assert.equal(city.mayHail(p), true, "the same one, away from the stall, may not either: the test proves nothing");
+  p.x = x;
+});
 
 test("inside Kino back leaves from the title, and its plugins are Kino's own", async () => {
   const own = { call: async () => { throw new Error("none here"); } }, { exit } = kino.app;

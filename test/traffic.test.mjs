@@ -1222,6 +1222,21 @@ test("halt: with Kino in its way in a junction it stands there, keeps its way ou
   }
 });
 
+test("halt here: it brakes where it is, in the way or not, at rest or rolling, and drives on when told", () => {
+  for (const kino of [true, false]) {
+    const tr = city({ count: 1 }), [car] = tr.cars;
+    go(tr, 0, 4, 24, 2);
+    drive(tr, 8000, () => car.y > 33.2 * T, 1000 / 60);
+    if (kino) { tr.setObstacle(kinoAt(4 * T + 16, car.y + 60)); drive(tr, 3000, () => car.speed < 1, 1000 / 60); }
+    const from = car.y;
+    tr.halt(car, true);
+    const at = drive(tr, 3000, () => car.halted, 1000 / 60);
+    assert.ok(at >= 0 && at < (kino ? 100 : 1200) && Math.abs(car.y - from) < 2 * T, `${kino}: ${at} ${car.y - from}`);
+    tr.setObstacle(null); tr.resume(car);
+    drive(tr, 12000, () => !car.halted && !inTheWay(car), 1000 / 60);
+    assert.ok(!car.halted && !inTheWay(car), "it stays in the way");
+  }
+});
 test("halt: on its way round something it gets back to its lane first", () => {
   for (const dt of STEPS) for (const y of [13.6, 14.5, 16, 17.5, 18.4]) {
     const tr = city({ count: 2 }), [car, next] = tr.cars, things = [inLane(16)];
@@ -1593,4 +1608,46 @@ test("giving way: not where it would stand on another crosswalk or in a junction
   assert.ok(drive(tr, 6000, () => first.speed > 5) > 0);
   assert.ok(first.yieldTo === -1 && second.yieldTo === 0 && second.stoodMs === 0, "its six seconds have not begun");
   w.wanted = 0; assert.ok(drive(tr, 8000, () => second.y > 27 * T) > 0);
+});
+
+// One car going south on a straight stretch, taken off its lane, put `across` u to its right, `back` u behind a node's middle and `turned` degrees round.
+function off({ across, back, turned }) {
+  const tr = make({ count: 1 }), car = tr.cars[0];
+  tr.put(0, 14 * T + 16, 17 * T + 16, lanes.at(14, 17, 2), lanes.at(14, 18, 2), lanes.at(14, 19, 2));
+  assert.ok(tr.detach(car));
+  const angle = Math.PI + turned * Math.PI / 180;
+  Object.assign(car, { x: 14 * T + 16 - across, y: 17 * T + 16 - back, tx: 14 * T + 16 - across, ty: 17 * T + 16 - back, angle, hx: Math.sin(angle), hy: -Math.cos(angle), speed: 0 });
+  return { tr, car };
+}
+const OFF = [{ across: 7, back: 0, turned: 14 }, { across: 7.9, back: 15.9, turned: 16 }, { across: -7.9, back: 15.9, turned: -16 }];
+
+test("attached off its line it is eased onto it as it drives: never a jump, and then on it to the last digit", () => {
+  for (const dt of [16, 50]) for (const how of OFF) {
+    const { tr, car } = off(how), from = { x: car.x, y: car.y, angle: car.angle };
+    assert.ok(tr.attach(car), `${how.across} ${how.back} ${how.turned}`);
+    assert.ok(Math.hypot(car.x - from.x, car.y - from.y) < 1e-9 && Math.abs(car.angle - from.angle) < 1e-9, `put on its line at once: ${car.x - from.x}, ${car.y - from.y}`);
+    for (let ms = 0; ms < 2000; ms += dt) { // the junction is further on
+      const { x, y, angle } = car;
+      tr.update(dt, CAM[0], CAM[1], 1e9, PLACE, 0);
+      const moved = Math.hypot(car.x - x, car.y - y), turn = Math.abs(car.angle - angle) * 180 / Math.PI;
+      assert.ok(moved <= car.speed * dt / 1000 + 1, `${dt} ms: ${moved} u at ${car.speed} u/s`);
+      assert.ok(turn <= (dt > 16 ? 9 : 3), `${dt} ms: ${turn} degrees`);
+      if (ms >= 1500) assert.deepEqual([car.x, car.y, car.hx, car.hy], [car.tx, car.ty, 0, 1], `${dt} ms: not on its line after ${ms}`);
+    }
+  }
+});
+
+test("attached and standing, halted, it does not creep; driven on it eases from there", () => {
+  const { tr, car } = off(OFF[1]), at = [car.x, car.y, car.angle];
+  assert.ok(tr.attach(car, true));
+  for (let ms = 0; ms < 3000; ms += 16) tr.update(16, CAM[0], CAM[1], 1e9, PLACE, 0);
+  assert.ok(car.halted);
+  assert.deepEqual([car.x, car.y, car.angle], at);
+  tr.resume(car);
+  for (let ms = 0; ms < 8000; ms += 16) {
+    const { x, y } = car;
+    tr.update(16, CAM[0], CAM[1], 1e9, PLACE, 0);
+    assert.ok(Math.hypot(car.x - x, car.y - y) <= car.speed * 0.016 + 1);
+  }
+  assert.equal(car.x, car.tx);
 });

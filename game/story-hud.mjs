@@ -2,7 +2,8 @@
 // createStoryHud({ lang }) -> { show(text, note), update(dt), key(state), draw(ctx, state, viewW, viewH) }.
 //   state: { goal: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
 //            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, a "!" over whom makes it while they are in view.
-//            platform: he stands on one, with ride.mjs's buttons up the right side. guided: there is a way to follow: no arrow on the edge.
+//            platform: he stands on one, with ride.mjs's buttons up the right side. noArrow: another arrow is on the screen (a taxi's).
+//            guided: there is a way to follow: no arrow on the edge.
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
 // block(rows) -> (ctx, font, text, max) => { lines, width }
 import { measure, t } from "./kit/text.mjs";
@@ -12,7 +13,8 @@ import { STEP as ROW } from "./ride.mjs";
 
 const EDGE = 28, TOP = 56, FIST = 90, BUTTONS = 168; // the arrow: inset from the edges, under the meter, clear of the fist and of the button over it
 const LINE_H = 15, HEAD = 20;
-const MINI = MAP_CORNER.w, UNDER = 170 + 14; // the arrow keeps off the minimap and its box, top right (minimap.mjs); 14: itself
+export const MINI = MAP_CORNER.w, BOX_END = 170; // the minimap and its box, top right (minimap.mjs): so wide, and down to here
+const UNDER = BOX_END + 14; // the arrow keeps off them; 14: itself
 const BANNER_MS = 3000, BANNER_PAD = 10, BANNER_Y = 0.22;
 const ARROW_R = 14; // the arrow and its outline
 const LABELS = 300, LABEL = 13 + ARROW_R; // how far left the labels of a platform's three buttons may go; half of one's height and the arrow's
@@ -57,6 +59,12 @@ export function block(rows) {
   };
 }
 
+/** Moves an arrow of the edge off the minimap's corner, the shorter way. */
+export function offMini(at, viewW) {
+  const left = viewW - MINI - ARROW_R;
+  if (at.x > left && at.y < UNDER) { if (UNDER - at.y < at.x - left) at.y = UNDER; else at.x = left; }
+}
+
 export function createStoryHud({ lang } = {}) {
   const say = (v) => (typeof v === "string" ? v : v ? t(v, lang) : "");
   const titleText = block(2), noteText = block(2);
@@ -64,15 +72,15 @@ export function createStoryHud({ lang } = {}) {
   const seen = { kind: NONE, x: 0, y: 0, banner: 0 };
   let title = "", note = "", left = 0, banner = 0, shows = 0, version = 0, w = 640, h = 360;
 
-  function locate({ goal, target, cam, headY, platform, guided }) {
+  function locate({ goal, target, cam, headY, platform, noArrow, guided }) {
     mark.kind = NONE;
     if (target) arrowTo(target, cam, w, h, mark);
     if (!target) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
     if (!mark.on) {
-      if (!goal || guided) { mark.x = mark.y = 0; return; } // only a mission he has taken on points the way (owner)
+      // Only a mission he has taken on points the way (owner); and not while somebody else's arrow is up: two alike would not be told apart.
+      if (!goal || noArrow || guided) { mark.x = mark.y = 0; return; }
       mark.kind = ARROW;
-      const left = w - MINI - ARROW_R; // out of that corner the shorter way; on a platform there is no minimap
-      if (!platform && mark.x > left && mark.y < UNDER) { if (UNDER - mark.y < mark.x - left) mark.y = UNDER; else mark.x = left; }
+      if (!platform) offMini(mark, w); // on one there is no minimap
       if (platform && mark.x > w - LABELS) { // between two labels, left of the buttons
         mark.x = Math.min(mark.x, w - FIST);
         for (let k = 1; k <= 3; k++) { const row = h - CORNER - k * ROW; if (Math.abs(mark.y - row) < LABEL) { mark.y = row + ROW / 2; break; } }
