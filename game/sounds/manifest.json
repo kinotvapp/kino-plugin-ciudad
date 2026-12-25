@@ -88,5 +88,145 @@
     "peakDb": -11.4,
     "rmsDb": -25.2,
     "sha256": "e76f1bb8d1f7912d60305e93ea55952a44f717a49ee6ee4d0dc047547200e3d9"
+  },
+  {
+    "name": "punch-1",
+    "file": "punch-1.mp3",
+    "duration": 0.34,
+    "contentDuration": 0.3417,
+    "bytes": 2734,
+    "peakDb": -0.2,
+    "rmsDb": -14.7,
+    "sha256": "aa206d7cd6c55d2a48ff1df33608119707c5a868a63120b7586cee568f563217"
+  },
+  {
+    "name": "punch-2",
+    "file": "punch-2.mp3",
+    "duration": 0.34,
+    "contentDuration": 0.3417,
+    "bytes": 2734,
+    "peakDb": 0.1,
+    "rmsDb": -14,
+    "sha256": "ca52437ccc56a3a2e8f2d95db3365cd6284c98018cf8d7bd18f6db6513053a68"
+  },
+  {
+    "name": "punch-3",
+    "file": "punch-3.mp3",
+    "duration": 0.34,
+    "contentDuration": 0.3417,
+    "bytes": 2734,
+    "peakDb": -0.2,
+    "rmsDb": -14.7,
+    "sha256": "0b861441cad20b6b5d54b7b5d7c9b67780bf9de0227f6ad70e51cb5f2436b028"
+  },
+  {
+    "name": "kick-1",
+    "file": "kick-1.mp3",
+    "duration": 0.45,
+    "contentDuration": 0.4533,
+    "bytes": 3360,
+    "peakDb": 0,
+    "rmsDb": -14.3,
+    "sha256": "4c45d36149f609b5e925e86e1f893f989025ee9a2ecdb03b949f9d9818acdb1d"
+  },
+  {
+    "name": "kick-2",
+    "file": "kick-2.mp3",
+    "duration": 0.45,
+    "contentDuration": 0.4533,
+    "bytes": 3360,
+    "peakDb": 0,
+    "rmsDb": -14.6,
+    "sha256": "6c4a68698af8be6353d7e2a13051e0a2c09f13f8863c591e170687c773047389"
+  },
+  {
+    "name": "step-tile-1",
+    "file": "step-tile-1.mp3",
+    "duration": 0.32,
+    "contentDuration": 0.32,
+    "bytes": 2577,
+    "peakDb": -7.4,
+    "rmsDb": -24.4,
+    "sha256": "c26460a544c82e095538d927c689d6107d213c51a868c79b168c69e0e4ca71bd"
+  },
+  {
+    "name": "step-tile-2",
+    "file": "step-tile-2.mp3",
+    "duration": 0.32,
+    "contentDuration": 0.32,
+    "bytes": 2577,
+    "peakDb": -7.5,
+    "rmsDb": -24.4,
+    "sha256": "f34ab021f39d0856dfa949592962412d773b78711039e24ff782178f6cd8e91c"
+  },
+  {
+    "name": "step-grass-1",
+    "file": "step-grass-1.mp3",
+    "duration": 0.32,
+    "contentDuration": 0.32,
+    "bytes": 2577,
+    "peakDb": -10.8,
+    "rmsDb": -26,
+    "sha256": "16028873631eb688732c0c0ed233ff3af908530f663006b9609de65b2b2a219f"
+  },
+  {
+    "name": "step-grass-2",
+    "file": "step-grass-2.mp3",
+    "duration": 0.32,
+    "contentDuration": 0.32,
+    "bytes": 2577,
+    "peakDb": -10.6,
+    "rmsDb": -26.1,
+    "sha256": "168c1e88bee22698bd92b10f8a7a8506a44a6b50040957c9d0940eab7d34d4fb"
+  },
+  {
+    "name": "step-earth-1",
+    "file": "step-earth-1.mp3",
+    "duration": 0.32,
+    "contentDuration": 0.32,
+    "bytes": 2577,
+    "peakDb": -8.5,
+    "rmsDb": -25.2,
+    "sha256": "5082a70870250b002c7b293265e91e6c4b784da57031f4505ac1179a1ab77910"
+  },
+  {
+    "name": "step-earth-2",
+    "file": "step-earth-2.mp3",
+    "duration": 0.32,
+    "contentDuration": 0.32,
+    "bytes": 2577,
+    "peakDb": -10.3,
+    "rmsDb": -25.2,
+    "sha256": "816db132fad92024cf0ad430d7c7e0e3c599c8bd5fb7e38c94ef7fa8e5b7b2a0"
+  },
+  {
+    "name": "bird-1",
+    "file": "bird-1.mp3",
+    "duration": 0.67,
+    "contentDuration": 0.6699,
+    "bytes": 4614,
+    "peakDb": -4.1,
+    "rmsDb": -13.2,
+    "sha256": "2898dd0dc7d4f26ba9877737f82dbc56f86d4bd8840d0c520b443e93342d07a6"
+  },
+  {
+    "name": "bird-2",
+    "file": "bird-2.mp3",
+    "duration": 0.59,
+    "contentDuration": 0.5899,
+    "bytes": 4144,
+    "peakDb": -4.7,
+    "rmsDb": -12.8,
+    "sha256": "371242edd3eb8e942e97b0572c06e7f6bec24a3ef2eddd1ec3b6743c3d20ec3a"
+  },
+  {
+    "name": "bird-3",
+    "file": "bird-3.mp3",
+    "duration": 0.58,
+    "contentDuration": 0.5799,
+    "bytes": 4144,
+    "peakDb": -9.3,
+    "rmsDb": -16.8,
+    "sha256": "f4814b059053b0a2791fa0310f7d2d87d1c78ad747c6a08e34c28447b32044f9"
   }
 ]

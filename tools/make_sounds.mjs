@@ -1,5 +1,5 @@
 // Builds the shipped sounds (game/sounds) from the originals in tools/sounds. Needs ffmpeg + ffprobe on PATH.
-// Usage: node tools/make_sounds.mjs
+// Usage: node tools/make_sounds.mjs (after tools/make_foley.py, whose sounds it only lists)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
@@ -106,7 +106,9 @@ for (let pass = 0; pass < 2; pass++) {
 }
 
 const manifest = [], report = [];
-for (const name of ['passby-car', 'passby-bus', 'horn-car', 'horn-bus', 'horn-moto', 'brake', 'step-1', 'step-2', 'ambience']) {
+for (const name of ['passby-car', 'passby-bus', 'horn-car', 'horn-bus', 'horn-moto', 'brake', 'step-1', 'step-2', 'ambience',
+  // made by make_foley.py, only listed here
+  'punch-1', 'punch-2', 'punch-3', 'kick-1', 'kick-2', 'step-tile-1', 'step-tile-2', 'step-grass-1', 'step-grass-2', 'step-earth-1', 'step-earth-2', 'bird-1', 'bird-2', 'bird-3']) {
   const file = name + '.mp3', path = p(new URL(file, OUT)), x = decode(path);
   const duration = Math.round(x.length / R * 100) / 100, bytes = statSync(path).size;
   let pk = 0, pi = 0, sq = 0;
