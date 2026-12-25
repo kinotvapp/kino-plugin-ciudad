@@ -587,8 +587,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 20791,
-      "sha256": "ce31f57a13c40f48b05c4fd98d98c1c270c824ee391eb382d4ccd49b5091fb7f"
+      "bytes": 21707,
+      "sha256": "0cba5fe02b603ab8fa945ec27c9c90e4c7909523763be53495d997f17a0e2bc6"
     },
     {
       "path": "game/shopping.mjs",
@@ -616,124 +616,9 @@
       "sha256": "e97737c32eb6007128a5162ce8270afab2b7e6277e88a9166cc17a18aca945df"
     },
     {
-      "path": "game/sounds/ambience.mp3",
-      "bytes": 72637,
-      "sha256": "e76f1bb8d1f7912d60305e93ea55952a44f717a49ee6ee4d0dc047547200e3d9"
-    },
-    {
-      "path": "game/sounds/bird-1.mp3",
-      "bytes": 4614,
-      "sha256": "2898dd0dc7d4f26ba9877737f82dbc56f86d4bd8840d0c520b443e93342d07a6"
-    },
-    {
-      "path": "game/sounds/bird-2.mp3",
-      "bytes": 4144,
-      "sha256": "371242edd3eb8e942e97b0572c06e7f6bec24a3ef2eddd1ec3b6743c3d20ec3a"
-    },
-    {
-      "path": "game/sounds/bird-3.mp3",
-      "bytes": 4144,
-      "sha256": "f4814b059053b0a2791fa0310f7d2d87d1c78ad747c6a08e34c28447b32044f9"
-    },
-    {
-      "path": "game/sounds/brake.mp3",
-      "bytes": 10100,
-      "sha256": "384e715d5397dfa8ddb80f7103be41748851a0194a32c79153c328683d4f723b"
-    },
-    {
-      "path": "game/sounds/horn-bus.mp3",
-      "bytes": 9630,
-      "sha256": "bd036417045c65ccb594ccdb60728f9d05fb6b623ea36114187d7243c3aaa939"
-    },
-    {
-      "path": "game/sounds/horn-car.mp3",
-      "bytes": 5555,
-      "sha256": "d6165b2b28ce14c711d327694fc9574d8a2677790c817d358c7e1b1ef061184d"
-    },
-    {
-      "path": "game/sounds/horn-moto.mp3",
-      "bytes": 3204,
-      "sha256": "60f35c2ac2d3280e5ee1ad29b25b60c8ec782fb002ebebddf9cc6d3df5685936"
-    },
-    {
-      "path": "game/sounds/kick-1.mp3",
-      "bytes": 3360,
-      "sha256": "4c45d36149f609b5e925e86e1f893f989025ee9a2ecdb03b949f9d9818acdb1d"
-    },
-    {
-      "path": "game/sounds/kick-2.mp3",
-      "bytes": 3360,
-      "sha256": "6c4a68698af8be6353d7e2a13051e0a2c09f13f8863c591e170687c773047389"
-    },
-    {
-      "path": "game/sounds/manifest.json",
-      "bytes": 5801,
-      "sha256": "1d549cefe8f0a4df44fc7445e6008665dbf8b6325aebda4f2384ee033b8601bf"
-    },
-    {
-      "path": "game/sounds/passby-bus.mp3",
-      "bytes": 18564,
-      "sha256": "bc51a69f34f690567d70952d03ba5f7fbbfa563555caddce6f5ee86144492dc9"
-    },
-    {
-      "path": "game/sounds/passby-car.mp3",
-      "bytes": 18564,
-      "sha256": "171dba72636d18306a2f103d1d32681307728d9bfae3f3d228a1808ac4bc7b6c"
-    },
-    {
-      "path": "game/sounds/punch-1.mp3",
-      "bytes": 2734,
-      "sha256": "aa206d7cd6c55d2a48ff1df33608119707c5a868a63120b7586cee568f563217"
-    },
-    {
-      "path": "game/sounds/punch-2.mp3",
-      "bytes": 2734,
-      "sha256": "ca52437ccc56a3a2e8f2d95db3365cd6284c98018cf8d7bd18f6db6513053a68"
-    },
-    {
-      "path": "game/sounds/punch-3.mp3",
-      "bytes": 2734,
-      "sha256": "0b861441cad20b6b5d54b7b5d7c9b67780bf9de0227f6ad70e51cb5f2436b028"
-    },
-    {
-      "path": "game/sounds/step-1.mp3",
-      "bytes": 2420,
-      "sha256": "798256ae389fd7efc9f5f1666de82add980bb42681f0bfbd36e90c0b3ea1f4e0"
-    },
-    {
-      "path": "game/sounds/step-2.mp3",
-      "bytes": 2420,
-      "sha256": "56769a15f6f2c747acfd458fa14f328235582c9d6c5c2a1a57b90ce38633fcdb"
-    },
-    {
-      "path": "game/sounds/step-earth-1.mp3",
-      "bytes": 2577,
-      "sha256": "5082a70870250b002c7b293265e91e6c4b784da57031f4505ac1179a1ab77910"
-    },
-    {
-      "path": "game/sounds/step-earth-2.mp3",
-      "bytes": 2577,
-      "sha256": "816db132fad92024cf0ad430d7c7e0e3c599c8bd5fb7e38c94ef7fa8e5b7b2a0"
-    },
-    {
-      "path": "game/sounds/step-grass-1.mp3",
-      "bytes": 2577,
-      "sha256": "16028873631eb688732c0c0ed233ff3af908530f663006b9609de65b2b2a219f"
-    },
-    {
-      "path": "game/sounds/step-grass-2.mp3",
-      "bytes": 2577,
-      "sha256": "168c1e88bee22698bd92b10f8a7a8506a44a6b50040957c9d0940eab7d34d4fb"
-    },
-    {
-      "path": "game/sounds/step-tile-1.mp3",
-      "bytes": 2577,
-      "sha256": "c26460a544c82e095538d927c689d6107d213c51a868c79b168c69e0e4ca71bd"
-    },
-    {
-      "path": "game/sounds/step-tile-2.mp3",
-      "bytes": 2577,
-      "sha256": "f34ab021f39d0856dfa949592962412d773b78711039e24ff782178f6cd8e91c"
+      "path": "game/sounds/pack.bin",
+      "bytes": 186958,
+      "sha256": "e07246fb96e5397d3cddb6b18e1ce145d8a62eb904a785b9b9fa312b212dc861"
     },
     {
       "path": "game/sprites/faces-dye.webp",
