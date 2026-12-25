@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND, POSE } from "../game/citizens.mjs";
 import { createPurse } from "../game/purse.mjs";
+import { fakeCtx } from "./fake-2d.mjs";
 
 const out = (id, x, y = 0) => ({ id, x, y, pose: POSE.DOWN, energy: 0, sink: 0, out: 1000 });
 function setup(list, { kindAt = () => KIND.WALK, untouchable } = {}) {
@@ -26,10 +27,11 @@ function setup(list, { kindAt = () => KIND.WALK, untouchable } = {}) {
   return { purse, clock, taken, robbed, wallet, kino, his, people, run, bills };
 }
 // What is painted: every text.
+const context = () => Object.assign(fakeCtx(), { createRadialGradient: () => ({ addColorStop() {} }) });
 function painted(purse) {
-  const texts = [], ctx = new Proxy({ fillText: (s) => texts.push(s) }, { get: (o, k) => (k in o ? o[k] : () => ({})), set: () => true });
+  const ctx = context();
   purse.draw(ctx);
-  return texts;
+  return ctx.texts.map((t) => t.s).filter((s) => s !== "$");
 }
 const near = (s, x, y = 0) => { s.kino.x = x; s.kino.y = y; };
 
@@ -129,13 +131,14 @@ test("Kino's pesos, with what came in or went out floating for a second", () => 
   assert.deepEqual([painted(purse), purse.moving], [["$ 20.000"], false]);
 });
 
-test("with the sheet, the coin and the bundle of an amount that floats are its cells 3 and 2", () => {
-  const { purse, clock, wallet } = setup([]), drawn = [];
-  const ctx = new Proxy({ drawImage: (...a) => drawn.push(a.slice(0, 3)) }, { get: (o, k) => (k in o ? o[k] : () => ({})), set: () => true });
+test("with the sheet, the bundle of an amount that floats is its cell 2; lower while the stars are there", () => {
+  const { purse, clock, wallet } = setup([]), ctx = context(), drawn = () => ctx.images.splice(0).map((a) => a.slice(0, 3));
   purse.draw(ctx, "rob");
-  assert.deepEqual(drawn, [["rob", 576, 0]]);
+  assert.deepEqual(drawn(), [], "the coin is drawn, not taken from the sheet");
   wallet.last = { n: 14500, at: clock.ms };
-  drawn.length = 0;
   purse.draw(ctx, "rob");
-  assert.deepEqual(drawn, [["rob", 576, 0], ["rob", 384, 0]]);
+  const y = ctx.texts.at(-1).y;
+  assert.deepEqual(drawn(), [["rob", 384, 0]]);
+  purse.draw(ctx, "rob", true);
+  assert.equal(ctx.texts.at(-1).y, y + 20);
 });

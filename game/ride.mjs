@@ -14,12 +14,15 @@ import { MARGIN, R, digit, shrunk } from "./fight-hud.mjs";
 import { easeTo } from "./kit/td-math.mjs";
 import { t } from "./kit/text.mjs";
 import { PRICES, pesos } from "./prices.mjs";
+import { CORNER } from "./health-hud.mjs";
+import { capsule, label, orb } from "./ui-look.mjs";
 import { dirIndex } from "./walker.mjs";
 
+const INK = "#10182a"; // what is cut into the white drawing
 const FADE_MS = 250, POOR_MS = 2000, GLIDE_MS = 250;
 const AGAIN_MS = 500; // a second tap right after getting on or off would be one too many, and cost a fare
 const ROOM = 20, CELL = 32; // ROOM: from him to the nearest person, to stand clear of them
-export const STEP = 2 * R + 16, TOUCH = 44, PURSE = 200; // TOUCH: css px a finger needs; PURSE: the width of what is top left
+export const STEP = 2 * R + 16, TOUCH = 44, PURSE = CORNER.w; // TOUCH: css px a finger needs; PURSE: the width of what is top left
 export const DARK = "#262626", RED = "#e8292e", PANEL = "rgba(16,19,28,0.94)", BORDER = "rgba(255,255,255,0.2)", YELLOW = "#f5c518", GREY = "#9aa1b2";
 export const FONT = "bold 13px sans-serif", ROW_FONT = "15px sans-serif";
 
@@ -156,21 +159,18 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     else asked = !asked;
   }
 
-  // As the fist beside it: a disc, and a white bus seen from the front with a black outline; two arrows on it for the fast one.
-  function button(ctx, which, label) {
-    const x = atX(), y = atY(which), ink = held === which ? RED : DARK;
+  // As the fist beside it: a disc, and a white bus seen from the front; two arrows on it for the fast one.
+  function button(ctx, which, words) {
+    const x = atX(), y = atY(which) + (held === which ? 1.5 : 0);
     ctx.globalAlpha = held === which ? 1 : 0.85;
-    ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = ink; ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
-    shrunk(ctx, x, y, () => front(ctx, which, x, y, ink));
+    orb(ctx, x, y, R, true);
+    shrunk(ctx, x, y, () => front(ctx, which, x, y, INK));
+    label(ctx, x - R - 6, y, words, words === POOR ? "#ff8a8a" : "#fff");
     ctx.globalAlpha = 1;
-    const w = ctx.measureText(label).width + 20, right = x - R - 6;
-    plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
-    text(ctx, label, right - 10, y + 1, label === POOR ? "#ff8a8a" : "#fff", "right");
   }
   function front(ctx, which, x, y, ink) {
-    plate(ctx, x - 13, y + 9, 8, 11, 2, "#000"); plate(ctx, x + 5, y + 9, 8, 11, 2, "#000");
-    plate(ctx, x - 17, y - 19, 34, 35, 8, "#000");
+    plate(ctx, x - 13, y + 9, 8, 11, 2, "#fff"); plate(ctx, x + 5, y + 9, 8, 11, 2, "#fff");
+    plate(ctx, x - 17, y - 19, 34, 35, 8, INK);
     plate(ctx, x - 15, y - 17, 30, 31, 6, "#fff");
     plate(ctx, x - 11, y - 9, 22, 12, 2, ink); plate(ctx, x - 7, y - 14, 14, 2, 1, ink);
     plate(ctx, x - 11, y + 7, 5, 4, 1, ink); plate(ctx, x + 6, y + 7, 5, 4, 1, ink);
@@ -178,8 +178,8 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
       ctx.lineJoin = "round";
       ctx.beginPath();
       for (const u of [x - 9, x]) { ctx.moveTo(u, y - 9); ctx.lineTo(u + 9, y - 2); ctx.lineTo(u, y + 5); ctx.closePath(); }
-      ctx.strokeStyle = "#000"; ctx.lineWidth = 4; ctx.stroke();
-      ctx.fillStyle = YELLOW; ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.fill();
     }
   }
 
@@ -266,8 +266,9 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
       if (visible(LOWER)) button(ctx, LOWER, say[LOWER]);
       if (visible(TRAVEL)) button(ctx, TRAVEL, say.travel);
       if (bus) {
-        const w = ctx.measureText(say.pill).width + 28, x = (W - w) / 2, y = x < PURSE ? 34 : 6;
-        plate(ctx, x, y, w, 26, 13, PANEL);
+        ctx.font = FONT;
+        const w = ctx.measureText(say.pill).width + 28, x = (W - w) / 2, y = x < PURSE + 4 ? CORNER.h + 4 : 6;
+        capsule(ctx, x, y, w, 26);
         text(ctx, say.pill, W / 2, y + 14, "#fff", "center");
       }
       ctx.restore();

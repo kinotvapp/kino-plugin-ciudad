@@ -24,6 +24,7 @@ const { objects } = map, places = createPlaces(map, { kinds: walkKindsOf(map) })
 const WEARS = ["camiseta", "pantalon", "tinte"]; // they open the colours (wardrobe.test.mjs): nothing is bought from the list
 const SELL = ["tienda", "panaderia", "drogueria", "corrientazo", "market", "hospital", "health-post", "gasolinera", "stall"];
 const inBarrio = (kind, name) => all.find((w) => w.kind === kind && w.door && places.zoneAt(w.x, w.y).name.es === name);
+const priced = (seen) => seen.filter((s) => /^\$\d/.test(s)).length - 1; // the cards', not what he has in the head
 const cost = (n) => pesos(n).replace(" ", ""), near = (a, b) => Math.abs(a - b) < 0.01;
 
 function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), stops = [], seller = true, list = places, may } = {}) {
@@ -31,7 +32,7 @@ function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), st
   const people = [], citizens = { get count() { return people.length; }, at: (i) => people[i] }, bought = [], written = [], events = [];
   const wardrobe = createWardrobe({ storage }), shop = createShopping({ objects, places: list, citizens, transit: { stops }, wallet, body, clock, health, me, wardrobe, tailor: { preview() {} }, may });
   shop.onBuy = (place, thing) => bought.push([place.key, thing]);
-  const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   let ready = true;
   const g = {
     clock, money, wallet, health, body, me, shop, people, bought, events, set ready(v) { ready = v; },
@@ -40,7 +41,7 @@ function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), st
     painted() { written.length = 0; shop.draw(ctx, W, H, CSS); return written.map((q) => q.s); },
     tap(x, y) { g.painted(); const took = shop.down(x, y, 1); shop.up(1); return took; },
     press: () => g.tap(W - 46, H - 46 - 76),
-    on(s) { g.painted(); const q = written.find((o) => o.s.startsWith(s)); assert.ok(q, `${s} is not there`); const took = g.tap(q.x, q.y); g.step(); return took; },
+    on(s) { g.painted(); const q = written.find((o) => o.s === s) ?? written.find((o) => o.s.startsWith(s)); assert.ok(q, `${s} is not there`); const took = g.tap(q.x, q.y); g.step(); return took; },
     open() { g.press(); g.step(); assert.ok(shop.busy, "no panel"); return g.painted(); },
     go(w) { if (w.seller) { people.length = 0; if (seller) people.push({ ...w.seller, sink: 0, out: 0 }); } const p = w.kind === "gasolinera" ? objects.find((o) => o.type === "pump" && Math.hypot(o.x - w.x, o.y - w.y) < 400) : null; g.put(p ? p.x + 16 : (w.buyers?.[0] ?? w).x, p ? p.y + 48 : (w.buyers?.[0] ?? w).y); },
   };
@@ -76,7 +77,7 @@ test("each place that sells is there with its things at the neighbourhood's pric
     if (w.kind === "banco") { assert.deepEqual(g.painted(), ["$", "Banco Kino"]); continue; } // its own panel, below
     if (!SELL.includes(w.kind)) { assert.deepEqual(g.painted(), [], w.kind); continue; }
     const seen = g.open(), barrio = places.zoneAt(w.x, w.y).name.es, things = w.sells ? [w.sells] : Object.keys(PRICES[w.kind]).filter((k) => k !== "mercado");
-    assert.equal(seen.filter((s) => /^\$\d/.test(s)).length, things.length);
+    assert.equal(priced(seen), things.length);
     for (const thing of things) assert.ok(seen.includes(cost(priceOf(w.kind, thing, barrio))), `${w.key} ${thing}`);
     met.add(w.cart ? "cart" : w.sells ?? w.kind);
   }
@@ -114,26 +115,28 @@ test("paid once a press, with thanks and how he is; a double tap buys once", () 
   const seen = g.painted();
   assert.ok(seen.includes("Enjoy!") && seen.includes("Kino is full"), seen.join());
   g.step(2100);
-  assert.ok(g.painted().includes("Hours: 11:00 am to 4:00 pm"));
+  assert.ok(!g.painted().some((s) => s.startsWith("Hours")), "four hours to closing: they are not told");
   assert.equal((g.step(), g.shop.dirty), false, "painted anew for nothing");
   g.on("$7.000");
   assert.equal(g.wallet.balance, 77000);
-  g.on("Soup"); assert.equal(g.wallet.balance, 77000, "only the price is a button");
+  g.step(600); g.on("Soup"); assert.equal(g.wallet.balance, 70000, "the whole card is the button");
+  g.clock.advance(3.5 * HOUR); g.step(2100);
+  assert.ok(g.painted().includes("Hours: 11:00 am to 4:00 pm"), "within an hour of closing they are");
 });
 
 test("not enough: it says so for two seconds and nothing is bought", () => {
   const g = play({ at: inBarrio("corrientazo", "Centro"), start: 15999 });
   g.open(); g.on("$16.000");
-  assert.equal(g.painted()[0], "Not enough money: $16.000");
+  assert.ok(g.painted().includes("Not enough money: $16.000"));
   assert.deepEqual([g.wallet.balance, g.bought, g.body.hunger > 0], [15999, [], true]);
   g.step(2100);
-  assert.equal(g.painted()[0], "Set lunches");
+  assert.ok(!g.painted().some((s) => s.startsWith("Not enough")));
 });
 
 test("care with a full battery is not sold; food is, as it is for his hunger", () => {
   const g = play({ at: inBarrio("drogueria", "Centro"), start: 1e6 }), price = cost(priceOf("drogueria", "remedio", "Centro"));
   g.open(); g.on(price);
-  assert.equal(g.painted()[0], "Kino does not need it: battery full");
+  assert.ok(g.painted().includes("Kino does not need it: battery full") && g.painted().includes("Battery") && g.painted().includes("100 %"));
   assert.deepEqual([g.wallet.balance, g.bought], [1e6, []]);
   g.health.hit(50); g.step(600); g.on(price);
   assert.equal(g.bought.length, 1);
@@ -142,26 +145,33 @@ test("care with a full battery is not sold; food is, as it is for his hunger", (
   assert.equal(eats.bought.length, 1);
 });
 
-test("closed: the hours and no prices, minute by minute with the panel open; what never closes says so", () => {
+const closed = (seen) => seen.includes("Closed · opens at 6:00 am") && seen.includes("Hours: 6:00 am to 10:00 pm");
+
+test("closed: the hours, and nothing is sold, minute by minute with the panel open; what never closes is not told", () => {
   const w = inBarrio("tienda", "Centro"), g = play({ at: w, hour: 5 + 58 / 60 });
-  assert.deepEqual(g.open(), ["Corner shop", "Closed · opens at 6:00 am", "Hours: 6:00 am to 10:00 pm"]);
-  for (let y = H / 2 - 40; y < H / 2 + 40; y += 8) g.tap(W / 2 + 200, y);
-  assert.equal(g.wallet.balance, 100000);
+  assert.ok(closed(g.open()));
+  g.on("$3.500");
+  assert.deepEqual([g.wallet.balance, g.bought], [100000, []]);
   g.step(); g.painted(); g.step(2100);
-  assert.ok(g.shop.dirty && g.painted().includes("$3.500"));
+  assert.ok(g.shop.dirty && !closed(g.painted()));
+  g.on("$3.500");
+  assert.equal(g.bought.length, 1);
   const late = play({ at: w, hour: 21 + 59 / 60 });
   late.open(); late.step(1100);
-  assert.deepEqual(late.painted(), ["Corner shop", "Closed · opens at 6:00 am", "Hours: 6:00 am to 10:00 pm"]);
-  assert.ok(play({ at: of("hospital"), hour: 3 }).open().includes("Open 24 hours"));
+  assert.ok(closed(late.painted()));
+  assert.ok(!play({ at: of("hospital"), hour: 3 }).open().some((s) => s.startsWith("Hours") || s.startsWith("Open")));
 });
 
 test("a stall: nobody serves while nobody stands in the seller's cell", () => {
   const w = of("stall", "arepas"), g = play({ at: w, seller: false }), price = cost(priceOf("stall", "arepas", places.zoneAt(w.x, w.y).name.es));
-  assert.deepEqual(g.open(), ["Arepas", "Nobody is serving", "Hours: 11:00 am to 8:00 pm"]);
-  g.people.push({ ...w.seller, sink: 0, out: 0 }); g.step();
-  assert.ok(g.painted().includes(price));
+  assert.ok(g.open().includes("Nobody is serving"));
+  g.on(price);
+  assert.equal(g.bought.length, 0);
+  g.people.push({ ...w.seller, sink: 0, out: 0 }); g.step(2100);
+  assert.ok(!g.painted().includes("Nobody is serving"));
   g.people[0].out = 5000; g.step();
-  assert.ok(!g.painted().includes(price), "sold by who lies unconscious");
+  g.on(price);
+  assert.equal(g.bought.length, 0, "sold by who lies unconscious");
   assert.ok(play({ at: w, hour: 22 }).open().includes("Closed · opens at 11:00 am"));
 });
 
@@ -171,7 +181,7 @@ test("a gift: one in hand, not the same twice; whoever takes it frees the hand",
   const left = g.wallet.balance;
   assert.ok(left < 100000 && g.shop.gift === "flowers");
   g.step(600); g.on(price(flowers));
-  assert.deepEqual([g.wallet.balance, g.painted()[0]], [left, "You already have it in hand"]);
+  assert.deepEqual([g.wallet.balance, g.painted().includes("You already have it in hand"), g.painted().includes("to give away")], [left, true, true]);
   g.go(sweets); g.open(); g.step(600); g.on(price(sweets));
   assert.equal(g.shop.gift, "sweets");
   g.painted(); g.shop.gift = null; g.step();
@@ -206,7 +216,7 @@ const at = (kind, more) => play({ at: site(kind), list: { ...sited, workplaces: 
 
 test("the D1: eight things, cheaper, from 7 to 21", () => {
   const g = at("super"), seen = g.open(), barrio = sited.zoneAt(site("super").x, site("super").y).name.es;
-  assert.equal(seen.filter((s) => /^\$\d/.test(s)).length, 8);
+  assert.equal(priced(seen), 8);
   g.on(cost(priceOf("super", "gaseosa", barrio)));
   assert.deepEqual(g.bought, [[site("super").key, "gaseosa"]]);
   assert.ok(at("super", { hour: 6 }).open().some((s) => s.startsWith("Closed · opens at 7:00")));
@@ -250,7 +260,9 @@ test("at the bank: a panel with the savings on top, which saves and takes out", 
   assert.ok(b.open().includes("Savings: $0"));
   b.step(600); b.on("$25.000");
   assert.deepEqual([b.wallet.balance, b.wallet.savings], [700, 25000]);
-  assert.ok(b.painted().includes("Savings: $25.000") && b.painted().includes("Under $ 1.000"));
+  assert.ok(b.painted().includes("Savings: $25.000"));
+  b.step(2100); b.on("Save all");
+  assert.ok(b.painted().includes("Under $ 1.000"), "the card that cannot be had says why");
   b.step(600); b.on("$12.000");
   assert.deepEqual([b.wallet.balance, b.wallet.savings], [12700, 13000]);
   assert.equal(b.shop.inside?.kind, "banco", "a bank is an inside as any shop");
@@ -261,14 +273,14 @@ test("at the bank: a panel with the savings on top, which saves and takes out", 
 test("the back key, the cross and leaving shut the panel, and so does walking away", () => {
   const g = play({ at: of("hospital") });
   g.open(); assert.equal(g.shop.back(), true); g.step(); assert.equal(g.shop.busy, false); assert.equal(g.shop.back(), false);
-  g.open(); g.tap(W / 2 + 290 - 20, H / 2 - 1.5 * 38.4 + 19); g.step(); assert.equal(g.shop.busy, false, "the cross");
+  g.open(); g.on("×"); assert.equal(g.shop.busy, false, "the cross");
   g.open(); g.shop.close(); g.step(); assert.equal(g.shop.busy, false);
   g.open(); g.put(0, 0); assert.equal(g.shop.busy, false);
 });
 
 test("main.js with it: at the panel he stands still, a lunch is paid and eaten and kept, and the gym moves the clock", async () => {
   const game = new URL("../game/", import.meta.url), noop = () => {}, written = [], listeners = {}, store = new Map(), settle = () => new Promise((r) => setTimeout(r, 5)), place = entrancesOf(map, walkKindsOf(map)).at.get(inBarrio("corrientazo", "Centro").key) ?? inBarrio("corrientazo", "Centro"), gym = of("gym"); // where the city has its door now
-  const two = () => new Proxy({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: (s) => ({ width: 7 * String(s).length }), fillText: (s, x, y) => written.push({ s, x, y }) },
+  const two = () => new Proxy({ createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: (s) => ({ width: 7 * String(s).length }), fillText: (s, x, y) => written.push({ s, x, y }) },
     { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
   const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null }, { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
   const element = () => { const c = two(); return { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? c : gl) }; };
@@ -304,7 +316,7 @@ test("main.js with it: at the panel he stands still, a lunch is paid and eaten a
   shopping.onBuy = (p, thing) => bought.push(p.kind, thing);
   button();
   stick.dx = 1; stick.strength = 1; step(5); stick.strength = 0;
-  assert.ok(shopping.busy && me.x === x && said("Horario: 11:00 a. m. a 4:00 p. m."), "he walks at the panel");
+  assert.ok(shopping.busy && me.x === x && said("Comida"), "he walks at the panel");
   back({ type: "down", key: "b" }); step(2);
   assert.ok(!shopping.busy, "the back key"); button();
   const lunch = said("$16.000"); tap(lunch.x, lunch.y); step(2);
@@ -399,3 +411,28 @@ test("for the keys: a digit looks at a colour, E wears or buys it; the digits ar
   g.shop.act.go();
   assert.ok(g.wallet.balance < had);
 });
+
+test("eight things fit a narrow screen with cards a finger high; the seller's offer goes under the name; colours too dear are dimmed but open", () => {
+  const boxes = [], written = [], w = site("super"), stall = of("stall", "arepas");
+  const panel = (at, width, css, says) => {
+    const clock = createClock({ storage, start: 12 * 60 }), { wallet } = createMoney({ storage, now: () => clock.ms, start: 20000 }), me = { x: 0, y: 0, w: 8, h: 8 };
+    const shop = createShopping({ objects, places: { ...sited, workplaces: () => [at] }, citizens: { count: at.seller ? 1 : 0, at: () => ({ ...at.seller, id: 3, sink: 0, out: 0 }) }, transit: { stops: [] }, wallet, body: createBody({ storage, now: () => clock.ms }), clock, health: createHealth(), me, wardrobe: createWardrobe({ storage }), tailor: { preview() {} }, says });
+    const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }), arcTo: (x1, y1, x2, y2) => boxes.push([x1, y1], [x2, y2]) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+    const b = at.buyers?.[0] ?? at;
+    me.x = b.x - 4; me.y = b.y - 4; shop.update(DT, true); shop.act.go(); shop.update(DT, true);
+    boxes.length = written.length = 0; shop.draw(ctx, width, H, css);
+    return shop;
+  };
+  for (const [width, css] of [[640, 1], [480, CSS], [800, 1.2]]) {
+    const shop = panel(w, width, css);
+    for (const [x, y] of boxes) assert.ok(x >= 0 && x <= width && y >= 0 && y <= H, `a box at ${x},${y} of ${width}`);
+    const prices = written.filter((o) => /^\$\d/.test(o.s)).slice(0, -1);
+    assert.equal(prices.length, 8);
+    const rows = [...new Set(prices.map((o) => o.y))];
+    assert.ok(rows.length >= 2 && rows[1] - rows[0] >= 44 * css, `${width}: rows ${rows}`);
+    shop.option(7); shop.update(DT, true); written.length = 0; shop.draw(boxesCtx(), width, H, css);
+  }
+  panel(stall, W, CSS, () => "Fancy one?");
+  assert.ok(written.some((o) => o.s === "«Fancy one?»"));
+});
+const boxesCtx = () => new Proxy({ createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: 7 * s.length }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });

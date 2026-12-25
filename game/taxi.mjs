@@ -3,6 +3,7 @@
 // distances in units; nothing is allocated from one frame to the next.
 import { KIND, POSE, hash, random, walked } from "./citizens.mjs";
 import { toView } from "./fight-hud.mjs";
+import { CORNER } from "./health-hud.mjs";
 import { t } from "./kit/text.mjs";
 import { pesos } from "./prices.mjs";
 import { arrowTo } from "./story-hud.mjs";
@@ -15,7 +16,7 @@ const CALL = 8000, CALL_MORE = 6001, AGAIN_MS = 500, PATIENCE_MS = 20000; // AGA
 const NEAREST = 3, FARTHEST = 9, GIVEN_UP = 12, LEFT_BEHIND = 3; // cells
 const STILL = 8, BESIDE = 56, PACE = 70, DOOR = 9, AT_DOOR = 6, ARRIVED = 96;
 const SHORT = 40, LONG = 110, HARD = 70, APART_MS = 1000, MOST_KNOCKS = 5;
-const HURRY_MS = 10000, PANEL_W = 228, PANEL_H = 50, TOP = 6, UNDER = 69, SIDE_BY_SIDE = 640, ARROW_R = 14; // SIDE_BY_SIDE: the least width with room between the meter, top left, and the mission, top right
+const HURRY_MS = 10000, PANEL_W = 228, PANEL_H = 50, TOP = 6, MISSION = 206, PAST_IT = 13, ARROW_R = 14; // MISSION: the width story-hud.mjs takes, top right; PAST_IT: it hangs so much lower than the corner
 
 const CALLING = { es: "¡Taxi!", en: "Taxi!" }, KNOCKS = { es: "Golpes", en: "Knocks" };
 
@@ -249,7 +250,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
   }
 
   function drawRide(ctx, cam, viewW, viewH) {
-    const w = Math.min(PANEL_W, viewW - 2 * TOP), x = (viewW - w) / 2, y = viewW < SIDE_BY_SIDE ? UNDER : TOP; // else under both
+    const w = Math.min(PANEL_W, viewW - 2 * TOP), x = (viewW - w) / 2, y = x < CORNER.w || x + w > viewW - MISSION ? CORNER.h + PAST_IT : TOP; // under both where it would meet one
     ctx.save();
     ctx.textBaseline = "middle"; ctx.textAlign = "center";
     arrowTo(ride.to, cam, viewW, viewH, at);
