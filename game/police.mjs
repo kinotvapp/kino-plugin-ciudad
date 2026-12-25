@@ -634,9 +634,10 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       }
       return true;
     },
-    /** Officers get out of a car at those doors, two at most; how many did. Only those who are not in the streets already. */
-    dismount(doors) {
-      if (state !== "chase" && state !== "pull") return 0;
+    /** Officers get out of a car at those doors, two at most; how many did. Only those who are not in the streets already. Only while they are
+     *  after him, or `inIt`: he is at the door of one they sit in. */
+    dismount(doors, inIt = false) {
+      if (!inIt && state !== "chase" && state !== "pull") return 0;
       let n = 0;
       for (const door of doors) for (const o of onDuty(door)) {
         if (crew.some((m) => m.id === o.id) || find(o.id)) continue;

@@ -380,7 +380,7 @@ const play = (() => {
   const take = () => city.taking.press(); // false, nobody to have out of it: it honks, and the touch is spent
   const carButton = createCarButton({ pointers: P, onPress: take, visible: carShown, label: () => t(city.taking.kind === "own" ? GET_IN : ROB) });
   // At the wheel of a police car, over the way out: its siren and its lights.
-  const sirenShown = () => canPunch() && !fadeIn && city.driving.on && (city.driving.vehicle.id === "police" || city.driving.vehicle === PATROL);
+  const sirenShown = () => canPunch() && !fadeIn && card.id === -1 && city.driving.on && (city.driving.vehicle.id === "police" || city.driving.vehicle === PATROL);
   const toggleSiren = () => { if (!(city.driving.siren = !city.driving.siren)) sfx.siren.stop(OWN_SIREN); };
   const sirenButton = createCarButton({ pointers: P, onPress: toggleSiren, visible: sirenShown, label: () => t(SIREN), lit: () => !!city.driving.siren });
   const placeSirenButton = () => sirenButton.place(view.viewW - MARGIN, view.viewH - MARGIN - R - 34, view.viewW, view.viewH); // 34: room for its key between the two
