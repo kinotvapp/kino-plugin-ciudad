@@ -5,9 +5,8 @@ import { createGuide, createPaths, wayMarks } from "../game/guide.mjs";
 import { DIR, buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createWays, lawnOf, waitsOf } from "../game/ways.mjs";
 import { entrancesOf } from "../game/entrances.mjs";
-import { sitesOf } from "../game/map-marks.mjs";
+import { metres, sitesOf } from "../game/map-marks.mjs";
 import { createPlaces } from "../game/places.mjs";
-import { metres } from "../game/minimap.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
 const { SOLID, ROAD, WALK, CROSS, WATER } = KIND, T = 32;

@@ -10,13 +10,14 @@
 //   close()
 //   down(x, y, id), move(x, y, id), up(id, cancelled), wheel(dy, x, y)   fingers and mouse, in view units; down and wheel: true when taken
 //   key(name)        of device.mjs: 1 to 6 the filters, "act" the golden button, "back" and "map" close; true when taken
-//   update(dt, push) push: the keys held as a stick, or null. It also asks the ways, a little each time
+//   update(dt, push) push: the keys held as a stick, or null; those held as it opens count once they have been let go. It also asks
+//                    the ways, a little each time
 //   draw(ctx, viewW, viewH, px)   the whole view, only when dirty; px: view units a css px takes
 import { cut } from "./card.mjs";
-import { FILTERS, drawMe, drawMission, drawPin, drawSign, drawWay, spread } from "./map-marks.mjs";
+import { FILTERS, distance, drawMe, drawMission, drawPin, drawSign, drawWay, metres, spread } from "./map-marks.mjs";
 import { GOLD, INK, SOFT, TEXT, font, glass, goldButton, round, roundButton } from "./ui-look.mjs";
 
-const CELL = 32, METRES = 3 / 32, NEAR = 3, MOST = 9, NAMED = 6; // view units a cell: on opening, at most, from where names show
+const CELL = 32, NEAR = 3, MOST = 9, NAMED = 6; // view units a cell: on opening, at most, from where names show
 const GAP = 26, FILTERED_GAP = 18, TAP = 22, MOVED = 8, PAN = 0.3, BUTTON_ZOOM = 1.4, NODES = 2000; // PAN: view units a ms
 const WIDE = 760, SIDE_W = 186, FILTERS_X = 212, BOX_W = 360, BIN = 6, AROUND = 4; // BIN, AROUND: cells and bins to find a neighbourhood's middle
 const NUDGES = [0, -24, 24, -48, 48, -72, 72].flatMap((x) => [0, -16, 16, -32, 32, -48, 48, -64, 64, -80, 80].map((y) => [x, y])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
@@ -29,6 +30,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
   let on = false, dirty = true, picture = null, W = 640, H = 360, px = 1;
   let k = NEAR, cx = 0, cy = 0; // view units a cell, and the cell in the middle of the view
   let unhide = false; // what was just chosen may be where its box comes
+  let held = false; // keys were held as it opened (M with W down): they move nothing until let go
   let me = null, keys = false, missions = [], pick = null, filter = null, labels = null, shown = [], shownFor = "";
   let seen = []; // the sites whose sign was last drawn: the ones a tap may choose
   const hits = [], fingers = new Map(); // hits: { x, y, w, h, go } as last painted, the topmost last
@@ -87,7 +89,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
   function open(where, list, withKeys) {
     me = where; keys = withKeys;
     missions = list.map((m) => entry({ x: m.x, y: m.y, name: m.name, who: m.who, main: m.main, mission: !!m.active }));
-    on = dirty = true; pick = filter = null; unhide = false; k = NEAR; cx = me.x / CELL; cy = me.y / CELL;
+    on = dirty = held = true; pick = filter = null; unhide = false; k = NEAR; cx = me.x / CELL; cy = me.y / CELL;
     fingers.clear(); hits.length = 0; seen = [];
     keepIn();
     labels ??= labelsOf();
@@ -173,7 +175,8 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
   }
   function update(dt, push) {
     if (!on) return;
-    if (push?.strength) pan(-push.dx * push.strength * PAN * dt, -push.dy * push.strength * PAN * dt);
+    if (!push?.strength) held = false;
+    else if (!held) pan(-push.dx * push.strength * PAN * dt, -push.dy * push.strength * PAN * dt);
     let asking = pick?.q ? pick : null;
     for (let i = 0; !asking && i < missions.length; i++) if (missions[i].q) asking = missions[i];
     if (asking?.q.run(NODES)) { asking.route = asking.q.route; asking.q = null; dirty = true; }
@@ -181,12 +184,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
 
   // ---- the drawing
 
-  const metres = (e) => {
-    if (e.q) return "…";
-    if (!e.route) return ""; // no way there is known
-    const m = Math.round(e.route.length * METRES / 10) * 10;
-    return m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1).replace(".", lang === "es" ? "," : ".")} km`;
-  };
+  const farTo = (e) => (e.q ? "…" : e.route ? distance(metres(e.route.length), lang) : ""); // "": no way there is known
   // What a finger may hit: never under 44 css px either way. go: null where the map is only covered.
   function hit(x, y, w, h, go) {
     const hw = Math.max(w, 44 * px), hh = Math.max(h, 44 * px);
@@ -324,7 +322,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
         ctx.font = font(13, true);
         say(ctx, cut(ctx, word(m.name), SIDE_W - 50), 52, mid - 8, font(13, true), TEXT);
         ctx.font = font(11);
-        const far = metres(m), tail = far && ` · ${far}`;
+        const far = farTo(m), tail = far && ` · ${far}`;
         say(ctx, cut(ctx, word(m.who), SIDE_W - 50 - ctx.measureText(tail).width) + tail, 52, mid + 8, font(11), SOFT);
         hit(12, y, SIDE_W, rowH, () => choose(m));
         y += rowH;
@@ -376,7 +374,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     hit(bx, mid - 17, bw, 34, golden);
     ctx.font = font(14, true);
     say(ctx, cut(ctx, word(pick.name), room), x + 48, mid - 8, font(14, true), TEXT);
-    const zone = word(places.zoneAt(pick.x, pick.y).name), far = metres(pick);
+    const zone = word(places.zoneAt(pick.x, pick.y).name), far = farTo(pick);
     const line = [zone === word(pick.name) ? "" : zone, far && `${far} ${word(me.driving ? WORDS.car : WORDS.foot)}`].filter(Boolean).join(" · ");
     ctx.font = font(11);
     say(ctx, cut(ctx, line, room), x + 48, mid + 9, font(11), SOFT);

@@ -95,6 +95,7 @@ test("two fingers bring it nearer about the point between them; the wheel about 
 
 test("held keys move it 300 units a second", () => {
   const s = setup();
+  s.map.update(16, null); // nothing held as it opens
   s.map.update(500, { dx: 1, dy: 0, strength: 1 }); s.draw();
   near(s.view().cx, 250); near(s.view().cy, 136);
 });
@@ -374,4 +375,20 @@ test("any lang Kino gives: es-419 is Spanish, one it has no words for is English
     s.tap(...s.screen(210, 136));
     assert.ok(s.texts().includes(takes), `${lang}`);
   }
+});
+
+test("keys held when it opens move it only once they have been let go", () => {
+  const s = setup(), east = { dx: 1, dy: 0, strength: 1 };
+  for (let i = 0; i < 10; i++) s.map.update(100, east);
+  s.draw();
+  near(s.view().cx, 200);
+  s.map.update(100, null);
+  s.map.update(100, east);
+  s.draw();
+  near(s.view().cx, 210);
+  s.map.close();
+  s.map.open(ME, [], false);
+  s.map.update(100, east);
+  s.draw();
+  near(s.view().cx, 200);
 });

@@ -293,7 +293,7 @@ let booted = 0;
 async function boot({ browser = false, motor = false, lang = "es" }) {
   const keys = {}, on = {}, vibrated = [], exits = [], intro = await open({ kino: !browser, lang });
   const element = () => { const two = ctx2d(); return { width: 300, height: 150, style: {}, addEventListener: noop, removeEventListener: noop, getContext: (type) => (type === "2d" ? two : gl) }; };
-  const els = { ui: element(), city: element(), cover: intro.cover }, hear = (type, f) => (on[type] ??= []).push(f);
+  const els = { ui: element(), city: element(), mini: element(), mini: element(), cover: intro.cover }, hear = (type, f) => (on[type] ??= []).push(f);
   let frame = null, now = 0;
   Object.assign(globalThis, {
     document: { getElementById: (id) => els[id], createElement: element, body: null, documentElement: {}, visibilityState: "visible", addEventListener: hear },

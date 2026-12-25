@@ -2612,8 +2612,11 @@ test("the maps' missions: offered, then under way; the minimap hidden in a talk,
   story.talked(2416, 0);
   step(2);
   const under = now();
-  assert.deepEqual([under.id, under.who, under.main, under.active], ["mandado", carlos, true, true]);
+  // its first step is a place, its neighbourhood; the next, doña Esperanza
+  assert.deepEqual([under.id, under.who.es, under.main, under.active], ["mandado", "San Cristóbal", true, true]);
   assert.deepEqual([under.x, under.y], at(377, 129));
+  story.reach(under.x, under.y);
+  assert.equal(now().who.es, "Doña Esperanza");
   assert.equal(shown(), "block");
   const on = Object.getOwnPropertyDescriptor(talking, "on");
   Object.defineProperty(talking, "on", { get: () => true, configurable: true });
@@ -2678,6 +2681,7 @@ test("the map: its finger and the one that closes it are the map's; no card, no 
   step(5);
   assert.deepEqual([card.id, city.fight.busy, stick.strength, __g.cityMap.on], [-1, false, 0, false]);
   assert.deepEqual(centre(), stood);
+  step(20); // just closed, it does not open
   openMap();
   listeners.input({ type: "down", key: "b" });
   step(60);
@@ -2725,6 +2729,11 @@ test("the map: opening it hushes the voices and stops the sounds; closing it hol
   done.length = 0;
   tapAt(...CROSS);
   assert.deepEqual(done, ["hold"]);
+  tapAt(...CROSS); // the × lies over the minimap: a double tap
+  assert.equal(__g.cityMap.on, false, "it opens again");
+  step(20);
+  tapAt(...CROSS);
+  assert.ok(__g.cityMap.on, "it does not open again later");
 });
 
 test("the map: a card over the minimap keeps its taps; beside it the minimap opens the map", async () => {
@@ -2815,10 +2824,11 @@ test("the map: it does not open fainted, in a talk, indoors, on a platform nor o
     step(2);
   }
   // Caught, with the minimap still on the screen: no frame has gone by to hide it.
+  const state = Object.getOwnPropertyDescriptor(city.police, "state");
   Object.defineProperty(city.police, "state", { get: () => "caught", configurable: true });
   tapAt(...MINI);
   assert.equal(__g.cityMap.on, false, "caught");
-  delete city.police.state;
+  Object.defineProperty(city.police, "state", state);
   step(2);
   health.hit(health.max, true);
   step(2);
@@ -2880,6 +2890,7 @@ test("the map: Llévame leads there with the box and the arrows, arriving ends i
     for (const w of [700, width]) { kino.device.width = w; for (const f of changed) f(kino.device); step(2); }
     assert.ok(written.length > 0, "not drawn again");
     closeMap();
+    step(20);
     openMap(); // on the place chosen: Quitar
     written.length = 0;
     tapAt(...there);
@@ -2888,6 +2899,7 @@ test("the map: Llévame leads there with the box and the arrows, arriving ends i
     tapAt(...GOLDEN);
     step(2);
     assert.equal(__g.guide.to?.mission, true, "the mission's way does not come back");
+    step(20);
     choose();
     step(5);
     written.length = 0;

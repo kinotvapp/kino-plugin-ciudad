@@ -3,15 +3,16 @@
 //   state: { goal: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
 //            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, a "!" over whom makes it while they are in view.
 //            platform: he stands on one, with ride.mjs's buttons up the right side. guided: there is a way to follow: no arrow on the edge.
-// block(rows) -> (ctx, font, text, max) => { lines, width }
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
+// block(rows) -> (ctx, font, text, max) => { lines, width }
 import { measure, t } from "./kit/text.mjs";
 import { MARGIN as CORNER, toView } from "./fight-hud.mjs";
+import { MAP_CORNER } from "./health-hud.mjs";
 import { STEP as ROW } from "./ride.mjs";
 
 const EDGE = 28, TOP = 56, FIST = 90, BUTTONS = 168; // the arrow: inset from the edges, under the meter, clear of the fist and of the button over it
 const LINE_H = 15, HEAD = 20;
-const MINI = 156, UNDER = 170 + 14; // the arrow keeps off the minimap and its box, top right (minimap.mjs); 14: itself
+const MINI = MAP_CORNER.w, UNDER = 170 + 14; // the arrow keeps off the minimap and its box, top right (minimap.mjs); 14: itself
 const BANNER_MS = 3000, BANNER_PAD = 10, BANNER_Y = 0.22;
 const ARROW_R = 14; // the arrow and its outline
 const LABELS = 300, LABEL = 13 + ARROW_R; // how far left the labels of a platform's three buttons may go; half of one's height and the arrow's

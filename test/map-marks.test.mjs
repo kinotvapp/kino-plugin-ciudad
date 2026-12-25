@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ARROW, ARROW_ALPHA, FILTERS, drawMe, drawMission, drawPin, drawSign, drawWay, signPictures, sitesOf, spread } from "../game/map-marks.mjs";
+import { ARROW, ARROW_ALPHA, FILTERS, distance, drawMe, drawMission, drawPin, drawSign, drawWay, metres, signPictures, sitesOf, spread } from "../game/map-marks.mjs";
 import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { paintAtlas } from "../game/city-art.mjs";
@@ -141,7 +141,7 @@ test("every place can be reached", (t) => {
     // within 12 cells; where no lane passes that near (the old centre, the parks) as near as the lanes go
     const cells = (x, y) => Math.abs(Math.floor(x / T) - Math.floor(s.x / T)) + Math.abs(Math.floor(y / T) - Math.floor(s.y / T));
     const nearest = lanes.nodes.reduce((a, n) => Math.min(a, cells(n.c * T, n.r * T)), Infinity), end = way(car, s, true)?.points.at(-1);
-    assert.ok(end && cells(end.x, end.y) <= Math.max(12, nearest + 1), `at the wheel to ${s.id}: ${end && cells(end.x, end.y)} cells, a lane at ${nearest}`);
+    assert.ok(end && cells(end.x, end.y) <= nearest <= 12 ? 12 : nearest + 1, `at the wheel to ${s.id}: ${end && cells(end.x, end.y)} cells, a lane at ${nearest}`);
     if (cells(end.x, end.y) > 12) far.push(`${s.name.es} ${cells(end.x, end.y)}`);
   }
   t.diagnostic(`further than 12 cells from any lane: ${far.join(", ")}`);
@@ -156,4 +156,9 @@ test("the arrow's place in the sheet is free, and clear of the bills", () => {
 
 test("the arrows are see-through, and still to be seen", () => {
   assert.ok(ARROW_ALPHA >= 0.4 && ARROW_ALPHA <= 0.7, `${ARROW_ALPHA}`);
+});
+
+test("one way of saying a distance: tens of metres, never less than 10, in km from 1000", () => {
+  assert.deepEqual([metres(1004), metres(40), metres(0), metres(10600), metres(12800)], [90, 10, 10, 990, 1200]);
+  assert.deepEqual([distance(90, "es"), distance(990, "en"), distance(1000, "es-419"), distance(1200, "en")], ["90 m", "990 m", "1,0 km", "1.2 km"]);
 });

@@ -172,7 +172,7 @@ test("main.js with it: from the door into the film and out again, the city follo
     { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
   const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null }, { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
   const element = () => { const c = two(); return { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? c : gl) }; };
-  const els = { ui: element(), city: element() };
+  const els = { ui: element(), city: element(), mini: element() };
   let frame = null, now = 0, back = null;
   Object.assign(globalThis, {
     document: { getElementById: (id) => els[id], createElement: element },

@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/address-panel.mjs",
-      "bytes": 8126,
-      "sha256": "fdfad1f785299cefd7e1327309c0bf10a623c6d1faaf59238db7909393f80d62"
+      "bytes": 8182,
+      "sha256": "3c1e5684e4f3c511ba35a29d35a5629150ad865823da40963bdd4c1664cec0a1"
     },
     {
       "path": "game/ambulance.mjs",
@@ -112,8 +112,8 @@
     },
     {
       "path": "game/city-map.mjs",
-      "bytes": 21503,
-      "sha256": "a194672df4c853b2bdbfb79299d40dcfddb6834b5c4bcfa7eeba7a0df95dd4f7"
+      "bytes": 21568,
+      "sha256": "e4259a2fe3ec5b345ab27396d64ea93d7cde214c3d92b8e8c9310d080776dd0d"
     },
     {
       "path": "game/civic.mjs",
@@ -257,8 +257,8 @@
     },
     {
       "path": "game/health-hud.mjs",
-      "bytes": 4678,
-      "sha256": "d91adf5dcc4751b073cbd68f7649b72dfe9f226a8a18770ba71b9dc64296fff3"
+      "bytes": 4791,
+      "sha256": "3e9db09fb00774274eae8eacc8ccbdef15393c4525a59ad00d31b18985d40482"
     },
     {
       "path": "game/health.mjs",
@@ -452,13 +452,13 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 132586,
-      "sha256": "4325b4969885becd2c3b569b23052c8ce43f0cfb021663e0d51d474130a113f6"
+      "bytes": 133024,
+      "sha256": "7650a7ff2071abfdf6de7eaef3070a7f64176643248ae28be6898f1696c76ba0"
     },
     {
       "path": "game/map-marks.mjs",
-      "bytes": 11970,
-      "sha256": "1702d6e22509ad6e219a24979e4ec57762978eed018663a7d2f7124ce960ae92"
+      "bytes": 12377,
+      "sha256": "f15e6d60a85d36374fce1c68d3e5e4eafd33745c8255b16054f1cf29e780da0d"
     },
     {
       "path": "game/memory.mjs",
@@ -467,8 +467,8 @@
     },
     {
       "path": "game/minimap.mjs",
-      "bytes": 11239,
-      "sha256": "0c2f488e1b55be5eb1b92649fa4685df562e342033a612c01158db5a93167c28"
+      "bytes": 11502,
+      "sha256": "4512a6688bfd55748de785b50a70bc2176a92c5abd2429948b8344c8994e76c7"
     },
     {
       "path": "game/money.mjs",
@@ -782,8 +782,8 @@
     },
     {
       "path": "game/story-hud.mjs",
-      "bytes": 7355,
-      "sha256": "c129ac3cf98b83f2ede22d9040bdf7e20fe8247c5490f5081ce2acd1cd422979"
+      "bytes": 7411,
+      "sha256": "d6dcae3a28d540394f61f9f2fd43359266de12d33c9379aa97d3803c00fe3578"
     },
     {
       "path": "game/story.mjs",
@@ -792,8 +792,8 @@
     },
     {
       "path": "game/street-pill.mjs",
-      "bytes": 3551,
-      "sha256": "5f12096aa2a6c34b3ac0dea54ed890aa60a39be9bc02de66920e492eb60540a8"
+      "bytes": 3607,
+      "sha256": "88576c0f79b93e2957fef5090fa5bef2019d4a727cb435cf7291689e76dbded3"
     },
     {
       "path": "game/sun.mjs",

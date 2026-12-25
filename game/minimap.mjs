@@ -7,25 +7,24 @@
 //   hit(x, y)   in view units: on the circle or the box under it, while shown
 //   update      now in ms; state { x, y, angle, driving, guide, sites, signs, missions: [{ x, y, main }],
 //                                  box: { lines: [string], metres, turn, afoot, carrying } | null, key: string | null }
-// metres(units) -> what is left of a way in metres, by tens, never 0: what box.metres takes
+//                                  box.metres: as map-marks.mjs's metres() gives them
 // createBoxWords({ lang }) -> (guide, story, arrived) => state.box: the goal or the name, the metres, the turn, that he is to go on
-//   on foot and what he carries, or that he is there. One object, reused: called every frame, it makes nothing while the words are the same
+//   on foot and what he carries, or that he is there; with a mission under way and its way taken off, the goal and what he carries. One object, reused: called every frame, it makes nothing while the words are the same
 import { TURNED } from "./camera.mjs";
 import { easeTo } from "./kit/td-math.mjs";
 import { t } from "./kit/text.mjs";
-import { drawMe, drawMission, drawPin, drawSign, drawWay, spread } from "./map-marks.mjs";
+import { MAP_CORNER } from "./health-hud.mjs";
+import { distance, drawMe, drawMission, drawPin, drawSign, drawWay, metres, spread } from "./map-marks.mjs";
 import { block } from "./story-hud.mjs";
 import { GOLD, SOFT, TEXT, font, glass } from "./ui-look.mjs";
 
 const R = 52, EDGE = 8, BOX_W = 140, BOX_Y = 118, PAD = 7, LINE = 13;
-const W = BOX_W + EDGE, H = 192; // of the canvas, in view units
+const W = BOX_W + EDGE, H = MAP_CORNER.h; // of the canvas, in view units
 const WALK = 2.6, DRIVE = 1.9; // view units a cell (32 world units), on foot and at the wheel
 const PX = 6 / 32; // px of the picture a world unit
 const EVERY = 50, ZOOM_MS = 300, GAP = 18, SIGN = 10, RIM = R - 4;
 const GROUND = "#111a30", NAME = font(11, true), SMALL = font(10), METRES = font(11);
 const CARRY = { es: "Lleva: ", en: "Carrying: " }, ARRIVED = { es: "Llegó", en: "You have arrived" }, AFOOT = { es: "Siga a pie", en: "Go on on foot" };
-
-export const metres = (units) => Math.max(10, Math.round(units * 3 / 320) * 10); // a cell is 3 m
 
 export function createBoxWords({ lang } = {}) {
   const box = { lines: [""], metres: null, turn: null, afoot: null, carrying: null };
@@ -35,7 +34,11 @@ export function createBoxWords({ lang } = {}) {
   return (guide, story, arrived) => {
     const { to } = guide;
     if (arrived) { box.lines[0] = name(ARRIVED); box.metres = box.turn = box.afoot = box.carrying = null; return box; }
-    if (!to) return null;
+    if (!to) {
+      if (!story.goal) return null;
+      box.lines[0] = name(story.goal); box.metres = box.turn = box.afoot = null; box.carrying = thing(story.carrying ?? null); // Quitar on the mission's way
+      return box;
+    }
     box.lines[0] = name((to.mission && story.goal) || to.name); // a mission just done: the guide hears of it at its next update
     box.metres = metres(guide.left); box.turn = guide.turn;
     box.afoot = walk(guide.afoot ? AFOOT : null);
@@ -147,7 +150,7 @@ export function createMinimap({ canvas, lang }) {
     if (m !== null) {
       if (turn !== null) arrow(x + PAD + 6, y + 8, turn + TURNED);
       ctx.font = METRES; ctx.fillStyle = SOFT;
-      ctx.fillText(`${m} m`, x + PAD + (turn === null ? 0 : 17), y + 8.5);
+      ctx.fillText(distance(m, lang), x + PAD + (turn === null ? 0 : 17), y + 8.5);
       y += 15;
     }
     ctx.font = SMALL; ctx.fillStyle = GOLD;
