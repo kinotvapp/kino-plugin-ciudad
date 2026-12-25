@@ -33,8 +33,9 @@ SHEET_PNG = ROOT / "tools" / "sheets" / "sheet.png"
 VEHICLES_MJS = ROOT / "game" / "vehicles.mjs"
 W, H, CELL, COLS, ROWS = 1024, 1024, 64, 16, 16
 FIT_W, FIT_H = 60, 184
-# Of the upper half, what is not packed: the ball, the stop bars, the signs and the pigeons.
-RESERVED = [(0, 0, 40, 40), (320, 236, 540, 252), (896, 0, 1024, 224), (768, 448, 960, 480)]
+# What is not packed: the ball, the stop bars, the signs, the pigeons, and what the game itself stamps on the sheet (the bills of
+# purse.mjs, the arrow of map-marks.mjs).
+RESERVED = [(0, 0, 40, 40), (320, 236, 540, 252), (896, 0, 1024, 224), (768, 448, 960, 480), (0, 320, 128, 384), (192, 320, 256, 384)]
 # World units, 32 per 3 m tile. No vehicle is wider than 31: a lane is 32, and two of them side by side are to clear each other. The cars are 1.2
 # times as long and wide as they first were, to the scale of the people (the owner's choice); the widest, the SUV, only up to 31.
 # id, kind, x0, x1, y0, y1 (source box on the owner sheet), length and width in world units, spawn weight. The traffic is
