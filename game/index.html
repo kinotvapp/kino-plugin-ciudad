@@ -16,21 +16,323 @@ html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
 canvas{position:absolute;left:0;top:0;display:block}
 /* A phone held upright in a browser: the page is laid a quarter turned, so the game fills it lying down. Inside Kino, never (no class). browser.mjs turns fingers back. */
 @media (orientation: portrait) and (pointer: coarse){html.browser body{position:fixed;left:0;top:0;width:100vh;width:100dvh;height:100vw;height:100dvw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);transform:translateX(100dvw) rotate(90deg)}}
-/* Seen before any script: the name, a bar and a line, until the title is drawn (main.js). */
-#cover{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#10131c;color:#fff;font:13px sans-serif;text-align:center}
+/* Seen before any script: the name, a bar and a line, until the title is drawn (main.js). With the intro, its two screens. */
+#ui{z-index:2}
+#cover{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;box-sizing:border-box;overflow:hidden;container-type:size;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#10131c;color:#fff;font:13px sans-serif;text-align:center}
 #cover h1{margin:auto;font-size:28px}
 #cover p{margin:0 0 6px}
-#cover div{width:37.5%;height:3px;margin-bottom:5vh;background:#3a4156}
+#cover .bar{width:37.5%;height:3px;margin-bottom:5vh;overflow:hidden;background:#3a4156}
 #cover i{display:block;width:calc(var(--done,0)*100%);height:100%;background:#ffd34d}
-#cover[data-failed] p,#cover[data-failed] div{display:none}
-#cover[data-failed]::after{content:attr(data-failed);margin:0 16px 5vh}
+#cover h2,#slides,#town-pic,#lines,#skip,#veil{display:none}
+#cover[data-state]{background:#101a2b}
+#cover[data-state] h1{display:none}
+#cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* The presentation: him at the left of each picture, a little above the middle so that head and box stay; what he says at the right. */
+#cover[data-state=kino]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+#cover[data-state=kino] #slides{display:block;position:absolute;inset:0;overflow:hidden}
+#slides img{object-position:0 30%;transform-origin:20% 35%;opacity:0;animation:drift linear both}
+#slides img.on{opacity:1;transition:opacity .5s}
+#cover[data-state=kino]::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,transparent 36%,rgba(16,26,43,.82) 54%)}
+#cover[data-state=kino] #lines{display:flex;flex-direction:column;justify-content:center;position:absolute;z-index:2;left:50%;right:4%;top:14%;bottom:22%;text-align:left}
+#lines p{font-size:5.8vh;font-size:5.8cqh;font-weight:bold;line-height:1.35;margin:0;white-space:pre-line;text-wrap:balance;text-shadow:0 1px 4px #000;animation:come .6s both}
+#cover[data-state=kino] .bar{position:absolute;z-index:2;left:50%;right:4%;bottom:14%;width:auto;margin:0}
+#cover[data-state=kino] #wait{position:absolute;z-index:2;left:50%;bottom:6%;margin:0;font-size:max(11px,3.2cqh);opacity:.8}
+#cover[data-state=kino] #skip{display:block;position:absolute;z-index:2;top:max(3%,env(safe-area-inset-top));right:max(3%,env(safe-area-inset-right));min-width:44px;min-height:44px;padding:0 12px;border:0;background:none;color:#c9d0de;font:max(14px,3.6cqh) sans-serif;cursor:pointer}
+#cover[data-state]:not([style*="--done"]) .bar{background:linear-gradient(90deg,#3a4156 35%,#59627c 50%,#3a4156 65%) 0 0/300% 100%;animation:shimmer 1.8s linear infinite}
+#veil{position:absolute;inset:0;z-index:5;background:#000;opacity:0;pointer-events:none}
+#cover[data-state] #veil{display:block}
+/* The title: under the UI's canvas, where the menu is drawn. */
+#cover[data-state=title]{z-index:1;pointer-events:none}
+#cover[data-state=title] #town-pic{display:block}
+#cover[data-state=title] #town-pic{object-position:15% 62%}
+#cover[data-state=title]::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(rgba(3,7,18,.85),rgba(8,12,22,.4) 25%,transparent 48%),radial-gradient(70% 45% at 64% 100%,rgba(3,7,18,.8),transparent)}
+/* In what is free to the right of his head. */
+#cover[data-state=title] h2{display:block;position:absolute;z-index:2;top:4%;left:24%;right:2%;margin:0;line-height:1.15;text-shadow:0 2px 10px #000}
+#cover h2 small{display:block;color:#ffd34d;font-size:4vh;font-size:min(4cqh,2.6cqw);font-weight:bold;letter-spacing:.5em;padding-left:.5em}
+#cover h2 b{display:block;font-size:14vh;font-size:min(14cqh,7.8cqw);letter-spacing:.12em;padding-left:.12em;white-space:nowrap}
+#cover[data-state=title] .bar,#cover[data-state=title] #wait{position:relative;z-index:2}
+#cover[data-state=title][data-drawn] .bar,#cover[data-state=title][data-drawn] #wait,#cover[data-state=kino][data-built] .bar,#cover[data-state=kino][data-built] #wait{display:none}
+/* The title's buttons, over the UI's canvas: the one that enters, right of him and under the arrest; sound and vibration in the corner. */
+#enter{display:none;position:fixed;inset:0;z-index:4;container-type:size;pointer-events:none;color:#fff;font:13px sans-serif;text-align:center}
+#enter[data-on][data-wired]{display:block}
+#enter>*{opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s}
+#enter[data-in]>*{opacity:1;visibility:visible}
+#enter[data-going]>*{opacity:0;transition:opacity .12s}
+#enter button{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#enter button:focus{outline:none}
+#enter button:focus-visible,#enter[data-keys] button:focus{outline:3px solid #fff;outline-offset:3px}
+#start{position:absolute;left:62%;bottom:4%;transform:translateX(-50%)}
+#start .bar{display:block;height:3px;margin-bottom:6px;overflow:hidden;background:#3a4156}
+#start i{display:block;width:calc(var(--done,0)*100%);height:100%;background:#ffd34d}
+#enter[data-built] .bar{display:none}
+#go{display:flex;align-items:center;justify-content:center;gap:.6em;min-height:56px;height:11.7vh;height:11.7cqh;padding:0 8vh;padding:0 min(8cqh,5cqw);border:0;border-radius:14px;white-space:nowrap;color:#1a1203;background:linear-gradient(#ffe27a,#ffc21f 55%,#f0a500);box-shadow:0 10px 40px rgba(255,179,0,.5),inset 0 2px 0 rgba(255,255,255,.6),inset 0 -5px 0 rgba(184,120,0,.4);font:900 5vh "Arial Black",Arial,sans-serif;font:900 min(5.1cqh,3cqw) "Arial Black",Arial,sans-serif;letter-spacing:.2em;position:relative}
+/* Its breath: a second glow that only fades, which the compositor does by itself (a shadow that changes is painted every frame, and the city is still loading). */
+#go::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 10px 56px rgba(255,190,20,.85);opacity:0;pointer-events:none;will-change:opacity;animation:breathe 2.5s ease-in-out infinite}
+#go svg{width:.75em;height:.75em;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+#go:hover{filter:brightness(1.1)}
+#go:active{transform:translateY(3px)}
+#icons{position:absolute;display:flex;gap:10px;right:max(14px,env(safe-area-inset-right));bottom:4%}
+#icons button{display:grid;place-items:center;width:max(44px,6.6vh);width:max(44px,6.6cqh);aspect-ratio:1;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(11,17,32,.65)}
+#icons svg{width:50%;height:50%;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#icons [aria-pressed=true] .off{display:none}
+#goal{position:absolute;left:24%;right:2%;top:28%;margin:0;font-size:max(12px,3vh);font-size:max(12px,3cqh);text-shadow:0 1px 4px #000}
+#saved{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:6px;margin:0;font-size:11px;font-size:max(11px,1.6cqh);opacity:.6;text-align:left;text-shadow:0 1px 3px #000}
+@keyframes breathe{50%{opacity:1}}
+@keyframes come{from{opacity:0}}
+@keyframes drift{to{transform:scale(1.04)}}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){#cover *,#enter *{animation:none!important;transition:none!important}}
+#cover[data-failed] #wait,#cover[data-failed] .bar{display:none}
+#cover[data-failed]::after{content:attr(data-failed);position:relative;z-index:6;margin:0 16px 5vh}
 </style>
 <canvas id="city"></canvas>
 <canvas id="ui"></canvas>
-<div id="cover" role="status"><h1>Kino Ciudad</h1><p>Armando la ciudad…</p><div><i></i></div></div>
+<div id="cover">
+<div id="slides"></div><img id="town-pic" alt=""><h2 id="name"><small></small><b>BOGOTÁ CITY</b></h2>
+<div id="lines" aria-live="polite"></div>
+<h1>Kino Ciudad</h1><p id="wait" role="status">Armando la ciudad…</p><div class="bar"><i></i></div>
+<button id="skip" type="button"></button>
+<div id="veil"></div>
+</div>
+<div id="enter">
+<p id="goal"></p>
+<div id="start"><span class="bar"><i></i></span><button id="go" type="button"><span id="go-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l9 8-9 8"/></svg></button></div>
+<p id="saved"></p>
+<div id="icons">
+<button id="sound" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M3 3l18 18"/></svg></button>
+<button id="buzz" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v16H8zM4 9v6M20 9v6M1.5 11v2M22.5 11v2"/><path class="off" d="M3 3l18 18"/></svg></button>
+</div>
+</div>
 <script>
-const cover = document.getElementById("cover");
-if (!window.kino) document.documentElement.classList.add("browser");
-if (/^en/i.test(navigator.language)) cover.querySelector("p").textContent = "Building the city…";
+// The intro, before any module (docs/superpowers/specs/2026-12-24-intro-design.md): he says who he is while the city loads, then the title.
+// main.js asks window.intro, which also holds the title; a preview starts without either.
+(() => {
+  const $ = (id) => document.getElementById(id), cover = $("cover"), inKino = !!window.kino;
+  if (!inKino) document.documentElement.classList.add("browser");
+  const en = /^en/i.test(window.kino?.device?.lang || navigator.language);
+  if (en) $("wait").textContent = "Building the city…";
+  const preview = /[?&](autostart|hud|t|at|light|hour|day|slow|go|police|fine|wear|drive|patrol|doors)(=|&|$)/.test(location.search);
+  const enter = $("enter"), townPic = $("town-pic"), icons = { sound: $("sound"), buzz: $("buzz") }, go = $("go"), goal = $("goal"), saved = $("saved");
+  let hasBuzz = true, inAt = 0;
+  // What he says: es, en and the picture in intro/ (without .webp). A sentence with none keeps the one before.
+  const SAY = [
+    ["Hola, soy Kino.", "Hi, I'm Kino.", "kino"],
+    ["Ocho años escribiendo código.", "Eight years writing code.", "codigo"],
+    ["La IA me quitó el trabajo en once segundos.", "The AI took my job in eleven seconds.", "maquina"],
+    ["Debo tres meses de arriendo y tengo veinte mil pesos en el bolsillo.", "I owe three months' rent and have twenty thousand pesos in my pocket.", "arriendo"],
+    ["Pero esta ciudad es grande.\nAlgo sale.", "But this is a big city.\nSomething will turn up.", "calle"],
+  ];
+  const KEY = "ciudad.intro", STAYS = 2200, A_LETTER = 45, CROSS = 500, FADE = 600, LATE_SKIP = 150, MENU_AFTER = 2000, SEEN_AFTER = 700, MENU_IN = 300, BACK = 250, READ = 150, DEAF = 400;
+  const still = inKino ? !!window.kino.device?.reducedMotion : !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  // wait (for what was kept) -> kino -> ending (main.js not there yet) -> fading -> title; a preview: off, till a title is asked for
+  let state = preview ? "off" : "wait", at = -1, timer, ready = false, skipped = false, gone = false, touched = false;
+  let pictures = {}, up = null; // by name; the one on screen
+
+  const told = (i) => SAY[i][en ? 1 : 0], stays = (i) => STAYS + A_LETTER * told(i).length;
+  const wanted = () => { for (let i = at; i >= 0; i--) if (SAY[i][2]) return SAY[i][2]; };
+  function fetchPicture(name, priority, then) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.fetchPriority = priority;
+    img.onload = () => { img.onload = img.onerror = null; img.came = true; change(); then?.(); };
+    img.onerror = () => { img.onload = img.onerror = null; then?.(); }; // the one before stays
+    img.src = `intro/${name}.webp`;
+    pictures[name] = img;
+  }
+  // The others, one after another, once the game's first files are in; the title's last.
+  function fetchRest() {
+    const name = SAY.map((s) => s[2]).find((n) => n && !pictures[n]);
+    if (state === "title") return;
+    if (name) fetchPicture(name, "low", fetchRest);
+    else town("low");
+  }
+  function change() {
+    const img = pictures[wanted()];
+    if (state === "title" || !img?.came || img === up) return;
+    const before = up;
+    up = img;
+    img.style.animationDuration = `${stays(at) + CROSS}ms`;
+    img.className = "";
+    $("slides").appendChild(img); // on top of the one that stays under it while it fades in
+    void img.offsetWidth; // laid out unseen, so that the fade is a fade
+    img.className = "on";
+    if (before) setTimeout(() => { if (up !== before) before.remove(); }, still ? 0 : CROSS);
+  }
+  function town(priority) { if (!townPic.src) { townPic.fetchPriority = priority; townPic.src = "intro/bogota.webp"; } }
+
+  function show(i) {
+    clearTimeout(timer);
+    at = i;
+    const p = document.createElement("p");
+    p.textContent = told(i);
+    $("lines").textContent = "";
+    $("lines").appendChild(p);
+    change();
+    if (state === "kino") timer = setTimeout(next, stays(i));
+  }
+  function next() {
+    if (state !== "kino") return;
+    if (at < SAY.length - 1) return show(at + 1);
+    end();
+  }
+  function end() {
+    clearTimeout(timer);
+    state = "ending";
+    if (ready) fade(FADE);
+  }
+  function skip() {
+    if (state !== "kino" && state !== "ending") return;
+    skipped = true;
+    state = "ending";
+    if (at < SAY.length - 1) show(SAY.length - 1);
+    end();
+  }
+  function fade(ms) {
+    state = "fading";
+    if (still) ms = 0;
+    const veil = $("veil");
+    veil.style.transition = `opacity ${ms}ms`;
+    veil.style.opacity = "1";
+    setTimeout(() => {
+      title();
+      veil.style.transition = `opacity ${still ? 0 : MENU_IN}ms`;
+      veil.style.opacity = "0";
+      try { if (inKino) window.kino.storage.set(KEY, folder)?.catch?.(() => {}); else localStorage.setItem(KEY, folder); } catch { /* not kept: he says it again */ }
+    }, ms);
+  }
+  const reveal = () => { if (state === "title" && !gone && !enter.hasAttribute("data-in")) { enter.setAttribute("data-in", ""); inAt = performance.now(); } };
+  // The picture, the letters, and in a moment the buttons.
+  function title(after = MENU_AFTER) {
+    state = "title";
+    cover.setAttribute("data-state", "title");
+    enter.setAttribute("data-on", "");
+    $("slides")?.remove();
+    $("lines").textContent = "";
+    pictures = {};
+    up = null;
+    town("high");
+    clearTimeout(timer);
+    timer = setTimeout(reveal, after);
+  }
+  // In a browser seen before, he is heard again if the game has to be downloaded: there is a wait to fill. Asked of the cache
+  // alone, so nothing is downloaded or stored by asking; a browser that cannot be asked compares the version's folder.
+  const folder = new URL(".", document.baseURI).href;
+  function atHand(version) {
+    const file = "sprites/people.webp", ask = { cache: "only-if-cached", mode: "same-origin" };
+    try { new Request(new URL(file, folder), ask); } catch { return Promise.resolve(version === folder); }
+    return fetch(file, ask).then((r) => { r.body?.cancel?.(); return r.ok; }, () => false);
+  }
+  /** straight: to the title; else he speaks. */
+  function decide(straight) {
+    if (state !== "wait") return;
+    if (straight) return title(SEEN_AFTER);
+    state = "kino";
+    cover.setAttribute("data-state", "kino");
+    fetchPicture(SAY[0][2], "high", () => { if (ready) fetchRest(); else wantsRest = true; });
+    show(0);
+  }
+  let wantsRest = false; // the first picture is in, main.js not yet
+
+  const buttons = () => (hasBuzz ? [go, icons.sound, icons.buzz] : [go, icons.sound]);
+  window.intro = {
+    get up() { return state !== "title"; },
+    /** Are the title's buttons in? */
+    get shown() { return state === "title" && !gone && enter.hasAttribute("data-in"); },
+    reveal,
+    /** A key of Kino's remote, or on the title of any keyboard (main.js). */
+    key(name) {
+      touched = true;
+      if (state !== "title") return name === "b" ? skip() : next();
+      const all = buttons(), at = all.indexOf(document.activeElement);
+      if (name === "ok") return (all[at] ?? go).click();
+      const step = name === "right" || name === "down" ? 1 : name === "left" || name === "up" ? -1 : 0;
+      if (!step) return;
+      enter.setAttribute("data-keys", "");
+      all[(Math.max(at, 0) + step + all.length) % all.length].focus(); // with none yet, from the one that enters
+    },
+    /** A finger or a key has been on the page: a browser lets it sound. */
+    get touched() { return touched; },
+    /** What the buttons do, once main.js can do it. buzz: null with no motor; saved: the web's line. */
+    wire({ walk, sound, buzz, saved: line }) {
+      go.addEventListener("click", () => { if (this.shown && performance.now() - inAt >= DEAF) walk(); }); // only his press enters the city, never a finished load
+      icons.sound.addEventListener("click", sound);
+      if (buzz) icons.buzz.addEventListener("click", buzz); else { hasBuzz = false; icons.buzz.remove(); }
+      saved.textContent = line;
+      enter.setAttribute("data-wired", "");
+    },
+    /** As things are: the icons and the mission's goal. */
+    tell({ muted, buzzing, goal: said }) {
+      icons.sound.setAttribute("aria-pressed", String(!muted));
+      icons.buzz.setAttribute("aria-pressed", String(!!buzzing));
+      if (goal.textContent !== said) goal.textContent = said;
+    },
+    /** Every frame main.js draws: the title can be drawn, how far the city is, why it is not coming. */
+    frame(done, failed) {
+      cover.style.setProperty("--done", done);
+      enter.style.setProperty("--done", done);
+      if (done >= 1) for (const el of [cover, enter]) el.setAttribute("data-built", ""); // nothing left to say it is building
+      if (failed) cover.setAttribute("data-failed", failed);
+      if (ready) return;
+      ready = true;
+      cover.setAttribute("data-drawn", "");
+      if (state === "off") cover.remove();
+      if (wantsRest) fetchRest();
+      if (state === "ending") fade(skipped ? LATE_SKIP : FADE);
+    },
+    /** He sets off: the buttons go with the fade. */
+    going() { enter.setAttribute("data-going", ""); },
+    /** For the city: nothing of this stays on the page, nor its picture. */
+    leave() {
+      gone = true;
+      clearTimeout(timer);
+      townPic.removeAttribute("src");
+      cover.remove();
+      enter.remove();
+    },
+    /** Back on the title, from the city. */
+    enter() {
+      if (!gone && state !== "off") return; // the start's own
+      gone = false;
+      for (const name of ["data-in", "data-going"]) enter.removeAttribute(name);
+      document.body.appendChild(cover);
+      document.body.appendChild(enter);
+      title(BACK);
+    },
+  };
+
+  $("name").firstElementChild.textContent = en ? "WELCOME TO" : "BIENVENIDO A";
+  const button = $("skip");
+  button.textContent = en ? "Skip ›" : "Saltar ›";
+  $("go-name").textContent = en ? "SURVIVE" : "SOBREVIVIR";
+  icons.sound.setAttribute("aria-label", en ? "Sound" : "Sonido");
+  icons.buzz.setAttribute("aria-label", en ? "Vibration" : "Vibración");
+  button.addEventListener("click", (e) => { e.stopPropagation(); skip(); });
+  cover.addEventListener("click", next);
+  if (!inKino) window.addEventListener("keydown", (e) => {
+    if (gone || e.ctrlKey || e.metaKey || e.altKey || /^(Tab|Shift|Control|Alt|Meta|F\d+)/.test(e.key)) return;
+    if (e.key !== "Escape") touched = true; // Escape is no gesture to a browser
+    if (state === "title") { if (e.key === " ") e.preventDefault?.(); if (!ready) reveal(); return; } // once drawn, main.js hears it
+    if (e.key === "Escape") return skip();
+    if (e.target !== button || (e.key !== "Enter" && e.key !== " ")) next(); // on the button they are its click
+  });
+  window.addEventListener("pointerdown", () => { touched = true; enter.removeAttribute("data-keys"); if (!ready) reveal(); });
+  if (!inKino) window.addEventListener("keyup", (e) => { if (state === "title" && e.key === " ") e.preventDefault?.(); }); // main.js presses it, not the browser too
+  if (preview) return;
+  cover.setAttribute("data-state", "wait");
+  window.kino?.app?.ready?.(); // this is the cover: Kino's own can go
+
+  if (!inKino) {
+    let seen = null;
+    try { seen = localStorage.getItem(KEY); } catch { /* blocked: as never seen */ }
+    if (!seen) decide(false);
+    else {
+      setTimeout(() => decide(true), READ); // no answer: he has said it once
+      atHand(seen).then(decide, () => decide(true));
+    }
+  } else { // the files are always on the device
+    setTimeout(() => decide(false), READ); // a slow storage: he says it again rather than a screen that waits
+    Promise.resolve().then(() => window.kino.storage.get(KEY)).then((v) => decide(!!v), () => decide(false));
+  }
+})();
 </script>
 <script type="module" src="main.js"></script>

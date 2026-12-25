@@ -4,8 +4,7 @@ import { fitScreen, loadAssets, loop } from "./kit/engine.mjs";
 import { loadTiled } from "./kit/tiled.mjs";
 import { pointers, joystick } from "./kit/touch.mjs";
 import { scenes } from "./kit/scenes.mjs";
-import { menu, button, label, toggle } from "./kit/ui.mjs";
-import { t, kinoTheme } from "./kit/text.mjs";
+import { t } from "./kit/text.mjs";
 import { fpsMeter } from "./kit/debug.mjs";
 import { cameraFx } from "./kit/fx.mjs";
 import { chunkSteps } from "./kit/td-mesh.mjs";
@@ -53,6 +52,7 @@ import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
+import { createTitleSiren } from "./title-siren.mjs";
 import { createBuzz } from "./buzz.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents, HORN } from "./sound-events.mjs";
@@ -172,16 +172,19 @@ const P = pointers({ target: uiCanvas, toLogical: toUi });
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino, ?light=hour the light alone, ?hour=21 and
 // ?day=3 set the city's clock, which then saves nothing (the app never opens the page with a query).
 const PREVIEW = new URLSearchParams(location.search);
+// index.html's: the presentation and the title; a test without a page has none.
+const intro = globalThis.intro;
 // The cover of index.html is up, with its bar: Kino's own can go.
 kino.app.ready();
 const cover = document.getElementById("cover"), say = (es, en) => t({ es, en });
+const failed = () => say("No se pudo dibujar la ciudad en este aparato.", "The city could not be drawn on this device.");
 // The steps of the start (loading.mjs), each weighed by about what it takes a phone.
 const STEPS = { images: 10, map: 3, atlas: 6, houses: 12, textures: 8, posts: 4, lanes: 4, marks: 4, mesh: 14, town: 12, days: 8, duty: 4, streets: 9, sheets: 2 };
 const go = createLoading(STEPS, { slow: Number(PREVIEW.get("slow")) || 0 });
 const IMAGES = STEPS.images / Object.values(STEPS).reduce((a, b) => a + b);
 // Only what the title and the still city need: the ground's and the people's sheets come with the city (play's load).
 const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "sprites/kino.webp", props: "sprites/props.webp", roofs: "sprites/roofs.webp", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } }, (done, total) => cover?.style.setProperty("--done", IMAGES * done / total))
-  .catch((e) => { cover?.setAttribute("data-failed", say("No se pudo dibujar la ciudad en este aparato.", "The city could not be drawn on this device.")); throw e; });
+  .catch((e) => { cover?.setAttribute("data-failed", failed()); throw e; });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
@@ -190,25 +193,41 @@ const voices = createVoices({ play: (d, o) => sfx.playSamples(d, o) });
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 
-// --- Title: Walk / Exit ---
+// --- Title: index.html's picture, letters and buttons (window.intro); here what they do ---
 const title = (() => {
-  const m = menu({ fit: view, ...(pc && { toLogical: toUi }), style: { ...kinoTheme(), ...(buzz.can && { padding: 8 }) }, gap: buzz.can ? 8 : 12, onBack: pc ? undefined : () => kino.app.exit() }); // a page is left by closing it; closer with one button more, to fit
-  m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
-  m.add(button(t({ es: "Caminar", en: "Walk" }), () => { pc?.walk(); manager.switch("play", null, FADE); }));
-  const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
-  m.add(soundOn);
-  const buzzOn = buzz.can && m.add(toggle(t({ es: "Vibración", en: "Vibration" }), buzz.on, (v) => { buzz.set(v); buzz.feel("punch"); }));
-  if (!pc) m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
-  else m.add(label(t({ es: "Su partida se guarda en este navegador.", en: "Your game is saved in this browser." }), { style: { font: "14px sans-serif" } }));
+  let came = false;
+  const siren = createTitleSiren({ sfx, storage: kino.storage, touched: () => !!intro?.touched });
+  kino.app.onPause?.(() => siren.stop());
+  const walk = () => {
+    if (manager.current !== "title" || manager.busy) return;
+    sfx.unlock(); buzz.feel("punch"); siren.stop(); intro.going(); pc?.walk();
+    manager.switch("play", null, FADE);
+  };
+  // A touch on them is not "Caminar": the siren may take it.
+  const press = (does) => () => { sfx.unlock(); does(); siren.touch(); };
+  intro?.wire({ walk, sound: press(() => sfx.setMuted(!sfx.muted)), buzz: buzz.can ? press(() => { buzz.set(!buzz.on); buzz.feel("punch"); }) : null,
+    saved: pc ? t({ es: "Su partida se guarda en este navegador.", en: "Your game is saved in this browser." }) : "" });
   sfx.ready.catch((e) => console.warn("sound", e));
-  let goal = null; // of the mission he is on, under the name of the game
   return {
-    update: (dt) => {
-      if (play.goal !== goal) { m.items.splice(1, goal ? 1 : 0, ...(play.goal ? [label(t(play.goal))] : [])); goal = play.goal; }
-      soundOn.value = !sfx.muted; if (buzzOn) buzzOn.value = buzz.on; m.update(dt); play.idle();
-    }, // the kit reads the saved mute after the menu is built
-    draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); play.bar(); },
-    input: (e) => m.handle(e),
+    update: () => {
+      play.idle();
+      if (!intro) return;
+      intro.tell({ muted: sfx.muted, buzzing: buzz.on, goal: play.goal ? t(play.goal) : "" });
+      if (!came && !intro.up) { came = true; siren.came(); }
+    },
+    enter() { intro?.enter(); },
+    exit() { siren.stop(); intro?.leave(); },
+    draw() { ctx.clearRect(0, 0, view.viewW, view.viewH); }, // the title is under and over the canvas
+    input: (e) => {
+      if (!intro) return;
+      if (intro.up) { if (!pc && e.type === "down") intro.key(e.key); return; }
+      if (e.type === "down" && e.key === "b") { if (!pc) kino.app.exit(); return; } // a page is left by closing it
+      const touch = e.type === "tap" || e.type === "down";
+      if (!touch) return;
+      if (!intro.shown) intro.reveal(); // the first one only brings the buttons
+      else if (e.type === "down") intro.key(e.key);
+      if (!manager.busy) siren.touch(); // busy: he has set off
+    },
   };
 })();
 
@@ -1217,8 +1236,8 @@ const play = (() => {
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
     exit() { uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
-    bar: drawBar,
     get goal() { return story.goal; },
+    get failed() { return !!problem; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
   };
@@ -1537,7 +1556,7 @@ manager.switch(PREVIEW.has("autostart") ? "play" : "title", null, {});
 kino.input.on((e) => manager.input(e));
 const MENU_KEY = { act: "ok", punch: "ok", back: "b" }; // as a TV remote says them
 pc?.onKey((name) => {
-  sfx.unlock(); // a key is a gesture too
+  if (!intro?.up) sfx.unlock(); // a key is a gesture too; the presentation is silent
   if (!(manager.current === "play" && !manager.busy && play.key(name))) manager.input({ type: "down", key: MENU_KEY[name] ?? name });
 });
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
@@ -1545,5 +1564,5 @@ let faded = false;
 loop({
   update: (dt) => { try { manager.update(dt); } catch (e) { report("update", e); } },
   // one more clear after the fade ends: its last frame would stay on #ui, half dark after a slow load
-  draw: () => { try { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); cover?.remove(); } catch (e) { report("draw", e); } },
+  draw: () => { try { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); if (intro) intro.frame(Math.max(IMAGES, go.progress), play.failed && failed()); else cover?.remove(); } catch (e) { report("draw", e); } },
 });
