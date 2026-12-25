@@ -1221,6 +1221,21 @@ test("halt: with Kino in its way in a junction it stands there, keeps its way ou
   }
 });
 
+test("halt here: it brakes where it is, in the way or not, at rest or rolling, and drives on when told", () => {
+  for (const kino of [true, false]) {
+    const tr = city({ count: 1 }), [car] = tr.cars;
+    go(tr, 0, 4, 24, 2);
+    drive(tr, 8000, () => car.y > 33.2 * T, 1000 / 60);
+    if (kino) { tr.setObstacle(kinoAt(4 * T + 16, car.y + 60)); drive(tr, 3000, () => car.speed < 1, 1000 / 60); }
+    const from = car.y;
+    tr.halt(car, true);
+    const at = drive(tr, 3000, () => car.halted, 1000 / 60);
+    assert.ok(at >= 0 && at < (kino ? 100 : 1200) && Math.abs(car.y - from) < 2 * T, `${kino}: ${at} ${car.y - from}`);
+    tr.setObstacle(null); tr.resume(car);
+    drive(tr, 12000, () => !car.halted && !inTheWay(car), 1000 / 60);
+    assert.ok(!car.halted && !inTheWay(car), "it stays in the way");
+  }
+});
 test("halt: on its way round something it gets back to its lane first", () => {
   for (const dt of STEPS) for (const y of [13.6, 14.5, 16, 17.5, 18.4]) {
     const tr = city({ count: 2 }), [car, next] = tr.cars, things = [inLane(16)];
