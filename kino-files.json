@@ -7,8 +7,8 @@
     },
     {
       "path": "game/ambulance.mjs",
-      "bytes": 23939,
-      "sha256": "c7aaddac20fa9b79882ac7be95682da6df31471e1f0140e8f83588d1ae017ffe"
+      "bytes": 23994,
+      "sha256": "1ff0257fdf5f554cc0a4601d5453a6bc3e9dae7894228b5a50e1a340be8b7a29"
     },
     {
       "path": "game/assets/city.tmj",
@@ -167,8 +167,8 @@
     },
     {
       "path": "game/driving.mjs",
-      "bytes": 12365,
-      "sha256": "ea36f98e2cd53e0b14df40b569182ff0bc850857c9a24ff1a7f5dda9d5f2439f"
+      "bytes": 12509,
+      "sha256": "27ec81b6606521c679b74c4b6b0873613554e74d3ea31ac6726b6363e084142b"
     },
     {
       "path": "game/dust.mjs",
@@ -177,8 +177,8 @@
     },
     {
       "path": "game/emergency.mjs",
-      "bytes": 22837,
-      "sha256": "41b3ecc727a36a704223e4053fb13c87556234e24ed0993db1f8bc3046aba524"
+      "bytes": 22903,
+      "sha256": "d845ac1addaf32b3547a9ad999a98c7545b63b758d60645d840a5e983a3a3d92"
     },
     {
       "path": "game/engine-sound.mjs",
@@ -442,8 +442,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 125430,
-      "sha256": "6bf637ed65551bb3bd0e131da3d1677a030110b98b31a8c03e6be655bd5653a6"
+      "bytes": 125443,
+      "sha256": "230e889846f3f58baed495d09603a59cc592768c96f8d3fcc0f49b08e33fb42a"
     },
     {
       "path": "game/memory.mjs",
@@ -497,8 +497,8 @@
     },
     {
       "path": "game/patrol.mjs",
-      "bytes": 17980,
-      "sha256": "6f803ffc540bcdec4835336e645913ed8586c8d186ce0d43e383fd8817a2c83d"
+      "bytes": 18020,
+      "sha256": "08584f4666e14e62167c6fa7efbee0ad2900f2ee611f742b65f9c461d35e4e5e"
     },
     {
       "path": "game/people.mjs",
@@ -817,13 +817,13 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 95529,
-      "sha256": "8b4e67a71b69bf8930125220848f55f0fa89993dc9f06086bf665a71de085781"
+      "bytes": 95588,
+      "sha256": "a66ba31dcd95688a276c88d9385ff0ff79e72218651d3c9ac48c9747f08c446b"
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 15341,
-      "sha256": "56ef2bb1e775e925a8a4ee14eed13421a29aca36a32b2709c34cd7c3116a482f"
+      "bytes": 15386,
+      "sha256": "e7ae1ea0b99ad601b07e151021c3533fe022f5ba2a113c65644cf93ea6ec5bee"
     },
     {
       "path": "game/trust.mjs",

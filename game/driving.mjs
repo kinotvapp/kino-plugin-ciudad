@@ -3,15 +3,16 @@
 // drives off the other way. Angles as in traffic.mjs (0 up, clockwise), units and u/s; `dt` in ms.
 
 const DEG = Math.PI / 180, wrap = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
+export const PACE = 0.8; // the share of the speeds the city was first tuned with; the owner's
 // top: full speed. accel: how it pulls away, less and less towards the top. brake: held back; let go it slows at ROLL of that.
 // tight, wide: the radius it turns on, crawling and at full speed.
 const FEEL = {
-  car: { top: 204, accel: 260, brake: 330, tight: 34, wide: 58 },
-  moto: { top: 235, accel: 360, brake: 380, tight: 24, wide: 50 },
-  heavy: { top: 150, accel: 130, brake: 230, tight: 52, wide: 74 },
+  car: { top: 204 * PACE, accel: 260 * PACE, brake: 330, tight: 34, wide: 58 },
+  moto: { top: 235 * PACE, accel: 360 * PACE, brake: 380, tight: 24, wide: 50 },
+  heavy: { top: 150 * PACE, accel: 130 * PACE, brake: 230, tight: 52, wide: 74 },
 };
 export const topOf = (kind) => FEEL[kind].top;
-const ROLL = 0.45, PULL = 0.8, REVERSE = 80; // PULL: how much of the accel is gone at the top. REVERSE: u/s backwards
+const ROLL = 0.45, PULL = 0.8, REVERSE = 80 * PACE; // PULL: how much of the accel is gone at the top. REVERSE: u/s backwards
 const BEND = 0.5; // of its speed is left when the stick is at a right angle to the nose
 const BACK = 120 * DEG, FRONT = 70 * DEG, GEAR_MS = 600; // into reverse with the stick further back than this, out of it below that; or stopped by something: at least so long
 const FULL_LOCK = 20 * DEG, HANDS = 9; // the wheel is all the way round from here on; how fast it gets there, of the whole way a second

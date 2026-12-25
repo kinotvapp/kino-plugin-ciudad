@@ -11,6 +11,7 @@ import { createMoney } from "../game/money.mjs";
 import { createRide } from "../game/ride.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { stationScene } from "../game/stations.mjs";
+import { PACE } from "../game/driving.mjs";
 import { createTransit } from "../game/transit.mjs";
 import { standIn } from "../tools/settle_people.mjs";
 
@@ -191,7 +192,7 @@ test("fast travel: the panel, the fare, the fade, the clock, the other platform"
   g.choose(from.name); g.step();
   assert.ok(g.ride.busy && g.wallet.balance === FARE * 10, "paid to stay");
   const before = g.clock.ms, takes = g.transit.travelMs(from, to, g.clock.hour);
-  assert.ok(takes > 200000 && takes < 260000, `${takes}`); // 20 s of waiting and some 200 on the way: more than the clock may jump
+  assert.ok(takes > 200000 / PACE && takes < 260000 / PACE, `${takes}`); // 20 s of waiting and some 200 on the way: more than the clock may jump
   g.choose(to.name);
   assert.equal(g.wallet.balance, FARE * 9);
   g.step(100);
@@ -213,7 +214,7 @@ test("a short hop moves the clock by what it takes, not by the most it may", () 
   g.put(from); g.travel(); g.step(); g.choose(to.name);
   const before = g.clock.ms;
   g.until(() => !g.ride.away);
-  assert.ok(takes < 38000 && Math.abs(g.clock.ms - before - takes) < 300, `${takes} ${g.clock.ms - before}`);
+  assert.ok(takes < 38000 / PACE && Math.abs(g.clock.ms - before - takes) < 300, `${takes} ${g.clock.ms - before}`);
 });
 
 test("the panel closes by its cross, off the platform and on leaving; it fits a phone with seven stations and with twenty", () => {

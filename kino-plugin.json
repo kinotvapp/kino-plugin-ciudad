@@ -24,7 +24,7 @@
       "index": {
         "path": "kino-files.json",
         "bytes": 27131,
-        "sha256": "24403d58716071920ed8f978420dba4b46ba16f2b2c43dd631a7194eb31aaf37"
+        "sha256": "fc62179c9c45ce2e94fa3252573d4ae9c03f3eddb159baf1f4cac0cd8a3d1671"
       }
     }
   },
@@ -54,9 +54,5 @@
         "phone"
       ]
     }
-  },
-  "signature": {
-    "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
-    "value": "2b77eeeda639fe1653112804f3068e3dd3385751923e74a2110ce6cf2e66d4f0ec84978db2b63a0706e8a2ed61caf7f3461a49355032905224cde8d816a1d70e"
   }
 }

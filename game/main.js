@@ -60,7 +60,7 @@ import { createFistButton, drawEnergy, toView, fromView, MARGIN } from "./fight-
 import { createBrowser } from "./browser.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
-import { createDriving, topOf } from "./driving.mjs";
+import { createDriving, topOf, PACE } from "./driving.mjs";
 import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
@@ -149,7 +149,7 @@ const CONTACT = 0.7; // how much of the soft shadow under their feet is left by 
 // FEET), which are drawn HERO_GROUND of KINO_SIZE below where he is.
 const HERO_SCALE = 1.12, HERO_FEET = 113, HERO_GROUND = 0.4375;
 const BREATHES = 0.012; // how much taller he stands with his chest full
-const FAST = 180; // u/s
+const FAST = 180 * PACE; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
 // How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
 const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall buildings and travellers: nobody greets there in passing

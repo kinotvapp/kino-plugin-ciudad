@@ -2,11 +2,11 @@
 // (emergency.mjs drives them along the lanes), leave the lane for the last stretch to block or bump him (driving.mjs moves them, as his own), two
 // officers get out, and they drive off. A police car of the ordinary traffic that sees him while they are after him is taken into the chase where
 // it is, and goes back to its rounds when it is over: the same car, so that nothing appears, vanishes nor jumps. Whatever stops it, no car is left loose in view for ever. Times in ms, distances in units, speeds in u/s.
-import { createDriving } from "./driving.mjs";
+import { createDriving, PACE } from "./driving.mjs";
 import { threat } from "./hit.mjs";
 
 export const PATROLS = [0, 0, 1, 2, 2, 3]; // cars, by heat
-export const SPEED = [0, 0, 165, 180, 180, 196]; // along the lanes, by heat (his car's top is 204; emergency.mjs lets nobody past 196)
+export const SPEED = [0, 0, 165, 180, 180, 196].map((v) => v * PACE); // along the lanes, by heat (before PACE, his car's top is 204; emergency.mjs lets nobody past 196)
 export const PUSH = [0, 0, 0.7, 0.85, 0.85, 0.95]; // of its top, off the lanes
 export const WAIT = [0, 0, 4000, 3000, 2500, 1500]; // from the chase to the call
 export const SIGHT = 9 * 32, LOOSE = 6 * 32, BOXED_MS = 2000; // they see him from so far; the last stretch; so long stopped beside one and they get out

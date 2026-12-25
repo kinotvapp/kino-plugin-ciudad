@@ -1,7 +1,8 @@
 import { DIR } from "./lanes.mjs";
 import { carOverlaps } from "./hit.mjs";
+import { PACE } from "./driving.mjs";
 
-const CRUISE = { car: 150, moto: 170, heavy: 110 };
+const CRUISE = { car: 150 * PACE, moto: 170 * PACE, heavy: 110 * PACE };
 const ACCEL = 120, BRAKE = 400, STOP_BRAKE = BRAKE / 2, GAP = 20, V_TURN = 60, TRIES = 3, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
 // PLAN: route nodes known ahead (a stop line, its junction and the cells after it are held in one go);
 // TAILS: cells behind the last node that a long body still covers
