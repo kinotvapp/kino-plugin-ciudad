@@ -1,0 +1,83 @@
+# Stealing a car with its driver in it: implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
+
+**Goal:** a button that floats over the nearest vehicle he can take, "Robar" or "Subir"; one with a driver in it is taken by having them out, who run or fight by their nerve.
+
+**Architecture:** `carhits.mjs` already gets a driver out of a car he has hit and sends them running or fighting; it learns to do so at once, by hand. `taking.mjs` offers such a car too and waits at its door. A small `car-button.mjs` draws the button and hears it; `main.js` wires it.
+
+**Tech stack:** plain JavaScript modules, `node:test`. No dependencies.
+
+**Spec:** `docs/superpowers/specs/2026-12-24-robar-carros-design.md`
+
+## Global constraints
+
+- A car with a driver is offered only while slower than `SLOW_MOST = 25` u/s, and only if `driverOf` knows who drives it (patrol cars, ambulances, busetas and the TransmiKino are never offered).
+- The driver decides as today: `energy <= limitOf(id, seed)` runs, else fights. No new dice.
+- "stole_car", the alarm of a parked one and the offence are told as today, once, when he drives off.
+- One button at a time, over the nearest. Its words: es "Robar" / "Subir", en "Steal" / "Get in".
+- Beside a car the round button by the corner stays the fist. At the wheel it is "getout", as today.
+- No allocation per frame; comments in English, only for the why, in the voice of the file.
+- Commits as `kinotvapp` (this repo's config), no co-author line, no push. Do not run `test/main-smoke.test.mjs` unless the task says so.
+
+## Review focus
+
+- The light goes green as he walks to the door: the car waits, and drives on if he thinks better of it (Task 1).
+- The driver has no room to get out, or somebody hits Kino at the door: nobody is left halted, held or half out (Task 1).
+- A brave driver out, he loses or walks off: they get back in and drive on (Task 1).
+- The button near the edge of the screen, under the health bar or over the fist: it stays where it can be touched, and takes only its own finger (Task 2).
+- A talk, a panel, a chase, a fight or the dark: no button (Task 2).
+
+---
+
+### Task 1: The driver is had out
+
+**Files:** modify `game/carhits.mjs`, `game/taking.mjs`, `test/carhits.test.mjs`, `test/taking.test.mjs`. Touch nothing else.
+
+**Interfaces — produces**
+```js
+// carhits.mjs
+robbable(car): boolean  // in the traffic, placed, not fading nor lifted, under 25 u/s, its driver known and in it, not a wreck
+rob(car): boolean       // he goes for its door: it is told to stop, and its driver does not get out by themselves; false when it cannot be stopped
+haul(car): "fled" | "fights" | null   // he is at the door: the driver is out, now; null: not at rest yet, or no room for them
+unrob(car)              // he has thought better of it: it drives on
+// taking.mjs
+can                     // as today, now also a robbable car
+kind: "rob" | "own" | null   // of `can`: "own" is one he has driven before (its uid)
+update(...) -> also "fight": the driver is out and wants to fight; his hands are free for it
+```
+
+**Rules**
+- `press()` on a robbable car: `rob()`, then to its door as to any other. There, `haul()` at each update until it says something; after 2000 ms without, `unrob()` and it is over.
+- "fled": on into it as into an empty one (400 ms), and off. "fights": over for now; the car stays open and is offered again once he has nobody in front of him, as an empty one is today.
+- Whatever ends it before the driver is out (the stick, a blow, `stop()`, too long on the way): `unrob()`.
+- Their energy and nerve are those `getOut()` uses. `haul()` does not wait for the traffic beside the door, and `MOST` cars stopped at once does not count for it.
+
+- [ ] Tests first, in the way of each file's own:
+  - `taking`: "one with its driver in, standing: offered as `rob`; faster than 25 u/s, or a patrol car, not"; "to its door and the driver out: who runs leaves it to him, and he drives off"; "who fights: his hands are free, and the car is offered again"; "he thinks better of it, is hit, or takes too long: it drives on, nobody is left halted"; "one he has driven before is `own`". The test at `test/taking.test.mjs:39` changes for "with its driver in".
+  - `carhits`: "robbed: the driver does not get out until he is at the door, then at once, running or fighting by their nerve"; "no room by the doors: null, and `unrob` sends it on"; "beaten, it can be taken; he loses or goes away, they get back in and drive on"; "stole_car is told once, when he drives off".
+- [ ] They fail; implement; `node --test test/carhits.test.mjs test/carhits-sim.test.mjs test/taking.test.mjs test/standing.test.mjs test/shove.test.mjs` passes.
+- [ ] Commit: `feat: a driver can be had out of the car`
+
+### Task 2: The button over the car
+
+**Depends on 1, and on the fight with the police being wired.**
+
+**Files:** create `game/car-button.mjs`, `test/car-button.test.mjs`; modify `game/main.js`, `test/main-smoke.test.mjs`.
+
+**Interfaces — produces**
+```js
+/** onPress fires once per touch, at touch down; visible(): false hides it and ignores touches. */
+export function createCarButton({ pointers, onPress, visible, label })  // label(): what it says
+// -> { place(x, y, viewW, viewH), draw(ctx), at: { x, y }, held, dispose }
+```
+
+**Rules**
+- A pill 30 high, its words in bold 13 px, dark with a yellow edge as the card's button; what a finger hits is at least 44 x 44. Its middle 8 px over the vehicle's drawing (`toView` with `rise`), kept whole on the screen, clear of the top 40 px (health, money, stars), and of the fist button's circle.
+- `visible`: he could punch, is not at the wheel, `taking.can`, not on his way to a door, no foe nor officer fighting him, no panel, talk or card open.
+- `buttonNow()` is "getout" or "fist". `press()` of the round button beside a car is a punch. E is for the car button when there is no other (`moment()`), and its key is shown on a computer (`pc.tag`).
+- The driver out and fighting is told as today; "fight" from `taking.update` needs nothing more.
+
+- [ ] Tests first: `car-button`: "it is where it is put, whole, and off the corners"; "a finger on it presses once and is claimed; beside it, not"; "hidden it hears nothing". Smoke: the tests that look for "wheel" beside a car look for the words; new: "a car waiting at a light: Robar over it, the fist still a fist; its driver out, and off with it".
+- [ ] Run `node --test test/car-button.test.mjs`, then the smoke once (`--max-old-space-size=8192`, 9 GB free).
+- [ ] Commit: `feat: Robar, over the car he can take`
