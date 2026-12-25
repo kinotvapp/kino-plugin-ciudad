@@ -13,7 +13,7 @@ const SITES = [site("Droguería", "drogueria", 210, 136), site("Tienda", "tienda
 const SIGNS = new Map(["tienda", "drogueria", "corrientazo", "station", "park", "museum"].map((k) => [k, { sign: k }]));
 const mission = (over) => ({ id: "m1", name: { es: "El mandado", en: "The errand" }, who: { es: "Don Carlos", en: "Don Carlos" }, ...at(190, 130), main: true, active: false, ...over });
 
-function setup({ lang = "es", missions = [mission()], me = ME, keys = false, w = W, h = H, to = null, street = null } = {}) {
+function setup({ lang = "es", missions = [mission()], me = ME, keys = false, w = W, h = H, to = null, street = null, sites = SITES, px = 1 } = {}) {
   const asked = [], said = [];
   const places = {
     homes: [{ x: 200 * 32, y: 136 * 32 }, { x: 204 * 32, y: 136 * 32 }, { x: 330 * 32, y: 90 * 32 }],
@@ -34,11 +34,11 @@ function setup({ lang = "es", missions = [mission()], me = ME, keys = false, w =
     set(p) { said.push(["set", p]); guide.to = p; },
     drop() { said.push(["drop"]); guide.to = null; },
   };
-  const map = createCityMap({ sites: SITES, signs: SIGNS, zones: ZONES, places, paths, guide, cols: COLS, rows: ROWS, lang });
+  const map = createCityMap({ sites, signs: SIGNS, zones: ZONES, places, paths, guide, cols: COLS, rows: ROWS, lang });
   const picture = { picture: true };
   map.picture = picture;
   let ctx;
-  const draw = (px = 1) => { ctx = fakeCtx(); map.dirty = true; map.draw(ctx, w, h, px); return ctx; };
+  const draw = (scale = px) => { ctx = fakeCtx(); map.dirty = true; map.draw(ctx, w, h, scale); return ctx; };
   const texts = () => ctx.texts.map((t) => t.s);
   const text = (s) => ctx.texts.find((t) => t.s === s);
   // the view as the picture was last drawn: units a cell and the cell in the middle
@@ -48,7 +48,7 @@ function setup({ lang = "es", missions = [mission()], me = ME, keys = false, w =
   const solve = () => { for (let i = 0; i < 12; i++) map.update(16, null); draw(); };
   const signsAt = (kind) => ctx.images.filter((a) => a[0] === SIGNS.get(kind) && a[2] > 50);
   map.open(me, missions, keys);
-  draw();
+  draw(px);
   return { map, draw, view, screen, tap, solve, text, texts, signsAt, asked, said, guide, get ctx() { return ctx; } };
 }
 const near = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
@@ -258,12 +258,18 @@ test("with a keyboard each button shows its key", () => {
 
 test("it paints only when dirty, opaque, and without its picture too", () => {
   const s = setup();
-  const ctx = fakeCtx();
+  const ctx = fakeCtx(), rects = [];
   s.map.draw(ctx, W, H, 1);
   assert.equal(ctx.fills.length + ctx.texts.length + ctx.images.length, 0);
   s.map.picture = null;
   assert.equal(s.map.dirty, true);
   assert.ok(s.draw().texts.length);
+  ctx.fillRect = (...a) => rects.push([a, ctx.fillStyle, ctx.images.length + ctx.texts.length + ctx.fills.length]);
+  s.map.dirty = true;
+  s.map.draw(ctx, W, H, 1);
+  const [box, colour, before] = rects[0];
+  assert.deepEqual([box, before], [[0, 0, W, H], 0], "the whole view, before anything else");
+  assert.match(colour, /^#[0-9a-f]{6}$/i);
 });
 
 test("what is closed takes nothing", () => {
@@ -272,4 +278,73 @@ test("what is closed takes nothing", () => {
   assert.equal(s.map.down(1, 1, 1), false);
   assert.equal(s.map.wheel(-100, 1, 1), false);
   assert.equal(s.map.key(1), false);
+});
+
+// The signs drawn on the map itself: the bar's are 18 across, the box's 30.
+const onMap = (s) => s.ctx.images.filter((a) => [...SIGNS.values()].includes(a[0]) && a[3] === 16);
+const cellAt = (x, y) => [200 + (x - W / 2) / 3, 136 + (y - H / 2) / 3]; // of a view point, as it opens
+
+test("no sign covers a neighbourhood's name: with no free place for it, the signs under it are left out", () => {
+  const crowd = [];
+  for (let c = 150; c <= 256; c += 9) for (let r = 100; r <= 172; r += 9) crowd.push(site(`t${c},${r}`, "tienda", c, r, 1));
+  const s = setup({ sites: crowd, missions: [] });
+  const name = s.text("CENTRO"), wide = "CENTRO".length * 6 + 8;
+  assert.ok(name);
+  assert.ok(onMap(s).length > 20);
+  for (const [, x, y, size] of onMap(s)) assert.ok(x >= name.x + wide / 2 || x + size <= name.x - wide / 2 || y >= name.y + 8.5 || y + size <= name.y - 8.5, `a sign at ${x},${y} on CENTRO at ${name.x},${name.y}`);
+  s.tap(name.x, name.y); // what was left out is not chosen either
+  assert.ok(!s.texts().some((t) => /^t\d/.test(t)));
+});
+
+test("no sign goes half under a panel, nor is chosen there; a mission's mark may", () => {
+  const spots = [[202, 62], [400, 44], [773, 46], [752, 300]];
+  const sites = spots.map(([x, y], i) => site(`s${i}`, "tienda", ...cellAt(x, y)));
+  const missions = [mission({ ...at(...cellAt(100, 60)), main: false })];
+  const s = setup({ sites, missions });
+  assert.equal(onMap(s).length, 0, JSON.stringify(onMap(s).map((a) => a.slice(1, 3))));
+  assert.equal(s.ctx.fills.filter((f) => f === "#19b5ad").length, 2, "on the map, under its box, and in the box");
+  for (const [x, y] of [[210, 62], [400, 52], [773, 56], [740, 300]]) {
+    s.tap(x, y);
+    assert.ok(!s.texts().some((t) => /^s\d/.test(t)), `at ${x},${y}`);
+  }
+});
+
+test("the box below hides the signs under it", () => {
+  const s = setup({ missions: [], sites: [site("s0", "tienda", ...cellAt(400, 320)), site("s1", "tienda", ...cellAt(600, 150))] });
+  assert.equal(onMap(s).length, 2);
+  s.tap(600, 150);
+  assert.deepEqual(onMap(s).map((a) => a[1] + 8), [600]);
+});
+
+test("a finger the system cancels chooses nothing", () => {
+  const s = setup({ missions: [] });
+  s.map.down(...s.screen(210, 136), 1); s.map.up(1, true); s.draw();
+  assert.equal(s.asked.length, 0);
+  assert.ok(!s.texts().includes("Llévame"));
+});
+
+test("where a css px takes 1.2, the targets, the tap's radius and its slack grow with it", () => {
+  const missions = [mission(), mission({ id: "m2", main: false, name: { es: "Vender tinto", en: "Sell coffee" }, ...at(150, 160) })];
+  const s = setup({ px: 1.2, w: 640, missions }), far = 26; // over 22, under 44 * 1.2 / 2
+  const signs = s.ctx.images.filter((a) => a[3] === 18).map((a) => a[1]);
+  assert.ok(signs.every((x, i) => !i || x - signs[i - 1] >= 52.8 - 1e-9), "filters apart");
+  s.tap(signs[0] + 9, 25 + far);
+  assert.ok(s.texts().includes("Tiendas"), "a filter");
+  s.map.key(1); s.draw();
+  const row = s.text("Vender tinto");
+  assert.ok(row.y - s.text("El mandado").y >= 52.8 + 20 - 1e-9, "a mission's row, and SECUNDARIAS between");
+  s.tap(100, row.y + 8 + far);
+  assert.ok(s.texts().includes("Take me there") || s.texts().includes("Llévame"), "a mission's row is hit");
+  const k = s.view().k, plus = s.text("+");
+  s.tap(plus.x, plus.y + far);
+  assert.ok(s.view().k > k, "+ is not under −");
+
+  const t = setup({ px: 1.2, missions: [] });
+  const [x, y] = t.screen(210, 136);
+  t.map.down(x - 25, y, 1); t.map.move(x - 25, y + 9, 1); t.map.up(1); t.draw(); // 25 off the sign, 9 of slack
+  assert.ok(t.texts().includes("Droguería"), "the tap's radius and slack");
+  t.tap(t.text("Llévame").x - 150, H - 12 - 55);
+  assert.ok(t.texts().includes("Droguería"), "the box takes what is on it");
+  t.tap(t.text("Llévame").x, t.text("Llévame").y - far);
+  assert.equal(t.said[0]?.[0], "set", "the golden button");
 });

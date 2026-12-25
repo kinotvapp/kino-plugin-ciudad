@@ -8,7 +8,7 @@
 //   open(me, missions, keys)   me { x, y, angle, driving } in world units; missions [{ id, name, who, x, y, main, active }];
 //                    keys: each button shows its key
 //   close()
-//   down(x, y, id), move(x, y, id), up(id), wheel(dy, x, y)   fingers and mouse, in view units; down and wheel: true when taken
+//   down(x, y, id), move(x, y, id), up(id, cancelled), wheel(dy, x, y)   fingers and mouse, in view units; down and wheel: true when taken
 //   key(name)        of device.mjs: 1 to 6 the filters, "act" the golden button, "back" and "map" close; true when taken
 //   update(dt, push) push: the keys held as a stick, or null. It also asks the ways, a little each time
 //   draw(ctx, viewW, viewH, px)   the whole view, only when dirty; px: view units a css px takes
@@ -28,6 +28,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
   let on = false, dirty = true, picture = null, W = 640, H = 360, px = 1;
   let k = NEAR, cx = 0, cy = 0; // view units a cell, and the cell in the middle of the view
   let me = null, keys = false, missions = [], pick = null, filter = null, labels = null, shown = [], shownFor = "";
+  let seen = []; // the sites whose sign was last drawn: the ones a tap may choose
   const hits = [], fingers = new Map(); // hits: { x, y, w, h, go } as last painted, the topmost last
   const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
   const word = (w) => w[lang];
@@ -74,7 +75,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     me = where; keys = withKeys;
     missions = list.map((m) => entry({ x: m.x, y: m.y, name: m.name, who: m.who, main: m.main, mission: !!m.active }));
     on = dirty = true; pick = filter = null; k = NEAR; cx = me.x / CELL; cy = me.y / CELL;
-    fingers.clear(); hits.length = 0;
+    fingers.clear(); hits.length = 0; seen = [];
     keepIn();
     labels ??= labelsOf();
   }
@@ -107,9 +108,9 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     const mission = nearest(missions);
     if (mission) return choose(mission);
     const to = guide.to && !guide.to.mission ? guide.to : null;
-    const hit = nearest(to ? [to, ...sitesShown()] : sitesShown());
-    if (hit) {
-      const site = hit === to ? sites.find((s) => s.x === to.x && s.y === to.y) : hit;
+    const found = nearest(to ? [to, ...seen] : seen);
+    if (found) {
+      const site = found === to ? sites.find((s) => s.x === to.x && s.y === to.y) : found;
       return choose(site ? placeOf(site) : entry({ x: to.x, y: to.y, name: to.name, box: to.box }));
     }
     const at = paths.snap((cx + (x - W / 2) / k) * CELL, (cy + (y - H / 2) / k) * CELL);
@@ -139,10 +140,10 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     } else pan(x - f.x, y - f.y);
     f.x = x; f.y = y;
   }
-  function up(id) {
+  function up(id, cancelled) {
     const f = fingers.get(id);
     fingers.delete(id);
-    if (f && !f.moved) tapped(f.x0, f.y0);
+    if (f && !f.moved && !cancelled) tapped(f.x0, f.y0);
   }
   function wheel(dy, x, y) {
     if (!on) return false;
@@ -209,35 +210,77 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     say(ctx, words, x, y + 0.5, font(9, true), GOLD, "center");
   }
 
-  function ground(ctx) {
+  // A box as `covered` takes it, from its left and top.
+  const boxAt = (x, y, w, h) => ({ x: x + w / 2, y: y + h / 2, w, h });
+  const mark = (e, size) => ({ x: X(e.x), y: Y(e.y), w: size, h: size });
+  const sizeNow = () => (k < NAMED ? 16 : 19);
+
+  // Where the panels go this time, from their words.
+  function layout(ctx) {
+    let x = FILTERS_X;
+    const wide = W >= WIDE, gap = Math.max(6, 44 * px - 38);
+    const bar = FILTERS.map((f) => {
+      const named = wide || f === filter;
+      ctx.font = font(11, true);
+      const w = named ? Math.ceil(ctx.measureText(word(f.name)).width) + 36 : 38, at = { f, named, x, w };
+      x += w + gap;
+      return at;
+    });
+    let side = null;
+    if (missions.length) {
+      const rowH = Math.max(40, 44 * px), groups = [[WORDS.main, GOLD, missions.filter((m) => m.main)], [WORDS.side, TURQUOISE, missions.filter((m) => !m.main)]].filter((g) => g[2].length);
+      const room = H - 12 - 66; // over the box below
+      let h = 8;
+      for (const g of groups) { g[3] = Math.max(0, Math.min(g[2].length, Math.floor((room - h - 20) / rowH))); h += g[3] ? 20 + g[3] * rowH : 0; }
+      side = { rowH, groups, h };
+    }
+    const step = Math.max(46, 46 * px), low = H - 27, high = low - step;
+    let below = null;
+    if (pick) { const w = Math.min(BOX_W, W - 24), h = Math.max(50, 44 * px + 6); below = { x: (W - w) / 2, y: H - 12 - h, w, h }; }
+    const panels = [boxAt(FILTERS_X, 12, x - gap - FILTERS_X, keys ? 34 : 26), boxAt(W - 42, 10, 30, keys ? 42 : 30), boxAt(W - 43, high - 18, 32, step + 36), boxAt(W - 81, low - 13, 30, 26)];
+    if (side) panels.push(boxAt(12, 12, SIDE_W, side.h));
+    if (below) panels.push(boxAt(below.x, below.y, below.w, below.h));
+    return { bar, side, below, low, high, step, panels };
+  }
+
+  // The names and the signs of this time. No sign goes under a panel; a name steps aside from everything, and where it has no
+  // free place near its spot the signs under it are left out. Never far in cells: it would name the neighbourhood next door.
+  function place(ctx, panels) {
+    const size = sizeNow(), reach = Math.max(32, 16 * k);
+    // what is never left out
+    const kept = [...panels, mark(me, 18), ...missions.map((m) => mark(m, m === pick ? 31 : 27))];
+    if (pick && pick.main === undefined) kept.push(mark(pick, size + 3), boxAt(X(pick.x) - 13, Y(pick.y) - size / 2 - 27, 26, 27));
+    if (guide.to && !guide.to.mission) kept.push(boxAt(X(guide.to.x) - 11, Y(guide.to.y) - 23, 22, 23));
+    seen = sitesShown().filter((s) => X(s.x) > -40 && X(s.x) < W + 40 && Y(s.y) > -40 && Y(s.y) < H + 40 && !covered(panels, X(s.x), Y(s.y), size, size));
+    const names = [];
+    ctx.font = font(13, true);
+    for (const z of labels) {
+      const words = word(z.name).toUpperCase(), x = X(z.x), y = Y(z.y), w = ctx.measureText(words).width + 8;
+      let at = null, fewest = Infinity;
+      for (let i = 0; i < NUDGES.length && fewest; i++) {
+        const [dx, dy] = NUDGES[i];
+        if (Math.abs(dx) > reach || Math.abs(dy) > reach || covered(kept, x + dx, y + dy, w, 17)) continue;
+        let under = 0;
+        for (const s of seen) if (covered([mark(s, size)], x + dx, y + dy, w, 17)) under++;
+        if (under < fewest) { fewest = under; at = { words, x: x + dx, y: y + dy, w, h: 17 }; }
+      }
+      if (!at) continue;
+      seen = seen.filter((s) => !covered([at], X(s.x), Y(s.y), size, size));
+      names.push(at); kept.push(at);
+    }
+    return { names, kept };
+  }
+
+  function ground(ctx, names) {
     ctx.fillStyle = LAND; ctx.fillRect(0, 0, W, H);
     if (picture) { ctx.imageSmoothingEnabled = true; ctx.drawImage(picture, X(0), Y(0), cols * k, rows * k); }
-    // A name steps aside from the marks and from what covers the map's top, to where the least of it is under them,
-    // but never far in cells: it would name the neighbourhood next door.
-    const reach = Math.max(32, 16 * k);
-    const under = [...sitesShown(), ...missions, me].map((e) => ({ x: X(e.x), y: Y(e.y), w: 18, h: 18 })), named = [];
-    under.push({ x: W / 2, y: 22, w: W, h: 44 });
-    if (missions.length) under.push({ x: 12 + SIDE_W / 2, y: 56, w: SIDE_W, h: 90 });
-    for (const z of labels) {
-      const words = word(z.name).toUpperCase(), x = X(z.x), y = Y(z.y);
-      ctx.font = font(13, true);
-      const w = ctx.measureText(words).width + 8;
-      let at = NUDGES[0], least = Infinity;
-      for (let i = 0; i < NUDGES.length && least; i++) {
-        const [dx, dy] = NUDGES[i];
-        if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
-        const area = covered(under, x + dx, y + dy, w, 17);
-        if (area < least && !covered(named, x + dx, y + dy, w, 17)) { least = area; at = NUDGES[i]; }
-      }
-      if (free(named, x + at[0], y + at[1], w, 17)) onMap(ctx, words, x + at[0], y + at[1], font(13, true), GOLD);
-    }
+    for (const n of names) onMap(ctx, n.words, n.x, n.y, font(13, true), GOLD);
     if (pick) drawWay(ctx, pick.route, 0, toMap, 3.6);
     else if (guide.to) drawWay(ctx, guide.route, guide.at, toMap, 3.6);
   }
-  function marks(ctx) {
-    const size = k < NAMED ? 16 : 19, taken = [{ x: X(me.x), y: Y(me.y), w: 18, h: 18 }], seen = [];
-    const inView = (e) => X(e.x) > -40 && X(e.x) < W + 40 && Y(e.y) > -40 && Y(e.y) < H + 40;
-    for (const s of sitesShown()) if (inView(s)) { seen.push(s); taken.push({ x: X(s.x), y: Y(s.y), w: size, h: size }); }
+  function marks(ctx, taken) { // taken: what a site's name may not go over
+    const size = sizeNow();
+    for (const s of seen) taken.push(mark(s, size));
     for (const s of seen) drawSign(ctx, signs.get(s.kind), X(s.x), Y(s.y), size);
     if (k >= NAMED) for (const s of seen) {
       ctx.font = font(10, true);
@@ -251,12 +294,9 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     drawMe(ctx, X(me.x), Y(me.y), 17, me.angle);
   }
 
-  function missionList(ctx) {
-    if (!missions.length) return;
-    const rowH = Math.max(40, 44 * px), groups = [[WORDS.main, GOLD, missions.filter((m) => m.main)], [WORDS.side, TURQUOISE, missions.filter((m) => !m.main)]].filter((g) => g[2].length);
-    const room = H - 12 - 66; // over the box below
-    let h = 8;
-    for (const g of groups) { g[3] = Math.max(0, Math.min(g[2].length, Math.floor((room - h - 20) / rowH))); h += g[3] ? 20 + g[3] * rowH : 0; }
+  function missionList(ctx, side) {
+    if (!side) return;
+    const { rowH, groups, h } = side;
     glass(ctx, 12, 12, SIDE_W, h, 12);
     hits.push({ x: 12, y: 12, w: SIDE_W, h, go: null });
     let y = 16;
@@ -278,28 +318,22 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
       }
     }
   }
-  function filterBar(ctx) {
-    const wide = W >= WIDE, gap = Math.max(6, 44 * px - 38);
-    let x = FILTERS_X;
-    FILTERS.forEach((f, i) => {
-      const lit = f === filter, named = wide || lit;
-      ctx.font = font(11, true);
-      const w = named ? Math.ceil(ctx.measureText(word(f.name)).width) + 36 : 38;
+  function filterBar(ctx, bar) {
+    bar.forEach(({ f, named, x, w }, i) => {
+      const lit = f === filter;
       if (lit) goldButton(ctx, x, 12, w, 26, 13); else glass(ctx, x, 12, w, 26, 13);
       drawSign(ctx, signs.get(f.sign), named ? x + 15 : x + w / 2, 25, 18);
       if (named) say(ctx, word(f.name), x + 27, 26, font(11, true), lit ? INK : TEXT);
       tag(ctx, String(i + 1), x + w - 4, 39);
       hit(x, 12, w, 26, () => filterBy(f));
-      x += w + gap;
     });
   }
-  function corner(ctx) {
+  function corner(ctx, { low, high, step }) {
     const x = W - 27;
     glass(ctx, x - 15, 10, 30, 30, 15);
     roundButton(ctx, x, 25, "×", 15);
     tag(ctx, "Esc", x, 45);
     hit(x - 15, 10, 30, 30, close);
-    const step = Math.max(46, 46 * px), low = H - 27, high = low - step;
     glass(ctx, x - 16, high - 18, 32, step + 36, 16);
     ctx.fillStyle = "rgba(255,255,255,0.14)"; ctx.fillRect(x - 10, low - step / 2, 20, 1);
     for (const [sign, y, by] of [["+", high, BUTTON_ZOOM], ["−", low, 1 / BUTTON_ZOOM]]) {
@@ -312,9 +346,9 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     say(ctx, "N", nx + 3, low + 0.5, font(11, true), TEXT, "center");
     ctx.beginPath(); ctx.moveTo(nx - 11, low); ctx.lineTo(nx - 5, low - 4); ctx.lineTo(nx - 5, low + 4); ctx.closePath(); ctx.fillStyle = GOLD; ctx.fill();
   }
-  function box(ctx) {
-    if (!pick) return;
-    const w = Math.min(BOX_W, W - 24), h = Math.max(50, 44 * px + 6), x = (W - w) / 2, y = H - 12 - h, mid = y + h / 2;
+  function box(ctx, below) {
+    if (!below) return;
+    const { x, y, w, h } = below, mid = y + h / 2;
     glass(ctx, x, y, w, h, 12);
     hits.push({ x, y, w, h, go: null });
     if (pick.main !== undefined) drawMission(ctx, x + 26, mid, 28, pick.main);
@@ -340,12 +374,13 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     W = viewW; H = viewH; px = css; dirty = false; hits.length = 0;
     keepIn();
     ctx.save();
-    ground(ctx);
-    marks(ctx);
-    missionList(ctx);
-    filterBar(ctx);
-    corner(ctx);
-    box(ctx);
+    const at = layout(ctx), { names, kept } = place(ctx, at.panels);
+    ground(ctx, names);
+    marks(ctx, kept);
+    missionList(ctx, at.side);
+    filterBar(ctx, at.bar);
+    corner(ctx, at);
+    box(ctx, at.below);
     ctx.restore();
   }
 
