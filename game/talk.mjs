@@ -151,7 +151,7 @@ function familyOf(who) {
 // ---- Who they are at this moment: what the conditions and the slots of the texts look at
 
 const SOUR = new Set(["fond of gossip", "wary", "grumpy with a good heart", "absent-minded", "always in a hurry", "easily startled", "proud", "quiet", "serious"]);
-const HARMS = [["robbed", ["robbed"], 10], ["run_over", ["run_over"], 10], ["stole_car", ["stole_car"], 10], ["hit", ["hit"], 8], ["fight", ["lost_to_kino", "ran_away"], 8], ["car", ["car"], 9], ["bumped", ["bumped"], 2], ["saw_robbery", ["saw_robbery"], 5], ["saw_fight", ["saw_fight"], 4]]; // the worst first; days it is remembered
+const HARMS = [["robbed", ["robbed"], 10], ["run_over", ["run_over"], 10], ["stole_car", ["stole_car"], 10], ["hit", ["hit"], 8], ["fight", ["lost_to_kino", "ran_away"], 8], ["car", ["car"], 9], ["bad_ride", ["bad_ride"], 6], ["bumped", ["bumped"], 2], ["saw_robbery", ["saw_robbery"], 5], ["saw_fight", ["saw_fight"], 4]]; // the worst first; days it is remembered
 const DEEDS = new Set([...HARMS.flatMap(([, whats]) => whats), "beat_kino"]); // since when: the fight they won, too
 const HELLO = [[5, "Buenas noches", "Good evening"], [12, "Buenos días", "Good morning"], [19, "Buenas tardes", "Good afternoon"], [24, "Buenas noches", "Good evening"]];
 const jobOf = (p) => p.job.trade?.title ?? p.job.title;
@@ -281,9 +281,10 @@ const WHEN = {
     return { weight: 24, facts: [both(`Conoce a ${short(p)}: es ${job.es}`, `Knows ${short(p)}: ${job.en}`), tells && told3(p)].filter(Boolean), sex: { n: p.sex }, s: { n: short(p), n1st: p.first, njob: job, a_njob: both(job.es, withA(job.en)), ntrait: trait, n2: q && short(q), nstory: tells && p.story } };
   },
   gossip: (c) => { const g = gossiped(c); return g && { weight: 30, tone: toldBy(g)?.tone ?? "story", facts: [told3(g)], sex: { g: g.sex }, s: { g: short(g), g1st: g.first, gstory: g.story } }; },
-  hit: kinoDid("hit"), robbed: kinoDid("robbed"), fight: kinoDid("fight"), bumped: kinoDid("bumped", 60), saw_fight: kinoDid("saw_fight", 70), run_over: kinoDid("run_over"), stole_car: kinoDid("stole_car"), car: kinoDid("car"),
+  hit: kinoDid("hit"), robbed: kinoDid("robbed"), fight: kinoDid("fight"), bumped: kinoDid("bumped", 60), saw_fight: kinoDid("saw_fight", 70), run_over: kinoDid("run_over"), stole_car: kinoDid("stole_car"), car: kinoDid("car"), bad_ride: kinoDid("bad_ride"),
   saw_robbery: (c) => { const { by } = c.harm === "saw_robbery" ? c.recent("saw_robbery", 5) : {}, victim = by !== undefined && !c.gone(by) && c.person(by); return victim && { weight: 75, fresh: true, facts: [], s: { victim: short(victim) } }; },
   won: (c) => c.recent("beat_kino", 8, (by) => by === "kino") && { weight: 50, fresh: c.recent("beat_kino", 1, (by) => by === "kino"), facts: [] },
+  good_ride: (c) => { const e = c.recent("good_ride", 6, (by) => by === "kino"); return e && { weight: 50, fresh: c.memory.age(e) < DAY, facts: [] }; },
   // He hurt them: whom it was about is no secret.
   spouse_by_kino: (c) => c.mate && c.moods.some((m) => m.cause === "spouse" && m.by === "kino") && { weight: 90, fresh: true, facts: [], with: { trust: undefined } },
   spouse_hurt: (c) => { const m = c.mate && c.moods.find((x) => x.cause === "spouse" && x.by !== "kino"); return m && { weight: 85, fresh: true, facts: [], with: { spouseHit: m.blow } }; },
