@@ -28,7 +28,7 @@ const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX
 // people write depth (with ghosts) an equal depth would not pass. Some three steps of a 16-bit buffer at the far end.
 const LAYER_LIFT = 0.15;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 3; // the light map is 1/MAP_SCALE of the canvas each way
-const { DYE_ROWS, TURNS } = GLSL;
+const { DYE_ROWS, TURNS, PAINT_SLOTS } = GLSL;
 const MAX_CARS = 96; // boxes that cast, a frame
 const HEIGHTS = 1024, SOFT = 768; // the shadow maps' texels a side
 const NORMAL_BAND = 256; // rows of a normal sheet uploaded in a frame
@@ -109,6 +109,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1, heroSoles = 0.93, heroLies = false, heroDeep = 0; // heroDeep: its last quad is depth tested
   let dyeTex = null, colourTex = null, dyeImg = null, colourData = null;
   let shineTex = null, shineImg = null; // the vehicles' shine; no texture: they are drawn without
+  const paints = new Float32Array(4 * PAINT_SLOTS); // the vehicles' colours from the second slot on, a 1 (setPaints)
   let groundTex = null, groundImg = null, worn = true; // worn: the marks of wear are drawn too, not only the paint
   const normalImgs = { atlas: null, ground: null };
   let atlasNormals = null, groundNormals = null, flatTex = null, zeroTex = null, rippleTex = null; // flat, zero: stand-ins of 1 x 1
@@ -127,7 +128,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, uploadSteps, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPaints, setPeople, setNormals, setHero, upload, uploadSteps, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -342,7 +343,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
     city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit", "uSee", "uSide", "uTurn"], CITY_UNITS);
-    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen", "uZenith", "uHorizon", "uEye", "uPx", "uTurn", "uDown", "uStand", "uRoom"], SPRITE_UNITS);
+    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen", "uZenith", "uHorizon", "uEye", "uPx", "uTurn", "uDown", "uStand", "uRoom", "uPaint"], SPRITE_UNITS);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     // lookDown mirrors the axes: outward faces (CCW around their normal in world space) land clockwise on screen.
@@ -439,6 +440,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (shineTex) { gl.deleteTexture(shineTex); shineTex = null; }
     makeShine();
   }
+  /** The vehicles' colours, [r, g, b] each, 0 to 1: quad()'s paint counts them from 1. */
+  function setPaints(colours) { colours.forEach((c, i) => paints.set([c[0], c[1], c[2], 1], 4 * (i + 1))); }
   // img and dye: two sheets of one layout, c x r cells (tools/make_citizens.py); colours: RGBA bytes, four colours a row (A: how
   // light the colour is, see lit()).
   function setPeople(img, dye, colours, c, r) {
@@ -499,9 +502,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // dissolves, whole at 4 and gone at 5.
   // A rotation keeps the winding, so the culling is the same as the roofs at every angle. metal: it is a vehicle's drawing,
   // and shines.
-  function quad(x, y, z, w, h, u0, v0, u1, v1, angle = 0, shade = 1, metal = false) {
+  function quad(x, y, z, w, h, u0, v0, u1, v1, angle = 0, shade = 1, metal = false, paint = 0) {
     if (sprites.n >= MAX_SPRITES) return;
     if (metal && shineTex) shade = -1000 - 8 * (Math.round(angle * TURNS / (2 * Math.PI)) & (TURNS - 1)) - shade;
+    shade -= 4096 * paint; // SPRITE_VERT takes it off again
     const c = Math.cos(angle), s = Math.sin(angle), hw = w / 2, hh = h / 2;
     // corner (dx, dy) in the unrotated frame -> (x + dx*c - dy*s, y + dx*s + dy*c)
     const b = sprites.data;
@@ -1064,7 +1068,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE);
     if (written) { // the rest is the sprites' program's
       lightUp(crowd, shaded);
-      gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uZenith, zenith); gl.uniform3fv(crowd.u.uHorizon, horizon); gl.uniform1f(crowd.u.uDown, 1 / screenH);
+      gl.uniform4fv(crowd.u.uPaint, paints); gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uZenith, zenith); gl.uniform3fv(crowd.u.uHorizon, horizon); gl.uniform1f(crowd.u.uDown, 1 / screenH);
       gl.uniform3f(crowd.u.uEye, camX, camY - eyeUp, camZ); gl.uniform2f(crowd.u.uPx, 6 / vw, 6 / vh); gl.uniform2f(crowd.u.uTurn, sin, 1 - cos); gl.uniform1f(crowd.u.uStand, 0); gl.uniform1f(crowd.u.uRoom, 0);
       bindUnit(7, atlasNormals ?? flatTex); gl.activeTexture(gl.TEXTURE0);
       gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);

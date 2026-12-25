@@ -1691,3 +1691,19 @@ test("panel: a vertical piece of the atlas, moved as the city moves what is lift
   const n = frame();
   assert.equal(gl.since(n, "drawElements").length, bound.length, "the marks are forgotten each frame");
 });
+
+test("paint: a painted quad's shade says its colour, 4096 under the rest, which stays", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.setPaints([[1, 0, 0], [0, 0, 1]]);
+  const shade = (angle, s, paint) => { td.quad(1024, 1024, 2, 26, 48, 0, 0, 0.1, 0.1, angle, s, true, paint); return queued(td, gl)[5]; };
+  const back = (code) => { const p = Math.floor((8 - code) / 4096); return [p, code + 4096 * p]; }; // as SPRITE_VERT reads it
+  for (const s of [1, 0.75, 4.5]) assert.deepEqual(back(shade(0, s, 17)), [17, s]);
+  td.setShine(shineImg);
+  for (const s of [1, 0.75, 4.5]) {
+    const [p, rest] = back(shade(Math.PI, s, 17));
+    assert.equal(p, 17);
+    assert.ok(Math.abs(read(rest).shade - s) < 0.01, `${read(rest).shade}`);
+  }
+  assert.deepEqual([...gl.since(0, "uniform4fv").at(-1).args[1]].slice(0, 12), [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1]);
+});
