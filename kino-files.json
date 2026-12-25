@@ -147,8 +147,8 @@
     },
     {
       "path": "game/cops.mjs",
-      "bytes": 7219,
-      "sha256": "776e2998d023e8998fad1d0ec807995f586dc6ea791ad330abe216ff98344ca3"
+      "bytes": 7276,
+      "sha256": "cc266f77e651b13617cdd6ecbfaef90a164a81341535e81865eba5db5f657579"
     },
     {
       "path": "game/crossing.mjs",
@@ -312,8 +312,8 @@
     },
     {
       "path": "game/index.html",
-      "bytes": 21403,
-      "sha256": "b4099f435976c234f76f0d7bd777db42bcfae9e8716d0a48c0e505f174e22426"
+      "bytes": 22601,
+      "sha256": "08e1d08ba363c6ea15db5fa9a73be321f5154d61c98d56bfd901cf3d0cc4e547"
     },
     {
       "path": "game/intro/arriendo.webp",
@@ -607,8 +607,8 @@
     },
     {
       "path": "game/riders.mjs",
-      "bytes": 5004,
-      "sha256": "92030255a23a277a0c69197dfbde17832eeb8f6b6bb4a740bd41f05932e40faf"
+      "bytes": 5049,
+      "sha256": "77e69e0a0035760fe79d8bce4d1f47fb99bceab79653fe1429656d6316a62ea4"
     },
     {
       "path": "game/rounds.mjs",
@@ -862,8 +862,8 @@
     },
     {
       "path": "game/taxi.mjs",
-      "bytes": 20179,
-      "sha256": "10a38f2abccfc732f1d3ff33d69aa04989376ddd21980a780092515f909c7ef8"
+      "bytes": 20234,
+      "sha256": "4e0a6fac7e932ed3255341861606f13167257c465510c15247d887d47dfa5987"
     },
     {
       "path": "game/title-siren.mjs",

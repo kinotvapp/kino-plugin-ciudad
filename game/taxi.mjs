@@ -2,6 +2,7 @@
 // against the clock and pays by how he drove. main.js says the words and plays the sounds its events carry. Times in ms,
 // distances in units; nothing is allocated from one frame to the next.
 import { KIND, POSE, hash, random, walked } from "./citizens.mjs";
+import { PACE as DRIVE } from "./driving.mjs";
 import { toView } from "./fight-hud.mjs";
 import { CORNER } from "./health-hud.mjs";
 import { t } from "./kit/text.mjs";
@@ -24,7 +25,7 @@ const CALLING = { es: "¡Taxi!", en: "Taxi!" }, KNOCKS = { es: "Golpes", en: "Kn
 
 const round500 = (n) => Math.round(n / 500) * 500;
 export const fareOf = (cells) => round500(4000 + 120 * cells);
-const MEAN_SPEED = 80; // u/s a ride is timed at
+const MEAN_SPEED = 80 * DRIVE; // u/s a ride is timed at
 const timeFor = (units) => 15000 + units / MEAN_SPEED * 1000;
 export const timeOf = (cells) => timeFor(cells * 32);
 

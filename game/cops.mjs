@@ -1,11 +1,12 @@
 // The officers' side of a fight with Kino (no DOM, no GL): on guard about him, their blows, and what his do to them.
 // police.mjs holds them and says who fights: here they are only posed and moved. Times in ms, distances in units.
 import { POSE, hash, random, stand } from "./citizens.mjs";
+import { RUN_SPEED } from "./police.mjs";
 import { BODY, GAP, recoil, sideOf, spotBeside, thrust } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT } = POSE;
-const SPEED = 90; // u/s, to their place
+const SPEED = RUN_SPEED * 3 / 4; // u/s, to their place
 const PUNCH_MS = 180, LANDS = 120, REACH = 34, STRIKE = 30, DAMAGE = 12, FIRST_MS = 500, GAP_MS = 2200, GAP_SPREAD = 501, APART_MS = 900;
 const HURT_MS = 200, BLOCKS = [25, 60], BLOCKS_IN_ROW = 2, BLOCK_DAMAGE = 1;
 const JAB = 2 * BODY, RECOIL = 3 * BODY; // as the foe's in fight.mjs

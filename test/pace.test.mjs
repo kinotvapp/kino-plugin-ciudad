@@ -22,6 +22,6 @@ test("his own, the traffic's and the patrols' speeds", () => {
 // Those the modules keep to themselves, as written.
 test("the rest", () => {
   for (const [file, text] of [["driving.mjs", "REVERSE = 80 * PACE"], ["emergency.mjs", "SPEED = 160 * PACE"], ["emergency.mjs", "HURRIED = 180 * PACE"],
-    ["ambulance.mjs", "HOME_SPEED = 110 * DRIVE"], ["transit.mjs", "CRUISE = 170 * PACE"], ["main.js", "FAST = 180 * PACE"]]) assert.ok(readFileSync(new URL(`../game/${file}`, import.meta.url), "utf8").includes(text), `${file}: ${text}`);
+    ["ambulance.mjs", "HOME_SPEED = 110 * DRIVE"], ["transit.mjs", "CRUISE = 170 * PACE"], ["main.js", "FAST = 180 * PACE"], ["taxi.mjs", "MEAN_SPEED = 80 * DRIVE"], ["cops.mjs", "SPEED = RUN_SPEED * 3 / 4"]]) assert.ok(readFileSync(new URL(`../game/${file}`, import.meta.url), "utf8").includes(text), `${file}: ${text}`);
   for (const v of [260, 360, 130]) assert.ok(readFileSync(new URL("../game/driving.mjs", import.meta.url), "utf8").includes(`accel: ${v} * PACE`), `accel ${v}`);
 });
