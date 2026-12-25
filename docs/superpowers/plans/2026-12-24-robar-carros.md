@@ -12,7 +12,7 @@
 
 ## Global constraints
 
-- A car with a driver is offered only while slower than `SLOW_MOST = 25` u/s, and only if `driverOf` knows who drives it (patrol cars, ambulances, busetas and the TransmiKino are never offered).
+- A car with a driver is offered only while slower than `SLOW_MOST = 25` u/s, and only if `driverOf` knows who drives it (ambulances, busetas and the TransmiKino are never offered; police cars: Task 3).
 - The driver decides as today: `energy <= limitOf(id, seed)` runs, else fights. No new dice.
 - "stole_car", the alarm of a parked one and the offence are told as today, once, when he drives off.
 - One button at a time, over the nearest. Its words: es "Robar" / "Subir", en "Steal" / "Get in".
@@ -81,3 +81,28 @@ export function createCarButton({ pointers, onPress, visible, label })  // label
 - [ ] Tests first: `car-button`: "it is where it is put, whole, and off the corners"; "a finger on it presses once and is claimed; beside it, not"; "hidden it hears nothing". Smoke: the tests that look for "wheel" beside a car look for the words; new: "a car waiting at a light: Robar over it, the fist still a fist; its driver out, and off with it".
 - [ ] Run `node --test test/car-button.test.mjs`, then the smoke once (`--max-old-space-size=8192`, 9 GB free).
 - [ ] Commit: `feat: Robar, over the car he can take`
+
+### Task 3: Patrol cars
+
+**Depends on 1 and 2, and on the police's last changes being merged.**
+
+**Files:** modify `game/patrol.mjs`, `game/police.mjs`, `game/taking.mjs`, `game/main.js`, `test/patrol.test.mjs`, `test/police.test.mjs`, `test/taking.test.mjs`, `test/main-smoke.test.mjs`. `carhits.mjs` only if `take()` needs it.
+
+**Interfaces — produces**
+```js
+// patrol.mjs
+empty(car): boolean   // a police car, at rest, whose officers have got out of it: nobody is in it
+raid(car): boolean    // he is at its door and they are in it: both get out, now (police.dismount); false when none can
+taken(car)            // Kino drives it from now on: its unit, or its place among those resting, is given up; the siren stops
+// police.mjs
+report({ what: "patrol_car", p })   // he has driven off in one: MOST of 4 stars and what he had, and a chase at once, seen or not
+```
+
+**Rules**
+- `taking` offers a police car as `rob` in two cases: `patrol.empty(car)`, as an empty one; or one of the traffic with its officers in it, standing (under 25 u/s, `traffic.halt` it), as one with a driver. Never while an officer is at him (his hands are not free, as today).
+- With officers in it: at the door `raid()`; it answers "fight", and the police know: a blow to an officer's worth (3 stars), a chase at once.
+- Driving it: `carhits.take`, `traffic.take`, `patrol.taken`. No driver of a neighbour's, no "stole_car" in anybody's memory.
+- The unit whose car is gone is free again for the next call, as one that left the street.
+
+- [ ] Tests first, one per rule, in each file's own way; in the smoke: "a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more".
+- [ ] Commit: `feat: patrol cars can be stolen`
