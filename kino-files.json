@@ -666,6 +666,11 @@
       "sha256": "dfa26f21f402c9c345e00136f6569ec198089aa587dc9bf8f447864e787f2b76"
     },
     {
+      "path": "game/sprites/map.webp",
+      "bytes": 93454,
+      "sha256": "039e5ce60d558f66612aa70c5c0457b7191ae52c5ff3207e3e7d0057a06078b4"
+    },
+    {
       "path": "game/sprites/people-dye.webp",
       "bytes": 1260444,
       "sha256": "edba1cdd7a4d2c795bda3a70ddd231af3b792c96910151369fa195affea3c8c6"
