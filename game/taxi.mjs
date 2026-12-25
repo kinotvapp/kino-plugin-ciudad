@@ -13,7 +13,7 @@ import { dirIndex } from "./walker.mjs";
 
 const OURS = "taxi";
 const FIRST_CALL = 1500, FIRST_MORE = 2501, NEXT_CALL = 3000, NEXT_MORE = 3001; // the first comes soon, or he thinks nobody wants one
-const AGAIN_MS = 500, PATIENCE_MS = 20000, PASSED_MS = 1500; // AGAIN_MS: nobody to call, look again
+const AGAIN_MS = 500, PATIENCE_MS = 20000, BOARD_MS = 3000, PASSED_MS = 1500; // AGAIN_MS: nobody to call, look again
 const NEAREST = 3, FARTHEST = 9, GIVEN_UP = 12, LEFT_BEHIND = 3, PASSED = 6, AIM_NEAR = 4, AIM_FAR = 8, REACH = 2; // cells; AIM: room to brake; REACH: from the road
 const STILL = 8, BESIDE = 96, PACE = 70, DOOR = 9, AT_DOOR = 6, ARRIVED = 96;
 const SHORT = 40, LONG = 110, HARD = 70, APART_MS = 1000, MOST_KNOCKS = 5;
@@ -146,8 +146,9 @@ export function createTaxi({ citizens, stops, isLane, earn, tell, fits = () => t
       const d = dist(door, p);
       if (d < near) { near = d; tx = door.x; ty = door.y; }
     }
-    if (near === Infinity) { p.pose = POSE.NONE; return; }
-    if (near > AT_DOOR) {
+    const held = ms > BOARD_MS; // a lamp post or another car in between: in all the same, or the ride never begins
+    if (near === Infinity && !held) { p.pose = POSE.NONE; return; }
+    if (near > AT_DOOR && !held) {
       const x = p.x, y = p.y, step = Math.min(near, PACE * dt / 1000);
       p.pose = POSE.NONE; p.dir = dirIndex(tx - x, ty - y);
       citizens.move(p, (tx - x) / near * step, (ty - y) / near * step, true);

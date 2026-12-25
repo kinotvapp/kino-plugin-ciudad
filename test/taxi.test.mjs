@@ -438,16 +438,16 @@ test("no door to stand at while they walk up: the arm comes down and they wait",
   assert.deepEqual([g.taxi.state, p.pose, p.x], ["boarding", POSE.NONE, at(15)]);
 });
 
-test("20 s walking to a car they cannot reach: let go", () => {
+test("something in between on their way to the door: in all the same after 3 s, once it stands", () => {
   const map = kinds(), g = street({ map });
   g.until("hailing");
   const p = g.person();
   map[6 * COLS + 14] = KIND.SOLID;
   g.cab.x = p.x - 40;
-  g.wait(19500);
+  g.wait(2900);
   assert.equal(g.taxi.state, "boarding");
-  g.wait(1000);
-  assert.deepEqual([g.taxi.client, g.citizens.held(p)], [null, false]);
+  g.wait(200);
+  assert.deepEqual([g.taxi.state, g.citizens.held(p)], ["riding", false]);
 });
 
 test("one knock and on time is still a good ride", () => {
