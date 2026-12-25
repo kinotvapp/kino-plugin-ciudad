@@ -89,7 +89,7 @@ test("described in both languages with what they are", () => {
     const { house } = asked[i], spouse = byId.get(p.spouse), where = places.whereIs(house.x, house.y);
     for (const lang of ["es", "en"]) {
       const { card, facts } = describe({ id: p.id, look: p.look }, { who: p, look: LOOKS[p.look], where, doing: "walking", memory: null, people: spouse ? [spouse] : [] }, lang);
-      assert.ok(card[0].startsWith(`${p.first} ${p.last}`) && card.length <= 7 && facts.length <= 1400);
+      assert.ok(card.name === `${p.first} ${p.last.split(" ")[0]}` && card.hearts === 3 && facts.length <= 1400);
       for (const text of [p.job.title, p.story, p.lives.name]) assert.ok(facts.includes(text[lang].replace(/\.$/, "")), `${text[lang]}\n${facts}`);
       if (spouse) assert.ok(facts.includes(`${spouse.first} ${spouse.last}`), facts);
       if (p.pet) assert.ok(facts.includes(p.pet.name), facts); else assert.match(facts, /No tiene mascota|has no pet/);

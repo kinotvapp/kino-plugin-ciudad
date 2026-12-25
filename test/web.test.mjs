@@ -1,7 +1,7 @@
 // The web page: its AI and its films (game/web-ai.mjs and web-films.mjs against docs/web-api.md), and what the browser's `kino` does by itself (game/browser.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createWebAI } from "../game/web-ai.mjs";
 import { createBrowser } from "../game/browser.mjs";
 import { createWebFilms } from "../game/web-films.mjs";
@@ -187,11 +187,18 @@ test("the browser brings the plugins and says whether less should move", () => {
 });
 
 test("the page's name, icon and manifest, all by paths that hold in any folder", () => {
-  const file = (name) => readFileSync(new URL(`../game/${name}`, import.meta.url)), html = file("index.html").toString();
+  const file = (name) => readFileSync(new URL(`../web/${name}`, import.meta.url)), html = readFileSync(new URL("../game/index.html", import.meta.url), "utf8");
   assert.match(html, /<title>Kino Ciudad<\/title>/);
-  for (const has of ['name="description"', 'name="theme-color"', 'property="og:title"', 'property="og:description"', 'property="og:type"', 'rel="icon"', 'href="manifest.json"']) assert.ok(html.includes(has), has);
+  for (const has of ['name="description"', 'name="theme-color"', 'property="og:title"', 'property="og:description"', 'property="og:type"']) assert.ok(html.includes(has), has);
+  assert.doesNotMatch(html, /<link\b/i, "Kino refuses a page with a <link>: they are in web/head.html, put in where the web page is made");
+  for (const has of ['rel="icon"', 'href="/manifest.json"']) assert.ok(file("head.html").toString().includes(has), has);
   assert.doesNotMatch(html, /(href|src)="(\/|https?:)/);
   const m = JSON.parse(file("manifest.json"));
   assert.deepEqual([m.name, m.display, m.orientation, m.start_url], ["Kino Ciudad", "fullscreen", "landscape", "./index.html"]);
   for (const icon of m.icons) assert.equal(`${file(icon.src).readUInt32BE(16)}x${file(icon.src).readUInt32BE(20)}`, icon.sizes); // of the PNG's header
+});
+
+test("Kino takes 200 files a game at most: a few are left", () => {
+  const files = readdirSync(new URL("../game/", import.meta.url), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== "README.md");
+  assert.ok(files.length <= 200, `${files.length} files`);
 });

@@ -1,16 +1,16 @@
-// The card of the person the player taps, on the #ui canvas: their lines above their head, and how they feel.
-import { MOODS } from "./vehicles.mjs";
+// The card of the person the player taps, on the #ui canvas: their face, name, a line under it, how well Kino knows them,
+// what is up with them today, and the button to talk. It floats above their head.
+import { BRIGHT, CHIP, font, goldButton, gradient, GREY_RING, hearts, INK, MOOD_COLOURS, PANEL_END, portrait, round, SOFT, TEXT } from "./ui-look.mjs";
 
+export const GREET = { es: "Saludar", en: "Say hello" }, TALK = { es: "Hablar", en: "Talk" };
 const TAP_MS = 300, TAP_MOVE = 10, OPEN_MS = 6000;
-const MIN_W = 150, MAX_W = 270, PORTRAIT_W = 300, PAD = 8, NAME_H = 17, LINE_H = 14, RADIUS = 8, MARGIN = 6, BEAK = 6;
+const MIN_W = 200, MAX_W = 290, PAD = 10, RADIUS = 12, MARGIN = 6, BEAK = 7;
 const BUTTON_H = 44, SIDE = 20; // thumb high; SIDE: clear of the person beside them
-const SIGN_W = 12, SIGN_H = SIGN_W * 38 / 32, SIGN_ROOM = SIGN_W + 3;
+const FACE_R = 26, HEAD_H = 56, GAP = 10, HEART = 9, DAY_H = 15, DAY_PAD = 6, DOT = 20; // DOT: of the chip, before its text
+const NAME = font(15, true), UNDER = font(12), DAY = font(12), BUTTON = font(14, true);
 // The corners where the thumb walks and where the fist button is (fight-hud.mjs).
 const THUMB = 130, FIST = 76;
 const HUD_W = 172, HUD_H = 28; // the meter and the money, top left (main.js)
-const PANEL = "rgba(16,19,28,0.92)", BORDER = "rgba(255,255,255,0.2)";
-const MOOD_COLOURS = { sad: "#7ab8ff", angry: "#ff6b6b", scared: "#ffe58a", happy: "#d6ee6b" };
-const fontOf = (i) => (i ? "11px sans-serif" : "bold 13px sans-serif");
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -19,16 +19,6 @@ export function cut(ctx, s, max) {
   const chars = Array.from(s);
   while (chars.length && ctx.measureText(`${chars.join("").trimEnd()}…`).width > max) chars.pop();
   return `${chars.join("").trimEnd()}…`;
-}
-
-// "Name Surname Surname, 50 años": the second surname goes before any letter does, and the age never goes.
-function cutName(ctx, s, max) {
-  if (ctx.measureText(s).width <= max) return s;
-  const at = s.lastIndexOf(", ");
-  if (at < 0) return cut(ctx, s, max);
-  const words = s.slice(0, at).split(" "), age = s.slice(at);
-  if (words.length > 2) words.pop();
-  return cut(ctx, words.join(" "), max - ctx.measureText(age).width) + age;
 }
 
 // A line too wide goes on in a second one, from a space; what still does not fit is cut.
@@ -41,24 +31,24 @@ function wrap(ctx, s, max) {
 }
 
 /**
- * personAt(viewX, viewY) -> id or -1; lines(id) -> { card: [name, ...], mood: kind or null }, the mood's line being the second.
- * A tap is a finger that no control registered before this one has claimed. image: sprites/sheet.png, for the mood's sign.
- * action: { label, can(id), run(id) }: a button under the lines while can; its finger is claimed, and the card closes.
+ * personAt(viewX, viewY) -> id or -1; lines(id) -> { card: { name, under, day, hearts }, mood: kind or null }, as people.mjs's card().
+ * A tap is a finger that no control registered before this one has claimed. face(id): their picture, or null for a silhouette.
+ * action: { label(card), can(id), run(id) }: a button under the lines while can; its finger is claimed, and the card closes.
  */
-export function createCard({ pointers, visible = () => true, personAt, lines, onOpen, image, action }) {
+export function createCard({ pointers, visible = () => true, personAt, lines, onOpen, face = () => null, action }) {
   const taps = new Map(); // finger id -> { x, y, at }
   const box = { x: 0, y: 0, w: 0, h: 0 };
-  let id = -1, text = null, shown = null, mood = null, cutAt = 0, placed = false, dirty = false;
+  let id = -1, info = null, shown = null, mood = null, cutAt = 0, placed = false, dirty = false;
   let clock = 0, openFor = 0, px = 0, py = 0, head = 0, kx = -999, ky = -999, able = false;
 
   const close = () => {
     if (id === -1) return;
-    able = false; id = -1; text = shown = null; placed = false; dirty = true; box.w = box.h = 0;
+    able = false; id = -1; info = shown = null; placed = false; dirty = true; box.w = box.h = 0;
   };
   const open = (who) => {
     const got = lines(who);
-    if (!got?.card?.length) return close();
-    id = who; able = !!action?.can(who); text = got.card.slice(); shown = []; mood = got.mood ?? null; cutAt = 0; placed = false; dirty = true; openFor = 0; box.w = box.h = 0;
+    if (!got?.card) return close();
+    id = who; able = !!action?.can(who); info = got.card; shown = {}; mood = got.mood ?? null; cutAt = 0; placed = false; dirty = true; openFor = 0; box.w = box.h = 0;
     onOpen?.(who);
   };
   const tapped = (x, y) => {
@@ -91,18 +81,16 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
   ];
 
   function measure(ctx, max) {
-    let widest = 0;
-    shown.length = 0; // [row, which line of text]
-    for (let i = 0; i < text.length; i++) {
-      const sign = i === 1 && mood ? SIGN_ROOM : 0, room = max - 2 * PAD - sign;
-      ctx.font = fontOf(i);
-      for (const row of i ? wrap(ctx, text[i], room) : [cutName(ctx, text[i], room)]) {
-        shown.push([row, i]);
-        widest = Math.max(widest, ctx.measureText(row).width + sign);
-      }
-    }
-    box.w = clamp(Math.ceil(widest) + 2 * PAD, MIN_W, max);
-    box.h = 2 * PAD + NAME_H + (shown.length - 1) * LINE_H + (able ? BUTTON_H + PAD : 0);
+    const wide = (f, t) => { ctx.font = f; return ctx.measureText(t).width; };
+    const headX = 2 * FACE_R + 4 + GAP, room = max - 2 * PAD - headX;
+    ctx.font = NAME; shown.name = cut(ctx, info.name, room);
+    ctx.font = UNDER; shown.under = info.under ? cut(ctx, info.under, room) : "";
+    ctx.font = DAY; shown.day = info.day ? wrap(ctx, info.day, max - 2 * PAD - DOT - 8) : [];
+    shown.label = able ? action.label(info) : "";
+    const widest = Math.max(headX + Math.max(wide(NAME, shown.name), wide(UNDER, shown.under), 3 * (HEART + 3)),
+      ...shown.day.map((row) => DOT + 8 + wide(DAY, row)), able ? wide(BUTTON, shown.label) + 32 : 0);
+    box.w = clamp(Math.ceil(widest) + 2 * PAD, Math.min(MIN_W, max), max);
+    box.h = 2 * PAD + HEAD_H + (shown.day.length ? 8 + 2 * DAY_PAD + shown.day.length * DAY_H : 0) + (able ? 8 + BUTTON_H : 0);
     cutAt = max;
   }
 
@@ -162,33 +150,30 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       dirty = false;
       if (id === -1 || !placed || !visible()) return;
       ctx.save();
-      const max = Math.min(viewH > viewW ? PORTRAIT_W : MAX_W, viewW - 2 * MARGIN);
+      const max = Math.min(MAX_W, viewW - 2 * MARGIN);
       if (max !== cutAt) measure(ctx, max);
       layout(viewW, viewH);
-      outline(ctx);
-      ctx.fillStyle = PANEL; ctx.fill();
-      ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
+      const { x, y, w, h } = box;
+      ctx.translate(0, 3); outline(ctx); ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fill(); // its shadow, without a blur
+      ctx.translate(0, -3); outline(ctx); ctx.fillStyle = gradient(ctx, y, y + h, 0, "rgba(20,26,43,0.95)", 1, PANEL_END); ctx.fill();
+      portrait(ctx, x + PAD + FACE_R + 2, y + PAD + FACE_R + 2, FACE_R, MOOD_COLOURS[mood] ?? GREY_RING, face(id));
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      let y = box.y + PAD;
-      for (let k = 0; k < shown.length; k++) {
-        const [row, i] = shown[k], lh = i ? LINE_H : NAME_H, felt = i === 1 && mood;
-        let x = box.x + PAD;
-        if (felt && k === 1 && image && MOODS[mood]) {
-          const s = MOODS[mood];
-          ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(image, s.x, s.y, s.w, s.h, x, y + (lh - SIGN_H) / 2, SIGN_W, SIGN_H);
-        }
-        if (felt) x += SIGN_ROOM;
-        ctx.font = fontOf(i);
-        ctx.fillStyle = felt ? MOOD_COLOURS[mood] ?? "#ffffff" : i ? "#d5d9e4" : "#ffffff";
-        ctx.fillText(row, x, y + lh / 2);
-        y += lh;
+      const left = x + PAD + 2 * FACE_R + 4 + GAP, top = y + PAD + (shown.under ? 0 : 7);
+      ctx.font = NAME; ctx.fillStyle = TEXT; ctx.fillText(shown.name, left, top + 11);
+      if (shown.under) { ctx.font = UNDER; ctx.fillStyle = SOFT; ctx.fillText(shown.under, left, top + 29); }
+      hearts(ctx, left, top + (shown.under ? 42 : 25), HEART, info.hearts);
+      if (shown.day.length) {
+        const cy = y + PAD + HEAD_H + 8, ch = 2 * DAY_PAD + shown.day.length * DAY_H;
+        round(ctx, x + PAD, cy, w - 2 * PAD, ch, 7); ctx.fillStyle = CHIP; ctx.fill();
+        ctx.beginPath(); ctx.arc(x + PAD + 10, cy + DAY_PAD + DAY_H / 2, 3, 0, 2 * Math.PI); ctx.fillStyle = MOOD_COLOURS[mood] ?? GREY_RING; ctx.fill();
+        ctx.font = DAY; ctx.fillStyle = BRIGHT;
+        for (let k = 0; k < shown.day.length; k++) ctx.fillText(shown.day[k], x + PAD + DOT, cy + DAY_PAD + (k + 0.5) * DAY_H);
       }
       if (able) {
-        const top = box.y + box.h - PAD - BUTTON_H;
-        ctx.fillStyle = "#2f7de1"; ctx.fillRect(box.x + PAD, top, box.w - 2 * PAD, BUTTON_H);
-        ctx.font = fontOf(0); ctx.textAlign = "center"; ctx.fillStyle = "#ffffff";
-        ctx.fillText(action.label, box.x + box.w / 2, top + BUTTON_H / 2);
+        const by = y + h - PAD - BUTTON_H;
+        goldButton(ctx, x + PAD, by, w - 2 * PAD, BUTTON_H);
+        ctx.font = BUTTON; ctx.textAlign = "center"; ctx.fillStyle = INK;
+        ctx.fillText(shown.label, x + w / 2, by + BUTTON_H / 2);
       }
       ctx.restore();
     },

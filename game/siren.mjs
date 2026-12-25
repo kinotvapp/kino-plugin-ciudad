@@ -55,6 +55,20 @@ export function createSiren(audio, out = audio?.destination, off = () => false) 
       }
     },
     stop,
+    /** Once and by itself, secs long: from afar a little nearer and dying away. Only while the context runs; true when it sounds. */
+    pass(id, { gain, pan, secs }) {
+      if (broken || off() || audio.state !== "running") return false;
+      stop(id);
+      let s;
+      try { s = start(TONES.wail); } catch { broken = true; return false; }
+      on.set(id, s);
+      const t = audio.currentTime, v = gain * MAX, p = s.g.gain;
+      p.setValueAtTime(0, t); p.linearRampToValueAtTime(v / 2, t + secs * 0.25); p.linearRampToValueAtTime(v, t + secs * 0.6); p.linearRampToValueAtTime(0, t + secs);
+      if (s.pan) s.pan.pan.value = pan;
+      s.osc.onended = () => { s.g.disconnect(); if (on.get(id) === s) on.delete(id); };
+      s.osc.stop(t + secs); s.lfo.stop(t + secs);
+      return true;
+    },
     stopAll() { for (const id of on.keys()) stop(id); },
   };
 }

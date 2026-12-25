@@ -1,5 +1,5 @@
 // Builds the shipped sounds (game/sounds) from the originals in tools/sounds. Needs ffmpeg + ffprobe on PATH.
-// Usage: node tools/make_sounds.mjs
+// Usage: node tools/make_sounds.mjs (after tools/make_foley.py, whose sounds it only lists)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
@@ -69,10 +69,10 @@ function twoSteps(x, len) {
   });
 }
 
-function encode(name, src, start, end, kbps, fade = FADE, gain = 1) {
+function encode(name, src, start, end, kbps, fade = FADE, gain = 1, soft = '') {
   const d = end - start, out = p(new URL(name + '.mp3', OUT));
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', start.toFixed(3), '-t', d.toFixed(3), '-i', src,
-    '-af', `volume=${(0.7 * gain).toFixed(4)},afade=t=in:d=${fade},afade=t=out:st=${(d - fade).toFixed(3)}:d=${fade}`,
+    '-af', `${soft}volume=${(0.7 * gain).toFixed(4)},afade=t=in:d=${fade},afade=t=out:st=${(d - fade).toFixed(3)}:d=${fade}`,
     '-ac', '1', '-ar', String(R), '-b:a', kbps + 'k', out]);
 }
 
@@ -87,8 +87,9 @@ for (const [name, file, cap] of [['horn-car', 'compact_car_double_horn.mp3', 99]
   jobs.push([name, s(file), a, Math.min(b, a + cap), 48, name === 'horn-bus' ? 0.15 : FADE]);
 }
 const stepsFile = s('cartoon_concrete_footsteps.mp3');
+const SOFT = 'highpass=f=70,lowpass=f=750:p=2,lowpass=f=1400:p=1,'; // a shoe, not a knock: the recording's click stood out of the street (owner)
 const outRms = (name) => { const y = decode(p(new URL(name + '.mp3', OUT))); return Math.sqrt(y.reduce((t, v) => t + v * v, 0) / y.length); };
-twoSteps(decode(stepsFile), 0.3).forEach(([a, b], i) => jobs.push(['step-' + (i + 1), stepsFile, a, b, 48, FADE, 1]));
+twoSteps(decode(stepsFile), 0.3).forEach(([a, b], i) => jobs.push(['step-' + (i + 1), stepsFile, a, b, 48, FADE, 1, SOFT]));
 for (const j of jobs) encode(...j);
 // both steps get the same RMS, measured on the encoded output (seek and encoder delay shift the window a little)
 for (let pass = 0; pass < 2; pass++) {
@@ -105,7 +106,9 @@ for (let pass = 0; pass < 2; pass++) {
 }
 
 const manifest = [], report = [];
-for (const name of ['passby-car', 'passby-bus', 'horn-car', 'horn-bus', 'horn-moto', 'brake', 'step-1', 'step-2', 'ambience']) {
+for (const name of ['passby-car', 'passby-bus', 'horn-car', 'horn-bus', 'horn-moto', 'brake', 'step-1', 'step-2', 'ambience',
+  // made by make_foley.py, only listed here
+  'punch-1', 'punch-2', 'punch-3', 'kick-1', 'kick-2', 'step-tile-1', 'step-tile-2', 'step-grass-1', 'step-grass-2', 'step-earth-1', 'step-earth-2', 'bird-1', 'bird-2', 'bird-3']) {
   const file = name + '.mp3', path = p(new URL(file, OUT)), x = decode(path);
   const duration = Math.round(x.length / R * 100) / 100, bytes = statSync(path).size;
   let pk = 0, pi = 0, sq = 0;

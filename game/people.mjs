@@ -160,7 +160,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     if (me.spouse !== null) others.add(me.spouse);
     for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
     if (rival >= 0) others.add(rival);
-    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0, uniformed(id)), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse), trust, named }, language);
+    return describe(p, { who: me, look: wornBy(p.look, p.variant ?? 0, uniformed(id)), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse), trust, named }, language);
   }
 
   return {
@@ -239,7 +239,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     knows: (a, b) => neighbours(a).includes(b) || mateOf(a) === b || (workOf(a) !== null && workOf(a) === workOf(b)),
     /** Would they fight now? Kino, if they are angry with him; else anybody, if anger is what shows. */
     angry: (id, by) => (by === "kino" ? !!manners.get(id)?.endsWith("angry") : felt.get(id) === "angry"),
-    /** { card, mood } for card.mjs, or null when they are not there: what Kino has learnt of them, their name too if `named`. */
+    /** { card, mood } for card.mjs (describe()'s), or null when they are not there: what Kino has learnt of them, their name too if `named`. */
     card(id, named = false) {
       const p = find(id);
       if (!p) return null;

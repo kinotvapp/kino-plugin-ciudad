@@ -4,8 +4,7 @@ import { fitScreen, loadAssets, loop } from "./kit/engine.mjs";
 import { loadTiled } from "./kit/tiled.mjs";
 import { pointers, joystick } from "./kit/touch.mjs";
 import { scenes } from "./kit/scenes.mjs";
-import { menu, button, label, toggle } from "./kit/ui.mjs";
-import { t, kinoTheme } from "./kit/text.mjs";
+import { t } from "./kit/text.mjs";
 import { fpsMeter } from "./kit/debug.mjs";
 import { cameraFx } from "./kit/fx.mjs";
 import { chunkSteps } from "./kit/td-mesh.mjs";
@@ -18,7 +17,7 @@ import { BODY } from "./stance.mjs";
 import { easeTo, clampCamera, groundRect, boxRound } from "./kit/td-math.mjs";
 import { paintAtlas, paintNormals } from "./city-art.mjs";
 import { createLoading } from "./loading.mjs";
-import { groundSteps, groundShade } from "./ground.mjs";
+import { groundSteps, groundShade, footingOf } from "./ground.mjs";
 import { cityKinds, createCitizens, POSE, DOORWAY, walkStep } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, frontSigns, pumpCells } from "./shops.mjs";
@@ -54,6 +53,7 @@ import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
+import { createTitleSiren } from "./title-siren.mjs";
 import { createBuzz } from "./buzz.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents, HORN } from "./sound-events.mjs";
@@ -89,10 +89,11 @@ import { createPresence } from "./presence.mjs";
 import { createRoutines } from "./routines.mjs";
 import { createBerths, createBusetas, fleetOf } from "./buseta.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
-import { createCard } from "./card.mjs";
+import { createCard, GREET, TALK } from "./card.mjs";
+import { createFaces } from "./faces.mjs";
 import { drawStars, starsKey } from "./stars-hud.mjs";
 import { PICTURE, billsPicture, createPurse } from "./purse.mjs";
-import { createTalking, HELLO } from "./talking.mjs";
+import { createTalking } from "./talking.mjs";
 import { KINO, createVoices } from "./voice.mjs";
 import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
 import { createFilms } from "./films.mjs";
@@ -139,8 +140,8 @@ const PERSON = 0.9, DOOR_OVER = 1.12, HOUSE_DOOR = 0.72, TOWN_DOOR = 0.58, UPPER
 const LEAN = 12 * BODY, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
-const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", fell: "fall", splash: "splash", block: "bump", stomp: "kick", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
-  metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
+const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", fell: "fall", splash: "splash", block: "bump", stomp: "kick", down: "kick", hurt: "hit", blow: "punch", guard: "bump", over: "kick",
+  metal: "thud", glass: "splash", breakdown: "thud", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
 const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26, BUS_WIDE = 1.1; // for their shadows
 const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower.
@@ -181,16 +182,19 @@ const P = pointers({ target: uiCanvas, toLogical: toUi });
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino, ?light=hour the light alone, ?hour=21 and
 // ?day=3 set the city's clock, which then saves nothing (the app never opens the page with a query).
 const PREVIEW = new URLSearchParams(location.search);
+// index.html's: the presentation and the title; a test without a page has none.
+const intro = globalThis.intro;
 // The cover of index.html is up, with its bar: Kino's own can go.
 kino.app.ready();
 const cover = document.getElementById("cover"), say = (es, en) => t({ es, en });
+const failed = () => say("No se pudo dibujar la ciudad en este aparato.", "The city could not be drawn on this device.");
 // The steps of the start (loading.mjs), each weighed by about what it takes a phone.
 const STEPS = { images: 10, map: 3, atlas: 6, houses: 12, textures: 8, posts: 4, lanes: 4, marks: 4, mesh: 14, town: 12, days: 8, duty: 4, streets: 9, sheets: 2 };
 const go = createLoading(STEPS, { slow: Number(PREVIEW.get("slow")) || 0 });
 const IMAGES = STEPS.images / Object.values(STEPS).reduce((a, b) => a + b);
 // Only what the title and the still city need: the ground's and the people's sheets come with the city (play's load).
 const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "sprites/kino.webp", props: "sprites/props.webp", roofs: "sprites/roofs.webp", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } }, (done, total) => cover?.style.setProperty("--done", IMAGES * done / total))
-  .catch((e) => { cover?.setAttribute("data-failed", say("No se pudo dibujar la ciudad en este aparato.", "The city could not be drawn on this device.")); throw e; });
+  .catch((e) => { cover?.setAttribute("data-failed", failed()); throw e; });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
@@ -199,25 +203,41 @@ const voices = createVoices({ play: (d, o) => sfx.playSamples(d, o) });
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 
-// --- Title: Walk / Exit ---
+// --- Title: index.html's picture, letters and buttons (window.intro); here what they do ---
 const title = (() => {
-  const m = menu({ fit: view, ...(pc && { toLogical: toUi }), style: { ...kinoTheme(), ...(buzz.can && { padding: 8 }) }, gap: buzz.can ? 8 : 12, onBack: pc ? undefined : () => kino.app.exit() }); // a page is left by closing it; closer with one button more, to fit
-  m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
-  m.add(button(t({ es: "Caminar", en: "Walk" }), () => { pc?.walk(); manager.switch("play", null, FADE); }));
-  const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
-  m.add(soundOn);
-  const buzzOn = buzz.can && m.add(toggle(t({ es: "Vibración", en: "Vibration" }), buzz.on, (v) => { buzz.set(v); buzz.feel("punch"); }));
-  if (!pc) m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
-  else m.add(label(t({ es: "Su partida se guarda en este navegador.", en: "Your game is saved in this browser." }), { style: { font: "14px sans-serif" } }));
+  let came = false;
+  const siren = createTitleSiren({ sfx, storage: kino.storage, touched: () => !!intro?.touched });
+  kino.app.onPause?.(() => siren.stop());
+  const walk = () => {
+    if (manager.current !== "title" || manager.busy) return;
+    sfx.unlock(); buzz.feel("punch"); siren.stop(); intro.going(); pc?.walk();
+    manager.switch("play", null, FADE);
+  };
+  // A touch on them is not "Caminar": the siren may take it.
+  const press = (does) => () => { sfx.unlock(); does(); siren.touch(); };
+  intro?.wire({ walk, sound: press(() => sfx.setMuted(!sfx.muted)), buzz: buzz.can ? press(() => { buzz.set(!buzz.on); buzz.feel("punch"); }) : null,
+    saved: pc ? t({ es: "Su partida se guarda en este navegador.", en: "Your game is saved in this browser." }) : "" });
   sfx.ready.catch((e) => console.warn("sound", e));
-  let goal = null; // of the mission he is on, under the name of the game
   return {
-    update: (dt) => {
-      if (play.goal !== goal) { m.items.splice(1, goal ? 1 : 0, ...(play.goal ? [label(t(play.goal))] : [])); goal = play.goal; }
-      soundOn.value = !sfx.muted; if (buzzOn) buzzOn.value = buzz.on; m.update(dt); play.idle();
-    }, // the kit reads the saved mute after the menu is built
-    draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); play.bar(); },
-    input: (e) => m.handle(e),
+    update: () => {
+      play.idle();
+      if (!intro) return;
+      intro.tell({ muted: sfx.muted, buzzing: buzz.on, goal: play.goal ? t(play.goal) : "" });
+      if (!came && !intro.up) { came = true; siren.came(); }
+    },
+    enter() { intro?.enter(); },
+    exit() { siren.stop(); intro?.leave(); },
+    draw() { ctx.clearRect(0, 0, view.viewW, view.viewH); }, // the title is under and over the canvas
+    input: (e) => {
+      if (!intro) return;
+      if (intro.up) { if (!pc && e.type === "down") intro.key(e.key); return; }
+      if (e.type === "down" && e.key === "b") { if (!pc) kino.app.exit(); return; } // a page is left by closing it
+      const touch = e.type === "tap" || e.type === "down";
+      if (!touch) return;
+      if (!intro.shown) intro.reveal(); // the first one only brings the buttons
+      else if (e.type === "down") intro.key(e.key);
+      if (!manager.busy) siren.touch(); // busy: he has set off
+    },
   };
 })();
 
@@ -335,8 +355,14 @@ const play = (() => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
+  // Who is on the card, in the talk or in the police's box, as they are seen in the street.
+  const faces = createFaces();
+  function faceOf(id) {
+    const p = city?.people.find(id);
+    return p ? faces.faceOf(p.look, p.variant ?? 0, { uniform: city.onDuty(id) ? "police" : city.ambulance.crewOnDuty(id) ? "crew" : null }) : null;
+  }
   // The fist button claims its finger before the joystick sees it.
-  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking, named: story.isCast,
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, speaking: voices.talking, named: story.isCast, face: faceOf,
     onSay: (text, id) => { if (id === "kino") kinoSays(text); else speak(text, id, AFTER_KINO, toneOf(id), placeNear); },
     onHush: (id) => { voices.hush(id); voices.hush(KINO.id); } });
   let lift = 0;
@@ -366,8 +392,8 @@ const play = (() => {
     }
     return best;
   }
-  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), image: assets.images.sheet,
-    action: { label: t(HELLO), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
+  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), face: faceOf,
+    action: { label: (c) => t(c.hearts ? TALK : GREET), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;
@@ -459,6 +485,7 @@ const play = (() => {
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
     const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp";
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
+    const footing = footingOf({ cols: map.cols, rows: map.rows, tile: TILE, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r), objects: shown }); // what his feet and a park sound like
     await go.step("posts");
     // The street names' posts last: they keep clear of whatever else would hide them.
     await go.run(postSteps({ objects: shown, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -671,7 +698,7 @@ const play = (() => {
     police = createPolice({ officers: onBeat, summon: presence.summon, citizens, see, money: people.money, station, tell: (what, p, by) => people.tell(what, p, by), patrolSees: (at) => city.patrol.sees(at),
       stop: (p) => { if (fight.foe === p) fight.reset(); brawls.stop(p); }, tile: TILE });
     storage.get(HEAT).then((v) => { if (!police.heat) { police.restore(Number(v)); keptHeat = police.heat; } }, () => {});
-    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, wet: false, car: false, rolling: false, hidden: false, indoors: false, spotted: false, patrolled: false, expected: false }, clock, view: seen, area, cars: traffic.cars };
+    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays, face: faceOf, cash: () => city.purse.balance }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, wet: false, car: false, rolling: false, hidden: false, indoors: false, spotted: false, patrolled: false, expected: false }, clock, view: seen, area, cars: traffic.cars };
     const emergency = createEmergency({ traffic, lanes, signals, isCross: (c, r) => idAt(c, r) === 3, clear: createClear({ lanes, signals, isCross: (c, r) => idAt(c, r) === 3, buses: transit.buses,
       people: { get count() { return citizens.count + (kinoState.alive ? 1 : 0); }, at: (i) => (i < citizens.count ? citizens.at(i) : kinoState) } }) }); // he is on the crosswalks too
     const ambulance = createAmbulance({ citizens, emergency, traffic, car: traffic.cars.find((c) => c.vehicle === AMBULANCE), places, people, cast: story.isCast, hourOf: () => clock.hour, tile: TILE,
@@ -686,6 +713,7 @@ const play = (() => {
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may, there: stalls.there });
     const covered = createCovered(floorsAt, TILE);
     city = { shove, doors, covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, yards, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night, stalls, canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, cops, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city.footing = footing;
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -732,6 +760,7 @@ const play = (() => {
     await go.pause();
     go.end();
     city = made; jumped = true; readyAt = performance.now();
+    faces.load().then(() => { uiDirty = true; }); // behind the walk: until then a silhouette
     // The normal maps come when they come, like the shine: until then all is flat.
     // Decoded off the main thread where it can be, painted a step at a time and uploaded a step a frame (topdown-gl.mjs),
     // or they freeze the game as they arrive.
@@ -940,9 +969,9 @@ const play = (() => {
         fight.reset();
         dropSparks();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
-      sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
+      sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state, city.footing.at(me.x + KINO_BOX / 2, me.y + KINO_BOX / 2), away ? 0 : city.footing.park(me.x + KINO_BOX / 2, me.y + KINO_BOX / 2));
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
-      sfx.ambienceLevel(movies.watching ? 0 : sounds.level);
+      sfx.ambienceLevel(movies.watching ? 0 : sounds.level, movies.watching ? 0 : sounds.park, clock.minuteOfDay);
       // People: Kino stands still for them while knocked back or switched off.
       const moving = alive && knockLeft <= 0 && !dip.sinking, pace = driving.on ? driving.speed : 0;
       kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
@@ -1027,7 +1056,7 @@ const play = (() => {
       city.doors.update(dt, city.citizens, shopping.inside);
       city.hawkers.update(dt, kinoState, cam, shopping.at, canAct() && !talking.on && !driving.on && !ride.busy && !movies.busy && !movies.watching && !taking.busy && !fight.foe && !fight.busy && !fight.bar && city.police.state !== "chase", shopping.busy, talking.id);
       city.company.update(dt, kinoState, canAct() && !talking.on && !movies.busy && !movies.watching && !shopping.busy, !fight.foe && !fight.busy && !fightTalk.showing && !football.showing && !city.hawkers.showing);
-      if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
+      if (football.kick) playAt("thud", football.kickX, football.kickY, football.kick, 1.3);
     },
     draw() {
       const now = performance.now(), elapsed = lastDraw ? now - lastDraw : 0;
@@ -1174,13 +1203,13 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.moving || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
       if (city.pill.dirty || city.address.dirty) uiDirty = true;
       const storyNow = storyOn() ? storyHud.key(tellStory()) : -1;
-      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || card.dirty || talking.dirty || city.policeHud.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow; storyShown = storyNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
@@ -1234,8 +1263,8 @@ const play = (() => {
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
     exit() { uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
-    bar: drawBar,
     get goal() { return story.goal; },
+    get failed() { return !!problem; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
   };
@@ -1535,7 +1564,7 @@ const play = (() => {
     if (canPunch()) pc.tag(ctx, view.viewW - MARGIN, view.viewH - MARGIN, "Space");
     const at = other();
     if (at && at.x >= 0 && !(card.act && at.x === card.act.x && at.y === card.act.y)) pc.tag(ctx, at.x, at.y, "E"); // the card's is no round button
-    if (telling && !talking.on && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
+    if (telling && !talking.on && city.police.state !== "caught" && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
   }
   function drawHud() {
     meter.draw(ctx, 4, 28);
@@ -1576,7 +1605,7 @@ manager.switch(PREVIEW.has("autostart") ? "play" : "title", null, {});
 kino.input.on((e) => manager.input(e));
 const MENU_KEY = { act: "ok", punch: "ok", back: "b" }; // as a TV remote says them
 pc?.onKey((name) => {
-  sfx.unlock(); // a key is a gesture too
+  if (!intro?.up) sfx.unlock(); // a key is a gesture too; the presentation is silent
   if (!(manager.current === "play" && !manager.busy && play.key(name))) manager.input({ type: "down", key: MENU_KEY[name] ?? name });
 });
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
@@ -1584,5 +1613,5 @@ let faded = false;
 loop({
   update: (dt) => { try { manager.update(dt); } catch (e) { report("update", e); } },
   // one more clear after the fade ends: its last frame would stay on #ui, half dark after a slow load
-  draw: () => { try { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); cover?.remove(); } catch (e) { report("draw", e); } },
+  draw: () => { try { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); if (intro) intro.frame(Math.max(IMAGES, go.progress), play.failed && failed()); else cover?.remove(); } catch (e) { report("draw", e); } },
 });
