@@ -57,6 +57,12 @@ export function block(rows) {
   };
 }
 
+/** Moves an arrow of the edge off the minimap's corner, the shorter way. */
+export function offMini(at, viewW) {
+  const left = viewW - MINI - ARROW_R;
+  if (at.x > left && at.y < UNDER) { if (UNDER - at.y < at.x - left) at.y = UNDER; else at.x = left; }
+}
+
 export function createStoryHud({ lang } = {}) {
   const say = (v) => (typeof v === "string" ? v : v ? t(v, lang) : "");
   const titleText = block(2), noteText = block(2);
@@ -72,8 +78,7 @@ export function createStoryHud({ lang } = {}) {
       // Only a mission he has taken on points the way (owner); and not while somebody else's arrow is up: two alike would not be told apart.
       if (!goal || noArrow || guided) { mark.x = mark.y = 0; return; }
       mark.kind = ARROW;
-      const left = w - MINI - ARROW_R; // out of that corner the shorter way; on a platform there is no minimap
-      if (!platform && mark.x > left && mark.y < UNDER) { if (UNDER - mark.y < mark.x - left) mark.y = UNDER; else mark.x = left; }
+      if (!platform) offMini(mark, w); // on one there is no minimap
       if (platform && mark.x > w - LABELS) { // between two labels, left of the buttons
         mark.x = Math.min(mark.x, w - FIST);
         for (let k = 1; k <= 3; k++) { const row = h - CORNER - k * ROW; if (Math.abs(mark.y - row) < LABEL) { mark.y = row + ROW / 2; break; } }

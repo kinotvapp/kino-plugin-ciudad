@@ -382,6 +382,7 @@ const play = (() => {
   function busTalk(dt) {
     const { transit, driving, ride, movies, shopping, taking, fight, police, policeHud } = city;
     byBus.ms += dt; byBus.wait -= dt;
+    if (byBus.cab && !driving.on) byBus.ms = BUS_SHOWN_MS; // out of the taxi it is said of
     let gap = Infinity;
     for (let i = 0; i < transit.buses.length; i++) if (transit.buses[i].placed) gap = Math.min(gap, gapTo(transit.buses[i], kinoState.x, kinoState.y));
     if (gap > BUS_GONE) byBus.come = true;

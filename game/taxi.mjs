@@ -6,7 +6,7 @@ import { toView } from "./fight-hud.mjs";
 import { CORNER } from "./health-hud.mjs";
 import { t } from "./kit/text.mjs";
 import { pesos } from "./prices.mjs";
-import { arrowTo } from "./story-hud.mjs";
+import { arrowTo, offMini } from "./story-hud.mjs";
 import { BODY } from "./stance.mjs";
 import { GOLD, HEART, INK, PANEL_END, SOFT, TEXT, font, glassButton, goldButton, round } from "./ui-look.mjs";
 import { dirIndex } from "./walker.mjs";
@@ -280,6 +280,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     ctx.save();
     if (!seen) { // driven past: at the edge, pointing at them
       arrowTo(p, cam, viewW, viewH, at);
+      offMini(at, viewW);
       ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 3;
       arrow(ctx);
       calling(ctx, Math.max(30, Math.min(viewW - 30, at.x - 36 * Math.cos(at.angle))), Math.max(12, Math.min(viewH - 12, at.y - 28 * Math.sin(at.angle))));
@@ -303,6 +304,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       ctx.beginPath(); ctx.moveTo(at.x, at.y - 18); ctx.lineTo(at.x - 9, at.y - 33); ctx.lineTo(at.x + 9, at.y - 33); ctx.closePath();
       ctx.strokeStyle = INK; ctx.stroke(); ctx.fill();
     } else if (!guided) {
+      offMini(at, viewW);
       if (at.x > x - ARROW_R && at.x < x + w + ARROW_R) at.y = Math.max(at.y, y + PANEL_H + ARROW_R);
       arrow(ctx);
     }
