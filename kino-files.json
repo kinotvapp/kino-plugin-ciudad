@@ -242,8 +242,8 @@
     },
     {
       "path": "game/guide.mjs",
-      "bytes": 14888,
-      "sha256": "6799d0b22751e724574ab215d53b5195cab6d5cf411305e3abbbe178eeba72aa"
+      "bytes": 15548,
+      "sha256": "98580fb9031bd04583a2e0e19cca370ff0c94a7c1c6c54a3dd711d12afe5bbdb"
     },
     {
       "path": "game/habits.mjs",
@@ -452,8 +452,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 132526,
-      "sha256": "861c2e65cedd4c142041a515398dd484b45c061ce5c95cc71b22d6785091eac3"
+      "bytes": 132586,
+      "sha256": "4325b4969885becd2c3b569b23052c8ce43f0cfb021663e0d51d474130a113f6"
     },
     {
       "path": "game/map-marks.mjs",
@@ -467,8 +467,8 @@
     },
     {
       "path": "game/minimap.mjs",
-      "bytes": 10834,
-      "sha256": "7cfc60512590dbe1951319735b650473d439799d609e1fffd223d388dc22d04d"
+      "bytes": 11239,
+      "sha256": "0c2f488e1b55be5eb1b92649fa4685df562e342033a612c01158db5a93167c28"
     },
     {
       "path": "game/money.mjs",

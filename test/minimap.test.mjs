@@ -94,10 +94,12 @@ const led = (over) => guide({ to: { x: 0, y: 0, name: place }, left: 1004, turn:
 test("what the box says: the goal or the name, the metres, the turn, what he carries, that he is there", () => {
   const words = createBoxWords({ lang: "es" }), story = { goal, carrying: thing };
   assert.equal(words(guide(), story, false), null);
-  assert.deepEqual(words(led(), story, false), { lines: ["Droguería"], metres: 90, turn: 1, carrying: null });
-  assert.deepEqual(words(led({ to: { mission: true, name: place } }), story, false), { lines: [goal.es], metres: 90, turn: 1, carrying: "un mercado" });
-  assert.deepEqual(words(led({ to: { mission: true, name: place } }), { goal: null, carrying: null }, false), { lines: ["Droguería"], metres: 90, turn: 1, carrying: null }, "done, and the guide has not heard yet");
-  assert.deepEqual(words(guide(), story, true), { lines: ["Llegó"], metres: null, turn: null, carrying: null });
+  assert.deepEqual(words(led(), story, false), { lines: ["Droguería"], metres: 90, turn: 1, afoot: null, carrying: null });
+  assert.deepEqual(words(led({ to: { mission: true, name: place } }), story, false), { lines: [goal.es], metres: 90, turn: 1, afoot: null, carrying: "un mercado" });
+  assert.deepEqual(words(led({ to: { mission: true, name: place } }), { goal: null, carrying: null }, false), { lines: ["Droguería"], metres: 90, turn: 1, afoot: null, carrying: null }, "done, and the guide has not heard yet");
+  assert.equal(words(led({ afoot: true }), story, false).afoot, "Siga a pie");
+  assert.equal(createBoxWords({ lang: "en" })(led({ afoot: true }), story, false).afoot, "Go on on foot");
+  assert.deepEqual(words(guide(), story, true), { lines: ["Llegó"], metres: null, turn: null, afoot: null, carrying: null });
   assert.deepEqual(createBoxWords({ lang: "en" })(guide(), story, true).lines, ["You have arrived"]);
 });
 
@@ -108,6 +110,21 @@ test("the same destination is translated once, and the box is one object", () =>
   assert.ok(once > 0);
   for (let i = 0; i < 100; i++) assert.equal(words(to, story, false), first);
   assert.equal(asked, once);
+});
+
+test("\"Siga a pie\" on a line of its own, before what he carries, in the box and inside the canvas", () => {
+  for (const [lang, walk] of [["es", "Siga a pie"], ["en", "Go on on foot"]]) {
+    const { mini, of, texts } = setup(), s = state({ box: createBoxWords({ lang })(led({ to: { mission: true, name: place } }), { goal, carrying: thing }, false) });
+    mini.update(0, s);
+    const short = texts().length;
+    mini.update(100, state({ box: createBoxWords({ lang })(led({ to: { mission: true, name: place }, afoot: true }), { goal, carrying: thing }, false) }));
+    const said = of("fillText").slice(short).filter(([, , y]) => y > 110);
+    assert.equal(said.at(-2)[0], walk);
+    assert.ok(said.at(-1)[0].startsWith("Lleva: "), said.at(-1)[0]); // this canvas is in Spanish
+    assert.equal(said.length, 5);
+    assert.ok(said.every(([, , y]) => y + 6 <= 192), "inside the canvas");
+    assert.ok(Math.max(...of("arcTo").map((a) => a[3])) <= 192 + 3, "the glass too; its shadow is 3 under it");
+  }
 });
 
 test("a goal too long for two lines is cut, in both languages, inside the box", () => {

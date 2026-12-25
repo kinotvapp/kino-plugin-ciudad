@@ -6,10 +6,10 @@
 //   layout      view: fitScreen's; dpr: css to device px. Places the canvas as #ui is placed
 //   hit(x, y)   in view units: on the circle or the box under it, while shown
 //   update      now in ms; state { x, y, angle, driving, guide, sites, signs, missions: [{ x, y, main }],
-//                                  box: { lines: [string], metres, turn, carrying } | null, key: string | null }
+//                                  box: { lines: [string], metres, turn, afoot, carrying } | null, key: string | null }
 // metres(units) -> what is left of a way in metres, by tens, never 0: what box.metres takes
-// createBoxWords({ lang }) -> (guide, story, arrived) => state.box: the goal or the name, the metres, the turn and what he carries,
-//   or that he is there. One object, reused: called every frame, it makes nothing while the words are the same
+// createBoxWords({ lang }) -> (guide, story, arrived) => state.box: the goal or the name, the metres, the turn, that he is to go on
+//   on foot and what he carries, or that he is there. One object, reused: called every frame, it makes nothing while the words are the same
 import { TURNED } from "./camera.mjs";
 import { easeTo } from "./kit/td-math.mjs";
 import { t } from "./kit/text.mjs";
@@ -23,21 +23,22 @@ const WALK = 2.6, DRIVE = 1.9; // view units a cell (32 world units), on foot an
 const PX = 6 / 32; // px of the picture a world unit
 const EVERY = 50, ZOOM_MS = 300, GAP = 18, SIGN = 10, RIM = R - 4;
 const GROUND = "#111a30", NAME = font(11, true), SMALL = font(10), METRES = font(11);
-const CARRY = { es: "Lleva: ", en: "Carrying: " }, ARRIVED = { es: "Llegó", en: "You have arrived" };
+const CARRY = { es: "Lleva: ", en: "Carrying: " }, ARRIVED = { es: "Llegó", en: "You have arrived" }, AFOOT = { es: "Siga a pie", en: "Go on on foot" };
 
 export const metres = (units) => Math.max(10, Math.round(units * 3 / 320) * 10); // a cell is 3 m
 
 export function createBoxWords({ lang } = {}) {
-  const box = { lines: [""], metres: null, turn: null, carrying: null };
+  const box = { lines: [""], metres: null, turn: null, afoot: null, carrying: null };
   // t() makes objects: only when the { es, en } it is asked about is another.
   const once = () => { let from = null, said = null; return (source) => { if (source !== from) { from = source; said = source && t(source, lang); } return said; }; };
-  const name = once(), thing = once();
+  const name = once(), thing = once(), walk = once();
   return (guide, story, arrived) => {
     const { to } = guide;
-    if (arrived) { box.lines[0] = name(ARRIVED); box.metres = box.turn = box.carrying = null; return box; }
+    if (arrived) { box.lines[0] = name(ARRIVED); box.metres = box.turn = box.afoot = box.carrying = null; return box; }
     if (!to) return null;
     box.lines[0] = name((to.mission && story.goal) || to.name); // a mission just done: the guide hears of it at its next update
     box.metres = metres(guide.left); box.turn = guide.turn;
+    box.afoot = walk(guide.afoot ? AFOOT : null);
     box.carrying = thing((to.mission && story.carrying) || null);
     return box;
   };
@@ -49,7 +50,7 @@ export function createMinimap({ canvas, lang }) {
   let k = 0, ticked = 0, painted = -Infinity, state = null;
   // What the circle and the box show now.
   const seen = { x: 0, y: 0, angle: 0, k: 0, at: 0, version: 0, route: null, to: null, tx: 0, ty: 0, picture: null, signs: null, key: null, marks: [] };
-  const said = { first: null, second: null, metres: null, carrying: null, turn: null };
+  const said = { first: null, second: null, metres: null, afoot: null, carrying: null, turn: null };
   let fresh = true, freshBox = true;
   let near = null, nearOf = null; // the places that fit, on foot and at the wheel
   const p = { x: 0, y: 0 };
@@ -125,11 +126,11 @@ export function createMinimap({ canvas, lang }) {
   }
 
   function paintBox() {
-    const b = state.box, first = b?.lines[0] ?? null, second = b?.lines[1] ?? null, m = b?.metres ?? null, carrying = b?.carrying ?? null;
+    const b = state.box, first = b?.lines[0] ?? null, second = b?.lines[1] ?? null, m = b?.metres ?? null, afoot = b?.afoot ?? null, carrying = b?.carrying ?? null;
     const turn = b && b.turn !== null ? Math.round(b.turn * 20) / 20 : null;
-    if (!freshBox && first === said.first && second === said.second && m === said.metres && carrying === said.carrying && turn === said.turn) return;
+    if (!freshBox && first === said.first && second === said.second && m === said.metres && afoot === said.afoot && carrying === said.carrying && turn === said.turn) return;
     freshBox = false;
-    said.first = first; said.second = second; said.metres = m; said.carrying = carrying; said.turn = turn;
+    said.first = first; said.second = second; said.metres = m; said.afoot = afoot; said.carrying = carrying; said.turn = turn;
     ctx.clearRect(vw - W, BOX_Y - 1, W, H - BOX_Y + 1);
     boxH = 0;
     if (!b) return;
@@ -137,7 +138,7 @@ export function createMinimap({ canvas, lang }) {
     ctx.save();
     const name = words(ctx, NAME, second === null ? first : `${first} ${second}`, max);
     const extra = carry(ctx, SMALL, carrying ? t(CARRY, lang) + carrying : "", max);
-    boxH = 10 + LINE * name.lines.length + (m === null ? 0 : 15) + 12 * extra.lines.length;
+    boxH = Math.min(H - BOX_Y, 10 + LINE * name.lines.length + (m === null ? 0 : 15) + (afoot ? 12 : 0) + 12 * extra.lines.length); // at its fullest, a unit less under it
     glass(ctx, x, BOX_Y, BOX_W, boxH, 10);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.font = NAME; ctx.fillStyle = TEXT;
@@ -150,6 +151,7 @@ export function createMinimap({ canvas, lang }) {
       y += 15;
     }
     ctx.font = SMALL; ctx.fillStyle = GOLD;
+    if (afoot) { ctx.fillText(afoot, x + PAD, y + 6); y += 12; }
     for (const line of extra.lines) ctx.fillText(line, x + PAD, y + 6);
     ctx.restore();
   }

@@ -4,6 +4,10 @@ import { KIND } from "../game/citizens.mjs";
 import { createGuide, createPaths, wayMarks } from "../game/guide.mjs";
 import { DIR, buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createWays, lawnOf, waitsOf } from "../game/ways.mjs";
+import { entrancesOf } from "../game/entrances.mjs";
+import { sitesOf } from "../game/map-marks.mjs";
+import { createPlaces } from "../game/places.mjs";
+import { metres } from "../game/minimap.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
 const { SOLID, ROAD, WALK, CROSS, WATER } = KIND, T = 32;
@@ -163,10 +167,10 @@ test("nowhere to go from", () => {
 // A paths by hand that counts its questions: the way goes east and then north or south, from where he asks. `slow`: unanswered.
 function fake() {
   const asked = [], paths = {
-    slow: false, none: false, aside: 0,
+    slow: false, none: false, aside: 0, short: 0, // short: how far before the place the way ends
     ask(from, to, driving) {
       asked.push({ x: from.x, y: from.y, tx: to.x, ty: to.y, driving });
-      const y = from.y + paths.aside, a = { x: from.x, y, s: 0 }, b = { x: to.x, y, s: Math.abs(to.x - from.x) }, c = { x: to.x, y: to.y, s: b.s + Math.abs(to.y - y) };
+      const y = from.y + paths.aside, a = { x: from.x, y, s: 0 }, b = { x: to.x, y, s: Math.abs(to.x - from.x) }, c = { x: to.x, y: to.y - paths.short, s: b.s + Math.abs(to.y - paths.short - y) };
       const question = { route: null, run() { if (!paths.slow && !paths.none) question.route = { points: c.s > b.s ? [a, b, c] : [a, b], length: c.s }; return !paths.slow; } };
       return question;
     },
@@ -388,4 +392,67 @@ test("searching: while a question is out, not with its answer, not when there is
   asks[0].done = true; // no way at all
   go();
   assert.deepEqual([guide.searching, guide.route], [false, null]);
+});
+
+// At the wheel the lane may end short of the place.
+test("at the wheel, a way that ends short: what is left counts the rest, and near its end he is to go on on foot", () => {
+  const { guide, me, paths, go } = setup();
+  paths.short = 300; // the way: 1000 east, 300 south; the place 300 further south
+  me.driving = true;
+  guide.set(place(2000, 1600));
+  go();
+  assert.deepEqual([guide.left, guide.turn, guide.afoot], [1600, Math.PI, false], "what is left counts the rest; the first stretch turns as ever");
+  for (const x of [1500, 2000]) { me.x = x; go(); }
+  me.y = 1203; go();
+  assert.deepEqual([guide.left, guide.turn, guide.afoot], [397, Math.PI, false], "97 of the way left");
+  me.y = 1204; go();
+  assert.deepEqual([guide.left, guide.afoot], [396, true], "96 left");
+  me.y = 1350;
+  assert.equal(go(), null);
+  assert.deepEqual([guide.left, guide.afoot], [300, true], "past the end");
+  guide.set(place(2000, 1600));
+  assert.equal(guide.afoot, false, "until a new way is asked");
+});
+
+test("on the last stretch the turn is from the way's end to the place", () => {
+  const me = { ...START, angle: 0, driving: true, away: false };
+  const paths = { ask: () => ({ route: { points: [{ ...START, s: 0 }, { x: 2000, y: 1000, s: 1000 }], length: 1000 }, run: () => true }) }; // east
+  const short = createGuide({ paths });
+  short.set(place(2000, 1400));
+  short.update(100, me, null);
+  assert.deepEqual([short.turn, short.left, short.afoot], [Math.PI, 1400, false]);
+});
+
+test("no rest to walk on foot, nor where the way ends at the place", () => {
+  const { guide, me, paths, go } = setup();
+  paths.short = 300;
+  guide.set(place(2000, 1600));
+  go();
+  assert.deepEqual([guide.left, guide.afoot], [1300, false], "on foot");
+  paths.short = 160;
+  me.driving = true;
+  go();
+  assert.deepEqual([guide.left, guide.afoot], [1440, false], "160 short is there");
+});
+
+test("to the Plaza de Bolívar by car: the lane ends short of it, and on foot the way goes on to it", () => {
+  const e = entrancesOf(map, kinds), places = createPlaces({ ...map, objects: e.objects }, { kinds, entrances: e.at });
+  const plaza = sitesOf({ places, objects: map.objects }).find((s) => s.name.es === "Plaza de Bolívar");
+  const guide = createGuide({ paths }), me = { ...mid(230, 66), angle: Math.PI, driving: true, away: false };
+  const go = () => guide.update(100, me, null);
+  // along the way, a little each update
+  const follow = () => { const { route } = guide; for (let s = 0; ; s += 2 * T) { guide.along(Math.min(s, route.length), me); const said = go(); if (said || s >= route.length) return said; } };
+  guide.set(plaza);
+  while (!guide.route) go();
+  const { route } = guide, end = route.points.at(-1), missing = Math.hypot(plaza.x - end.x, plaza.y - end.y);
+  assert.ok(missing > 160, `${missing}`);
+  assert.equal(follow(), null, "there is not said");
+  assert.equal(guide.route, route);
+  assert.equal(metres(guide.left), metres(missing));
+  assert.equal(guide.afoot, true);
+  me.driving = false;
+  go();
+  assert.equal(guide.afoot, false);
+  while (!guide.route) go();
+  assert.equal(follow(), "there");
 });

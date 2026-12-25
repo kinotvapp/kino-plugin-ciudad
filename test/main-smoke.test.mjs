@@ -2587,6 +2587,12 @@ test("the minimap: the arrow to don Carlos from the start, the way once the erra
   }
   step(90);
   assert.ok(arrows()[0] > 0, "the arrows do not come back");
+  // The arrows on the edge painted over some frames, with #ui painted again.
+  const onEdge = () => { let n = 0; ui.moveTo = (x, y) => { if (x === 14 && y === 0) n++; }; for (const f of changed) f(kino.device); step(3); delete ui.moveTo; return n; };
+  assert.equal(onEdge(), 0, "an arrow on the edge with a way on the ground");
+  Object.defineProperty(__g.guide, "afoot", { get: () => true, set: noop, configurable: true }); // to be walked from here: it points at her again
+  assert.ok(onEdge() > 0, "no arrow on the edge while he is to go on on foot");
+  delete __g.guide.afoot;
   const at = city.transit.stops.find((s) => s.name === "Calle 16");
   put(at.x, at.y);
   step(3);
@@ -2800,6 +2806,7 @@ test("the map: the stick let go while it was open counts for nothing; held on, h
 
 test("the map: it does not open fainted, in a talk, indoors, on a platform nor over a panel", async () => {
   await fresh();
+  assert.equal(city.ride.aboard, false); // so ride.busy, faked here, is the stations' panel or a fast travel
   for (const [who, key] of [[__g.talking, "on"], [city, "indoors"], [city.ride, "platform"], [city.ride, "busy"], [city.shopping, "busy"], [city.movies, "busy"]]) {
     const own = Object.getOwnPropertyDescriptor(who, key);
     Object.defineProperty(who, key, { get: () => true, set: noop, configurable: true });
@@ -2819,6 +2826,31 @@ test("the map: it does not open fainted, in a talk, indoors, on a platform nor o
   step(2);
   tapAt(...MINI);
   assert.equal(__g.cityMap.on, false, "fainted");
+});
+
+test("the map: it opens on the bus, which waits, and then goes on", async () => {
+  await fresh();
+  const { ride, transit } = city, at = transit.stops.find((s) => s.name === "Calle 16"), x = __g.view.viewW - 46, travelY = __g.view.viewH - 46 - 76;
+  city.people.money.wallet.earn(10000);
+  put(at.x, at.y);
+  step(2);
+  assert.ok(until(() => transit.openAt(at, 0) ?? transit.openAt(at, 1), 9000), "no bus comes");
+  step();
+  tapAt(x, travelY - (transit.openAt(at, 0) ? 152 : 76));
+  step(2);
+  assert.ok(ride.aboard && ride.busy);
+  const bus = transit.buses.find((b) => b.x === centre().x && b.y === centre().y);
+  assert.ok(until(() => !bus.doors, 3000));
+  step(60);
+  assert.equal(els.mini.style.display, "block");
+  openMap();
+  const was = [bus.x, bus.y];
+  step(120);
+  assert.deepEqual([bus.x, bus.y], was, "the bus goes on under the map");
+  closeMap();
+  assert.ok(until(() => bus.x !== was[0] || bus.y !== was[1], 3000), "the ride does not go on");
+  assert.ok(ride.aboard);
+  ride.close();
 });
 
 test("the map: Llévame leads there with the box and the arrows, arriving ends it, Quitar gives the mission's way back; no arrows when caught; a turned device", async () => {

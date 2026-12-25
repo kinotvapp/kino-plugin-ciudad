@@ -363,7 +363,7 @@ const play = (() => {
   P.onUp((q) => cityMap?.up(q.id, q.cancelled));
   pc?.onWheel((dy, x, y) => manager.current === "play" && !!cityMap?.wheel(dy, (x * dpr() - view.offsetX) / view.scale, (y * dpr() - view.offsetY) / view.scale)); // x, y: of the page already
   function openMap() {
-    if (!cityMap || !live || manager.busy || !miniOn() || city.ride.busy || city.movies.busy || city.shopping.busy) return false;
+    if (!cityMap || !live || manager.busy || !miniOn() || (city.ride.busy && !city.ride.aboard) || city.movies.busy || city.shopping.busy) return false; // on a bus it opens
     voices.hushAll(); sfx.stopAll(); mini.show(false);
     cityMap.open({ x: city.me.x + KINO_BOX / 2, y: city.me.y + KINO_BOX / 2, angle: going.angle, driving: city.driving.on }, missionsNow(), pc?.kind === "keys");
     return true;
@@ -1321,7 +1321,7 @@ const play = (() => {
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
   function tellStory() {
     const to = story.target;
-    told.guided = !!(guide.route || guide.searching) && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
+    told.guided = !!(guide.route || guide.searching) && !guide.afoot && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
     if (!to) return told;
     const at = needed?.id === to.id ? needed : to;
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;
