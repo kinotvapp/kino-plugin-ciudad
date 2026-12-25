@@ -22,7 +22,7 @@ import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { hourOf } from "./movies.mjs";
 import { PRICES, isOpen, pesos, priceOf, spansOf } from "./prices.mjs";
-import { BAD, GOLD, GREY_RING, SOFT, TEXT, UP, dimmed, font, glass, itemCard, pill, portrait, priceButton, roundButton, round, shownPicture } from "./ui-look.mjs";
+import { BAD, GOLD, GREY_RING, SOFT, TEXT, UP, dimmed, font, glass, itemCard, pill, portrait, priceButton, roundButton, round, shownPicture, label as words, orb } from "./ui-look.mjs";
 import { CATALOG } from "./wardrobe.mjs";
 import { BORDER, DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
 
@@ -31,7 +31,7 @@ const FADE_MS = 250, SAY_MS = 2000, AGAIN_MS = 500, SPENT = 30 * 1000, RESTS = 4
 const HUNGRY = 0.7, FULL = 1 / 3; // over HUNGRY he hits less hard (needs.mjs)
 const WIDTH = 580, PINK = "#ff8a8a"; // WIDTH: of the colours' screen
 const ROW = 36; // of the colours' screen
-const SHOP_W = 620, LEAST_W = 400, CARD_W = 134, SOLE_W = 150, NARROWEST = 100, GAP = 8, PAD = 16, SOON = 60; // of the panel and its cards; SOON: game minutes before closing when the hours are told
+const SHOP_W = 620, LEAST_W = 400, CARD_W = 134, SOLE_W = 150, NARROWEST = 100, GAP = 8, PAD = 16, SOON = 60, INK = "#10182a"; // INK: what is cut into the white drawing of the round button; SOON: game minutes before closing when the hours are told
 const OFF_NAME = "rgba(255,255,255,0.45)", BARS = [["#ff5a5a", "#ff8a4d"], ["#ffb02e", "#ffd34d"], ["#5fe07f", "#b6f06a"]];
 const OPEN = 0, CLOSED = 1, NOBODY = 2;
 const CELL = 50, VIEW_W = 176, ACT_W = 140; // of the colours' screen: a swatch, Kino's column, its button
@@ -243,31 +243,28 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   function icon(ctx, kind, x, y) {
     if (kind === "gym") { // a dumbbell
       plate(ctx, x - 12, y - 2, 24, 4, 1, "#fff");
-      for (const s of [-1, 1]) { plate(ctx, x + s * 11 - 3, y - 11, 6, 22, 2, RED); plate(ctx, x + s * 17 - 2, y - 7, 4, 14, 2, "#fff"); }
+      for (const s of [-1, 1]) { plate(ctx, x + s * 11 - 3, y - 11, 6, 22, 2, "#fff"); plate(ctx, x + s * 17 - 2, y - 7, 4, 14, 2, "#fff"); }
     } else if (kind === "banco") { // a coin
-      ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.fillStyle = YELLOW; ctx.fill();
-      ctx.font = "bold 18px sans-serif"; text(ctx, "$", x, y + 1, DARK, "center");
+      ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.fillStyle = "#fff"; ctx.fill();
+      ctx.font = "bold 18px sans-serif"; text(ctx, "$", x, y + 1, INK, "center");
     } else if (kind === "library" || kind === "iglesia") { // an open book
-      plate(ctx, x - 18, y - 11, 36, 24, 3, RED); plate(ctx, x - 15, y - 13, 14, 23, 2, "#fff"); plate(ctx, x + 1, y - 13, 14, 23, 2, "#fff");
-      for (const u of [x - 12, x + 4]) for (let k = 0; k < 3; k++) plate(ctx, u, y - 8 + 5 * k, 8, 2, 1, GREY);
+      plate(ctx, x - 18, y - 11, 36, 24, 3, "#fff"); plate(ctx, x - 15, y - 13, 14, 23, 2, "#fff"); plate(ctx, x + 1, y - 13, 14, 23, 2, "#fff");
+      plate(ctx, x - 1, y - 13, 2, 24, 1, INK);
+      for (const u of [x - 12, x + 4]) for (let k = 0; k < 3; k++) plate(ctx, u, y - 8 + 5 * k, 8, 2, 1, INK);
     } else { // a basket
       ctx.beginPath(); ctx.arc(x, y - 3, 11, Math.PI, 2 * Math.PI); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x - 16, y); ctx.lineTo(x + 16, y); ctx.lineTo(x + 11, y + 16); ctx.lineTo(x - 11, y + 16); ctx.closePath(); ctx.fillStyle = YELLOW; ctx.fill();
-      for (const u of [-6, 0, 6]) line(ctx, [x + u, y + 4, x + u * 0.8, y + 13], DARK, 2);
+      ctx.beginPath(); ctx.moveTo(x - 16, y); ctx.lineTo(x + 16, y); ctx.lineTo(x + 11, y + 16); ctx.lineTo(x - 11, y + 16); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
+      for (const u of [-6, 0, 6]) line(ctx, [x + u, y + 4, x + u * 0.8, y + 13], INK, 2);
       plate(ctx, x - 18, y - 4, 36, 5, 2, "#fff");
     }
   }
   function button(ctx) {
-    const x = atX(), y = atY(), label = say ?? spot.label;
+    const x = atX(), y = atY() + (held ? 1.5 : 0);
     ctx.globalAlpha = held ? 1 : 0.85;
-    ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = held ? RED : DARK; ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+    orb(ctx, x, y, R, true);
     shrunk(ctx, x, y, () => icon(ctx, spot.place.kind, x, y));
+    words(ctx, x - R - 6, y, say ?? spot.label, say && bad ? PINK : "#fff");
     ctx.globalAlpha = 1;
-    ctx.font = FONT;
-    const w = ctx.measureText(label).width + 20, right = x - R - 6;
-    plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
-    text(ctx, label, right - 10, y + 1, say && bad ? PINK : "#fff", "right");
   }
 
   // Its head: the seller's face when somebody attends, the place's name, what he has and the cross.
