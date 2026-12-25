@@ -77,7 +77,7 @@ import { createDip } from "./water.mjs";
 import { createPolice } from "./police.mjs";
 import { createCops } from "./cops.mjs";
 import { createPoliceHud } from "./police-hud.mjs";
-import { createPlaces } from "./places.mjs";
+import { ZONES, createPlaces } from "./places.mjs";
 import { entrancesOf, movedDoors } from "./entrances.mjs";
 import { createYards } from "./yards.mjs";
 import { HAS } from "./identity-data.mjs";
@@ -124,8 +124,9 @@ import { createScript } from "./script.mjs";
 import { pesos, PRICES } from "./prices.mjs";
 import { WORK, createTaxi, stopsOf as cabStops } from "./taxi.mjs";
 import { createGuide, createPaths, wayMarks } from "./guide.mjs";
-import { ARROW, arrowGlow, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
+import { ARROW, ARROW_ALPHA, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
 import { createBoxWords, createMinimap } from "./minimap.mjs";
+import { createCityMap } from "./city-map.mjs";
 import { CAST } from "./story-data.mjs";
 
 // Kino's WebView always provides `kino`; a browser does not, and there browser.mjs stands in for it and for what the app does by itself.
@@ -283,7 +284,7 @@ const play = (() => {
     return createImageBitmap(await got.blob(), options);
   };
   // A context restore that fails leaves the renderer dead: show the same message as a failed start.
-  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; sfx.ambience(false); } });
+  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; cityMap?.close(); sfx.ambience(false); } }); // a map over a broken city would hold the taps unseen
   // The city's clock (not city.clock, the lights'): it moves with play, and memories run on it.
   const timed = PREVIEW.has("hour") || PREVIEW.has("day");
   // Such a preview keeps nothing: neither the hour, nor what is remembered, nor who drowned.
@@ -298,6 +299,8 @@ const play = (() => {
   // The way to where he wants to go (guide.mjs), what the maps mark (map-marks.mjs) and the minimap top right. What it is told, reused.
   let guide = null, sites = [], signs = null, arrived = 0; // arrived: ms left of saying he is there
   let errand = null; // the guide's, while somebody rides his taxi
+  let cityMap = null; // the full screen one (city-map.mjs): while it is on the city waits
+  let zones = null, shutAt = -Infinity; // places.mjs's, for the neighbourhood of a mission's step; when the map was last closed
   const arrows = Array.from({ length: 14 }, () => ({ x: 0, y: 0, angle: 0 })); // of the way on the ground (wayMarks)
   const mini = createMinimap({ canvas: document.getElementById("mini"), lang: kino.device.lang });
   const going = { x: 0, y: 0, angle: 0, driving: false, away: false }, sought = { id: "", x: 0, y: 0, name: null };
@@ -354,7 +357,7 @@ const play = (() => {
   const scares = [], place = { pan0: 0, pan1: 0, gain: 1 }, barAt = { x: 0, y: 0 }, wings = createFlap();
   // Whoever has this to do does not shout a goal.
   const busy = (p) => p.pose !== POSE.NONE || p.out > 0 || p.sink > 0 || p.move === DOORWAY || p.by === "talk" || p.id === talking.id || p === city.fight.foe || city.brawls.against(p.id) >= 0;
-  kino.app.onResume?.(() => scaler.hold());
+  kino.app.onResume?.(() => { scaler.hold(); if (cityMap) cityMap.dirty = true; mini.layout(view, dpr()); }); // Android may drop the 2D canvases in a pause
   // Who speaks is heard from where they are, as the street sounds are; a talk, never faint. One object, reused: voices.mjs only reads it.
   const mouth = { pan: 0, gain: 1 };
   function hearAt(id, least) {
@@ -413,8 +416,22 @@ const play = (() => {
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
   P.onDown((q) => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
+    if (cityMap?.on) { cityMap.down(q.x, q.y, q.id); q.claimed = true; mapClosed(); return; } // every finger is the map's
+    if (!card.covers(q.x, q.y) && mini.hit(q.x, q.y) && openMap()) { q.claimed = true; return; } // the card is drawn over the minimap
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
+  P.onMove((q) => cityMap?.move(q.x, q.y, q.id));
+  P.onUp((q) => cityMap?.up(q.id, q.cancelled));
+  pc?.onWheel((dy, x, y) => manager.current === "play" && !!cityMap?.wheel(dy, (x * dpr() - view.offsetX) / view.scale, (y * dpr() - view.offsetY) / view.scale)); // x, y: of the page already
+  function openMap() {
+    if (performance.now() - shutAt < 300) return false; // the × lies over the minimap: a double tap
+    if (!cityMap || !live || manager.busy || !miniOn() || (city.ride.busy && !city.ride.aboard) || city.movies.busy || city.shopping.busy) return false; // on a bus it opens
+    voices.hushAll(); sfx.stopAll(); mini.show(false);
+    cityMap.open({ x: city.me.x + KINO_BOX / 2, y: city.me.y + KINO_BOX / 2, angle: going.angle, driving: city.driving.on }, missionsNow(), pc?.kind === "keys");
+    return true;
+  }
+  // After whatever may have closed it: #ui holds the map still.
+  function mapClosed() { if (!cityMap.on) { shutAt = performance.now(); uiDirty = true; scaler.hold(); } }
   // Who is on the card, in the talk or in the police's box, as they are seen in the street.
   const faces = createFaces();
   function faceOf(id) {
@@ -467,7 +484,7 @@ const play = (() => {
     }
     return best;
   }
-  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), face: faceOf,
+  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted() && !cityMap?.on, face: faceOf,
     action: { label: (c) => t(c.hearts ? TALK : GREET), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
@@ -492,8 +509,8 @@ const play = (() => {
 
   // The screen has more pixels than the page: up to twice as many a side are drawn, fewer on a slow device.
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
-  kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); mini.layout(view, dpr()); uiDirty = true; refill = true; stillAt = -Infinity; });
-  pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); mini.layout(view, dpr()); uiDirty = true; stillAt = -Infinity; }); // fingers or keys: only the UI
+  kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); mini.layout(view, dpr()); uiDirty = true; refill = true; stillAt = -Infinity; if (cityMap) cityMap.dirty = true; });
+  pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); mini.layout(view, dpr()); uiDirty = true; stillAt = -Infinity; if (cityMap) cityMap.dirty = true; }); // fingers or keys: only the UI
   // E is for the other button: the round one by the corner has Space, and is E's too only when there is no other.
   const other = () => city.ride.act ?? city.movies.act ?? city.shopping.act ?? card.act;
   const moment = () => other() ?? (sirenShown() ? { go: toggleSiren } : workShown() ? { go: toggleWork } : canPunch() && city.driving.on ? { go: press } : carShown() ? { go: take } : null);
@@ -695,7 +712,10 @@ const play = (() => {
     paths.snap(me.x, me.y); // its one flood of the city, here rather than at the first way asked for
     guide = createGuide({ paths });
     sites = sitesOf({ places, objects: map.objects });
+    zones = places;
+    await go.pause(); // signPictures reads the atlas's canvas back
     signs = signPictures({ canvas: atlasCanvas, atlas, make: () => document.createElement("canvas") }); // the atlas's cells are painted by now
+    cityMap = createCityMap({ sites, signs, zones: ZONES, places, paths, guide, cols, rows, lang: kino.device.lang });
     await go.pause();
     // Under a car or in the water a ball goes back to its spot.
     const spot = { x: 0, y: 0, w: 6, h: 6 }, lost = (x, y) => {
@@ -857,7 +877,7 @@ const play = (() => {
     await go.pause();
     go.end();
     city = made; jumped = true; readyAt = performance.now();
-    picture("sprites/map.webp", { premultiplyAlpha: "premultiply" }).then((image) => { mini.picture = image; }, (e) => report("map", e));
+    picture("sprites/map.webp", { premultiplyAlpha: "premultiply" }).then((image) => { mini.picture = cityMap.picture = image; }, (e) => report("map", e));
     faces.load().then(() => { uiDirty = true; }); // behind the walk: until then a silhouette
     // The normal maps come when they come, like the shine: until then all is flat.
     // Decoded off the main thread where it can be, painted a step at a time and uploaded a step a frame (topdown-gl.mjs),
@@ -930,6 +950,7 @@ const play = (() => {
     update(dt) {
       if (!city || live && !shown) return; // one update before the first picture: the loop catching up would stack them in one frame
       if (!live) { live = true; uiDirty = true; lastKey = null; scaler.hold(); performance.mark?.("city:alive"); }
+      if (cityMap?.on) { cityMap.update(dt, pc?.push() ?? null); saveAll(); return; } // the world stands still
       city.clock += dt;
       clock.advance(talking.on || city.movies.watching || halted() ? 0 : dt); // a minute of talk would be an hour
       card.update(dt);
@@ -1170,6 +1191,8 @@ const play = (() => {
     },
     draw() {
       const now = performance.now(), elapsed = lastDraw ? now - lastDraw : 0;
+      // The map is all there is, painted when something of it changed; the city's picture stays as it was, and its time is not counted.
+      if (cityMap?.on && !problem) { lastDraw = 0; mini.show(false); cityMap.draw(ctx, view.viewW, view.viewH, dpr() / view.scale); return; }
       if (lastDraw && live) frameTiming(elapsed); // a city still being made is not render load
       lastDraw = now;
       voices.update(elapsed); // once a frame, not once a step: a syllable a frame at most; also while a talk or a catch holds the world
@@ -1217,13 +1240,11 @@ const play = (() => {
       city.doors.under(gl);
       const glow = hour >= 18 || hour < 6 ? 1.5 : 1; // what is brighter than the hour leaves it
       city.purse.ground(gl, glow);
-      const wide = city.driving.on ? 22 : 13, shine = arrowGlow(hour);
-      // z 1.25: under the bars of the lights (1.5), over the contact shadows (1)
-      for (let i = 0, n = wayMarks(guide, city.driving.on, arrows); i < n && room > 0; i++) {
+      const wide = city.driving.on ? 22 : 13;
+      // Blended among the shadows, so over the bars of the lights; those queued after lie over them. Not of the sprites' room.
+      for (let i = 0, n = halted() ? 0 : wayMarks(guide, city.driving.on, arrows); i < n; i++) {
         const m = arrows[i];
-        if (!inView(m, cam, BIRD_MARGIN)) continue;
-        gl.quad(m.x, m.y, 1.25, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, shine);
-        room--;
+        if (inView(m, cam, BIRD_MARGIN)) gl.mark(m.x, m.y, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, ARROW_ALPHA);
       }
       const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
@@ -1379,6 +1400,8 @@ const play = (() => {
     // A key of a computer; true when it was for the walk, else it is a menu's (or Back).
     key(name) {
       if (!city || !live) return false;
+      if (cityMap?.on) { cityMap.key(name); mapClosed(); return true; }
+      if (name === "map") return openMap();
       if (name === "back") return city.ride.back(); // the stations' list, which the back of a remote does not shut
       if (name === "punch" || name === "act") {
         if (talking.on) talking.key(-1);
@@ -1392,13 +1415,14 @@ const play = (() => {
       else if (!city.shopping.option(name - 1) && !city.movies.option(name - 1)) city.ride.option(name - 1);
       return true;
     },
-    input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
-    exit() { mini.show(false); uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    input(e) {
+      if (e.type !== "down" || e.key !== "b") return;
+      if (cityMap?.on) { cityMap.key("back"); mapClosed(); }
+      else talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE);
+    },
+    exit() { cityMap?.close(); mini.show(false); uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
     get goal() { return story.goal; },
-    // For the map: the way, what it marks, whether the minimap may be there and the missions to show.
-    get guide() { return guide; }, get sites() { return sites; }, get signs() { return signs; },
-    miniOn, missionsNow,
     get failed() { return !!problem; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
@@ -1411,9 +1435,9 @@ const play = (() => {
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
   function tellStory() {
     const to = story.target;
-    told.guided = !!(guide.route || guide.searching) && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark; told.noArrow = city.taxi.points(cam, view.viewW, view.viewH);
+    told.guided = !!(guide.route || guide.searching) && !(guide.afoot && guide.to.mission) && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark; told.noArrow = city.taxi.points(cam, view.viewW, view.viewH);
     if (!to) return told;
-    const at = needed?.id === to.id ? needed : to;
+    const at = standsAt(to);
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;
     if (at === needed) { toView(at.x, at.y, cam, view.viewW, view.viewH, at2, KINO_SIZE / 2); told.headY = at2.y; }
     return told;
@@ -1423,15 +1447,18 @@ const play = (() => {
     const m = story.mission, to = story.target;
     if (!m || !to) return null;
     if (soughtOf !== m || soughtStep !== story.step) { soughtOf = m; soughtStep = story.step; sought.id = `${m.id}.${story.step}`; sought.name = m.name; }
-    const at = needed?.id === to.id ? needed : to;
+    const at = standsAt(to);
     sought.x = at.x; sought.y = at.y;
     return sought;
   }
+  // Where the target is: they themselves once they are in the streets.
+  function standsAt(to) { return needed?.id === to.id ? needed : to; }
   function missionsNow() {
     const to = story.target, m = story.mission, o = story.offered;
     if (!to || !(m || o)) return [];
-    const at = needed?.id === to.id ? needed : to, giver = m ? CAST[m.giver] : Object.values(CAST).find((q) => q.id === o.who);
-    return [{ id: (m ?? o).id, name: (m ?? o).name, who: giver.name, x: at.x, y: at.y, main: true, active: !!m }];
+    // who: the person of the step under way, or its neighbourhood when it is a place; of an offer, who makes it
+    const at = standsAt(to), who = m && !to.person ? zones.zoneAt(to.x, to.y).name : Object.values(CAST).find((q) => q.id === (m ? to.id : o.who)).name;
+    return [{ id: (m ?? o).id, name: (m ?? o).name, who, x: at.x, y: at.y, main: true, active: !!m }];
   }
   function miniOn() { return canAct() && !talking.on && !city.indoors && !city.movies.watching && !city.ride.platform; }
   function drawMini(now) {
@@ -1440,13 +1467,13 @@ const play = (() => {
     if (!on) return;
     const to = story.target, n = to ? 1 : 0;
     if (to) {
-      const at = needed?.id === to.id ? needed : to;
+      const at = standsAt(to);
       marked.x = at.x; marked.y = at.y;
     }
     if (miniState.missions.length !== n) { if (n) miniState.missions[0] = marked; else miniState.missions.length = 0; }
     miniState.box = boxWords(guide, story, arrived > 0);
     miniState.x = city.me.x + KINO_BOX / 2; miniState.y = city.me.y + KINO_BOX / 2; miniState.angle = going.angle; miniState.driving = city.driving.on;
-    miniState.guide = guide; miniState.sites = sites; miniState.signs = signs;
+    miniState.guide = guide; miniState.sites = sites; miniState.signs = signs; miniState.key = pc?.kind === "keys" ? "M" : null;
     mini.update(now, miniState);
   }
   // Within a talk: nothing here may end it. The story is written before the money: cut off in between, it is not paid twice (it is if only the story could not be written).

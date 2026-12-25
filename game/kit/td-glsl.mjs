@@ -353,16 +353,20 @@ void main() {
     gl_FragColor = vec4(graded(min(c, vec3(d.a)) / d.a * l) * d.a, d.a);
     return;
   }
+  if (vShade < -13.5 || (vShade < -9.0 && vShade > -11.5)) { // a mark on the ground (-14 - alpha) or a ghost: a piece of a picture, one reading
+    vec4 g = texture2D(uTex, vUv);
+    if (vShade < -13.5) { // the sheet's colour as a lamp that is on, whatever the light, soft at its edges and see-through
+      gl_FragColor = vec4(graded(g.rgb * vec3(1.15, 1.08, 0.95)), g.a * (-14.0 - vShade));
+      return;
+    }
+    if (g.a < 0.5) discard; // a ghost: the atlas, cut as below, then as see-through as -10 - shade
+    gl_FragColor = vec4(graded(g.rgb * scene(sunlit, lamps)), -10.0 - vShade);
+    return;
+  }
   if (vShade < -11.5) { // a puff of dust: soft to its rim, as see-through as -12 - shade
     vec2 d = vUv * 2.0 - 1.0;
     float in_ = max(0.0, 1.0 - dot(d, d));
     gl_FragColor = vec4(graded(vec3(0.74, 0.68, 0.59) * scene(sunlit, lamps)), (-12.0 - vShade) * in_ * in_);
-    return;
-  }
-  if (vShade < -9.0) { // a ghost: the atlas, cut as below, then as see-through as -10 - shade
-    vec4 g = texture2D(uTex, vUv);
-    if (g.a < 0.5) discard;
-    gl_FragColor = vec4(graded(g.rgb * scene(sunlit, lamps)), -10.0 - vShade);
     return;
   }
   if (vShade < -1.5) { // the hero: premultiplied, soft edges blended; -2 - shade, and 4 less for what is faint of him under a roof

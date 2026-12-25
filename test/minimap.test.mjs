@@ -2,7 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TURNED } from "../game/camera.mjs";
-import { createBoxWords, createMinimap, metres } from "../game/minimap.mjs";
+import { createBoxWords, createMinimap } from "../game/minimap.mjs";
+import { MAP_CORNER } from "../game/health-hud.mjs";
+import { metres } from "../game/map-marks.mjs";
 import { GOLD } from "../game/ui-look.mjs";
 
 function setup() {
@@ -28,9 +30,22 @@ test("it stands top right", () => {
   assert.deepEqual([Math.min(...corners.map((a) => a[0])), Math.max(...corners.map((a) => a[0])), Math.min(...corners.map((a) => a[1]))], [652, 792, 118]);
   assert.ok(Math.max(...corners.map((a) => a[3]), ...of("fillText").map((a) => a[2])) <= 192);
   assert.ok(of("fillText").some((a) => a[0] === "Lleva: un mercado"));
-  assert.deepEqual([mini.hit(740, 60), mini.hit(740, 111), mini.hit(740, 140), mini.hit(600, 60)], [true, true, false, false]);
+  assert.deepEqual([mini.hit(740, 60), mini.hit(740, 111), mini.hit(600, 60)], [true, true, false]);
+  assert.deepEqual([mini.hit(740, 140), mini.hit(656, 125), mini.hit(640, 140), mini.hit(740, 190)], [true, true, false, false], "the box under it too, as high as it is");
+  mini.update(100, state());
+  assert.equal(mini.hit(740, 140), false, "no box, nothing to tap");
+  mini.update(200, state({ box: { lines: ["Casa"], metres: 90, turn: 0, carrying: null } }));
   mini.show(false);
   assert.deepEqual([canvas.style.display, mini.hit(740, 60)], ["none", false]);
+});
+
+test("circle and box fit in what the others keep clear of, at its tallest too", () => {
+  assert.deepEqual(MAP_CORNER, { w: 156, h: 192 });
+  const { mini, of } = setup();
+  mini.update(0, state({ box: createBoxWords({ lang: "es" })(led({ to: { mission: true, name: place }, afoot: true }), { goal, carrying: thing }, false) }));
+  const [x, y, r] = of("arc").find((a) => a[2] === 52), xs = of("arcTo").map((a) => a[0]), ys = of("arcTo").map((a) => a[3]);
+  assert.ok(x - r >= 800 - MAP_CORNER.w && y + r <= MAP_CORNER.h, "the circle");
+  assert.ok(Math.min(...xs) >= 800 - MAP_CORNER.w && Math.max(...ys) <= MAP_CORNER.h + 3, "the box, its shadow 3 under it");
 });
 
 test("it paints only when something moved", () => {
@@ -74,9 +89,8 @@ test("what is beyond the edge", () => {
   assert.ok(on(Math.PI / 2 + TURNED), "the mission, on the rim to the south");
 });
 
-test("metres", () => {
-  assert.deepEqual([metres(1004), metres(40), metres(0)], [90, 10, 10]);
-  for (const [units, words] of [[1004, "90 m"], [40, "10 m"], [0, "10 m"]]) {
+test("the box says the distance as the map does", () => {
+  for (const [units, words] of [[1004, "90 m"], [40, "10 m"], [0, "10 m"], [12800, "1,2 km"]]) {
     const { mini, texts } = setup();
     mini.update(0, state({ box: { lines: ["Droguería"], metres: metres(units), turn: null, carrying: null } }));
     assert.ok(texts().includes(words), `${texts()}`);
@@ -89,11 +103,15 @@ const led = (over) => guide({ to: { x: 0, y: 0, name: place }, left: 1004, turn:
 
 test("what the box says: the goal or the name, the metres, the turn, what he carries, that he is there", () => {
   const words = createBoxWords({ lang: "es" }), story = { goal, carrying: thing };
-  assert.equal(words(guide(), story, false), null);
-  assert.deepEqual(words(led(), story, false), { lines: ["Droguería"], metres: 90, turn: 1, carrying: null });
-  assert.deepEqual(words(led({ to: { mission: true, name: place } }), story, false), { lines: [goal.es], metres: 90, turn: 1, carrying: "un mercado" });
-  assert.deepEqual(words(led({ to: { mission: true, name: place } }), { goal: null, carrying: null }, false), { lines: ["Droguería"], metres: 90, turn: 1, carrying: null }, "done, and the guide has not heard yet");
-  assert.deepEqual(words(guide(), story, true), { lines: ["Llegó"], metres: null, turn: null, carrying: null });
+  assert.equal(words(guide(), { goal: null, carrying: null }, false), null);
+  // a mission under way whose way was taken off (Quitar): the goal and what he carries, no metres, no arrow
+  assert.deepEqual(words(guide(), story, false), { lines: [goal.es], metres: null, turn: null, afoot: null, carrying: "un mercado" });
+  assert.deepEqual(words(led(), story, false), { lines: ["Droguería"], metres: 90, turn: 1, afoot: null, carrying: null });
+  assert.deepEqual(words(led({ to: { mission: true, name: place } }), story, false), { lines: [goal.es], metres: 90, turn: 1, afoot: null, carrying: "un mercado" });
+  assert.deepEqual(words(led({ to: { mission: true, name: place } }), { goal: null, carrying: null }, false), { lines: ["Droguería"], metres: 90, turn: 1, afoot: null, carrying: null }, "done, and the guide has not heard yet");
+  assert.equal(words(led({ afoot: true }), story, false).afoot, "Siga a pie");
+  assert.equal(createBoxWords({ lang: "en" })(led({ afoot: true }), story, false).afoot, "Go on on foot");
+  assert.deepEqual(words(guide(), story, true), { lines: ["Llegó"], metres: null, turn: null, afoot: null, carrying: null });
   assert.deepEqual(createBoxWords({ lang: "en" })(guide(), story, true).lines, ["You have arrived"]);
 });
 
@@ -104,6 +122,21 @@ test("the same destination is translated once, and the box is one object", () =>
   assert.ok(once > 0);
   for (let i = 0; i < 100; i++) assert.equal(words(to, story, false), first);
   assert.equal(asked, once);
+});
+
+test("\"Siga a pie\" on a line of its own, before what he carries, in the box and inside the canvas", () => {
+  for (const [lang, walk] of [["es", "Siga a pie"], ["en", "Go on on foot"]]) {
+    const { mini, of, texts } = setup(), s = state({ box: createBoxWords({ lang })(led({ to: { mission: true, name: place } }), { goal, carrying: thing }, false) });
+    mini.update(0, s);
+    const short = texts().length;
+    mini.update(100, state({ box: createBoxWords({ lang })(led({ to: { mission: true, name: place }, afoot: true }), { goal, carrying: thing }, false) }));
+    const said = of("fillText").slice(short).filter(([, , y]) => y > 110);
+    assert.equal(said.at(-2)[0], walk);
+    assert.ok(said.at(-1)[0].startsWith("Lleva: "), said.at(-1)[0]); // this canvas is in Spanish
+    assert.equal(said.length, 5);
+    assert.ok(said.every(([, , y]) => y + 6 <= 192), "inside the canvas");
+    assert.ok(Math.max(...of("arcTo").map((a) => a[3])) <= 192 + 3, "the glass too; its shadow is 3 under it");
+  }
 });
 
 test("a goal too long for two lines is cut, in both languages, inside the box", () => {

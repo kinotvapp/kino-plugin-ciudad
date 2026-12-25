@@ -818,6 +818,45 @@ test("a puff of dust: among the shadows, blended, and its shade says how thick i
   assert.deepEqual([quad[0], quad[1], quad[5]], [1009, 1011, -12.5]);
 });
 
+test("a mark on the ground: among the shadows, turned as a quad, the sheet's even with no sprite in the frame, and see-through", () => {
+  const { gl, td } = peopleSetup();
+  td.setSprites(sheet, 5, 8);
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  let m = gl.mark();
+  td.draw();
+  const ofSheet = passes(gl, m).draws.at(-1).tex;
+  td.quad(1024, 1024, 1.25, 20, 20, 0, 0, 0.5, 0.5, Math.PI / 2);
+  m = gl.mark();
+  td.draw();
+  const quad = gl.since(m, "bufferSubData")[0].args[2];
+  td.person(1024, 1024, 2, 32, 0, 0); // leaves another texture bound
+  td.draw();
+  td.mark(1024, 1024, 20, 20, 0, 0, 0.5, 0.5, Math.PI / 2, 0.55);
+  m = gl.mark();
+  td.draw();
+  const { draws, state } = passes(gl, m), marked = draws.at(-1), sent = gl.since(m, "bufferSubData")[0].args[2];
+  assert.deepEqual([marked.count, marked.depth, marked.write, marked.blend], [6, true, false, true]);
+  assert.equal(marked.tex, ofSheet);
+  assert.equal(sent.length, 24);
+  sent.forEach((v, i) => (i % 6 === 5 ? assert.ok(Math.abs(v + 14.55) < 1e-5, `shade ${v}`) : assert.equal(v, quad[i], `float ${i}`)));
+  assert.deepEqual([state.depth, state.write, state.blend], [true, true, false]);
+});
+
+test("marks leave the ground marks as they were, and take no shadow's place", () => {
+  const { gl, td } = peopleSetup();
+  const flat = () => td.quad(1024, 1024, 1.25, 8, 8, 0, 0, 1, 1), arrow = () => td.mark(1024, 1024, 8, 8, 0, 0, 1, 1, 0, 0.5);
+  flat(); arrow(); flat(); td.shadow(1024, 1034, 20, 10);
+  let m = gl.mark();
+  td.draw();
+  const [marks, shade] = passes(gl, m).draws.slice(4);
+  assert.deepEqual([marks.count, marks.blend, shade.count, shade.blend], [12, false, 12, true], "both ground marks under the arrow and the shadow");
+  for (let i = 0; i < 14; i++) arrow();
+  for (let i = 0; i < 96; i++) td.shadow(1024, 1024, 20, 10);
+  m = gl.mark();
+  td.draw();
+  assert.equal(passes(gl, m).draws.at(-1).count, 6 * 110);
+});
+
 test("the hero at rest: his head aside, his feet where they were, cut by a line or not", () => {
   const { gl, td } = peopleSetup();
   td.setHero({ width: 2048, height: 1024 }, 16, 8);

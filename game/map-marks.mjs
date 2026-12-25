@@ -1,5 +1,7 @@
 // What goes on the city's maps: which places, each once, their signs and the other marks. Pure but for what draws on a canvas.
 //
+// metres(units) -> what is left of a way in metres, by tens, never less than 10
+// distance(metres, lang) -> it in words: "90 m", from 1000 on "1,2 km" (es) or "1.2 km"
 // FILTERS                    6 of { id, name, sign, kinds }
 // sitesOf({ places, objects }) -> [{ id, kind, name, zone, x, y, box, rank }]; objects: the map's, for its stations and portals.
 //                            x, y in world units; box: the piece of a place with no door, null for the others
@@ -9,8 +11,11 @@
 // drawMe(ctx, x, y, s, angle)   angle as driving.mjs has it: 0 is up, clockwise
 // drawWay(ctx, route, from, toMap, w)   route: { points: [{ x, y, s }] }; from: units gone along it; toMap(x, y, out)
 // ARROW, arrowPicture(canvas) -> ImageData: the arrow of the way on the ground, pointing up, and its free place of the sheet
-// arrowGlow(hour)            how much brighter than the hour leaves it the arrow is drawn: by night, about the gold of the day
+// ARROW_ALPHA                how much of it shows (gl.mark)
 import { GOLD, INK, round } from "./ui-look.mjs";
+
+export const metres = (units) => Math.max(10, Math.round(units * 3 / 320) * 10); // a cell is 3 m
+export const distance = (m, lang) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1).replace(".", /^es\b/i.test(lang) ? "," : ".")} km`);
 
 const filter = (id, es, en, sign, kinds) => ({ id, name: { es, en }, sign, kinds });
 export const FILTERS = [
@@ -117,9 +122,9 @@ export function signPictures({ canvas, atlas, make }) {
   return out;
 }
 
-// Stamped on the sprite sheet (gl.stamp). What gl.quad draws is not blended: hard edges, and a margin against the mipmaps.
+// Stamped on the sprite sheet (gl.stamp). gl.mark blends it; the margin is against the mipmaps.
 export const ARROW = { x: 192, y: 320, w: 64, h: 64 };
-export const arrowGlow = (hour) => (hour >= 18 || hour < 6 ? 2.8 : 1);
+export const ARROW_ALPHA = 0.55;
 export function arrowPicture(canvas) {
   canvas.width = ARROW.w; canvas.height = ARROW.h;
   const g = canvas.getContext("2d", { willReadFrequently: true });

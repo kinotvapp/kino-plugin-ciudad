@@ -15,8 +15,11 @@
 //                          { id, x, y, name } or null. "there" once when a chosen place is reached, else null
 //   to, route              the place led to and the way there, or null; version grows with each new answer
 //   searching              a way is being looked for: a question is out
+//   onErrand               is there an errand?
 //   at, left, turn         units gone along the route and to go (as the crow flies without one); the angle he takes at the next
 //                          corner, or that of the last stretch; null without a route
+//   afoot                  at the wheel, the way ends short of the place and he is at its end: the rest is walked. Where it ends
+//                          short, `left` counts that rest, and the turn of its last stretch is towards the place
 //   along(s, out)          out { x, y, angle } so many units along the route, or null
 // wayMarks(guide, driving, out): fills `out` with the arrows ahead of him, counted back from the end: how many.
 import { KIND } from "./citizens.mjs";
@@ -194,7 +197,8 @@ export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 })
   };
 }
 
-const CELL = 32, THERE = 160, JUMP = 320, AHEAD = 40 * CELL; // units
+const CELL = 32, THERE = 160, AFOOT = 96, JUMP = 320, AHEAD = 40 * CELL; // units
+export { THERE };
 const ASTRAY = 4 * CELL, ASTRAY_DRIVING = 6 * CELL, MOVED = 2 * CELL, OFF_MS = 700, AGAIN_MS = 1000, NODES = 800; // NODES: a frame
 const heading = (a, b) => Math.atan2(b.x - a.x, a.y - b.y);
 
@@ -205,10 +209,11 @@ export function createGuide({ paths }) {
   let chosen = null, job = null, mission = null, dropped = null, key = null, driving = false, asked = false, pending = null, since = 0, offMs = 0;
   let onIt = false; // whether he has been near the route since the last answer
 
-  const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, errand, update, along, get searching() { return !!pending; } };
+  const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, errand, update, along, get searching() { return !!pending; }, get onErrand() { return !!job; } };
 
   function forget() {
     guide.route = guide.turn = pending = null;
+    guide.afoot = false;
     guide.at = offMs = 0;
     asked = onIt = false;
   }
@@ -311,6 +316,10 @@ export function createGuide({ paths }) {
       const { points } = route, k = stretch(points, guide.at), next = Math.min(k + 1, points.length - 1);
       guide.turn = heading(points[next - 1], points[next]);
     }
+    // at the wheel the lane may end short of the place
+    const end = driving && route?.points.at(-1), rest = end ? Math.hypot(to.x - end.x, to.y - end.y) : 0, short = rest > THERE;
+    guide.afoot = short && route.length - guide.at <= AFOOT;
+    if (short) { guide.left += rest; if (stretch(route.points, guide.at) >= route.points.length - 1) guide.turn = heading(end, to); }
     return said;
   }
 

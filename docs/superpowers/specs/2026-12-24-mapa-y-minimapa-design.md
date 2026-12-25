@@ -98,7 +98,7 @@ La flecha amarilla del borde no se mete debajo del minimapa ni del cuadro.
 
 ## La guía
 
-- **Camino pintado en el piso [D]:** flechas doradas sobre una banda suave, por delante de Kino, hasta donde alcanza la pantalla. Van debajo de la
+- **Camino pintado en el piso [D]:** flechas doradas, traslúcidas (al 55 %: lo pidió el dueño el 24 de diciembre de 2026), sobre una banda suave, por delante de Kino, hasta donde alcanza la pantalla. Van debajo de la
   gente, los carros y los techos. De noche se ven igual de claras.
 - **A pie** va por andenes, senderos y cebras. **Manejando**, por el carril y en el sentido de la calle, sin usar el carril de los buses. Kino sigue
   libre: puede cruzar por donde quiera.
@@ -112,8 +112,9 @@ La flecha amarilla del borde no se mete debajo del minimapa ni del cuadro.
   que toque **Llévame** otra vez. **[P]**
 - **En TransmiKino la guía espera:** se guarda el destino, no hay camino en el piso ni flecha de giro, no se recalcula, y pasar cerca no cuenta como
   llegar. Al bajarse, sigue desde ahí. Igual con el viaje rápido. **[P]**
-- **La flecha amarilla del borde** que hay hoy sale solo cuando no hay camino en el piso. Así, la que el dueño pidió hacia don Carlos desde el
-  comienzo sigue ahí para quien empieza. Las marcas sobre la gente ("!") no cambian. **[P]**
+- **La flecha amarilla del borde** sale solo con una misión en curso y cuando no hay camino en el piso. Con una misión apenas ofrecida no hay
+  flecha: queda la marca "!" sobre quien la ofrece cuando está a la vista, y la suya en el minimapa. Lo decidió el dueño el 24 de diciembre de
+  2026: "Que salga cuando reciba una carrera de un taxi o que en el minimapa elija un punto a el que quiero ir, o en una misión activa". **[D]**
 - El destino escogido no se guarda al cerrar el juego. **[P]**
 
 ## Las formas de construirlo
