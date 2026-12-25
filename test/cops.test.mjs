@@ -44,7 +44,7 @@ test("two at once stand one on each side of him, and the third in front", () => 
   const [a, b, c] = crew.map((m) => m.p);
   assert.ok((a.x - kino.x) * (b.x - kino.x) < 0, `${a.x} ${b.x}`);
   for (const p of [a, b]) assert.ok(Math.abs(Math.abs(p.x - kino.x) - GAP) <= 1, `${p.x - kino.x}`);
-  assert.ok(Math.abs(c.y - kino.y - GAP) <= 1, `${c.y - kino.y}`);
+  assert.ok(Math.abs(c.y - kino.y - GAP) <= 1 && Math.abs(c.x - kino.x) <= 1, `${c.x - kino.x} ${c.y - kino.y}`);
 });
 
 test("their blows land at 120 ms for 14, and never two within 500 ms", () => {
@@ -91,6 +91,7 @@ test("his blow hurts an officer, who may stop it, never three in a row; the last
       most = Math.max(most, row);
       assert.equal(p.energy, result === "block" ? energy - 1 : result === "hurt" ? energy - 11 : 0);
       if (result === "down") assert.ok(energy <= 11);
+      if (result === "block") assert.ok(energy > 11, `stopped the one that finishes them, at ${energy}`);
     }
     assert.ok(p.out > 0 && p.pose === DOWN);
     assert.equal(cops.takes(p), false);
@@ -183,4 +184,45 @@ test("into the street after him when he is in it", () => {
 test("the same at 60 and 25 frames a second", () => {
   const [fast, slow] = [1000 / 60, 40].map((dt) => { const w = world({ officers: 3, dt }); w.run(60000); return w.hits.length; });
   assert.ok(Math.abs(fast - slow) < 0.1 * Math.max(fast, slow), `${fast} ${slow}`);
+});
+
+test("hit in turn while they cover up, two different officers never land within 500 ms, answers included", () => {
+  let stopped = 0, turns = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const w = world({ officers: 3, seed }), { crew, cops, hits } = w;
+    let n = 0;
+    w.run(20000, () => {
+      if (w.ms % 300) return;
+      const { p } = crew[n++ % 3];
+      assert.equal(cops.takes(p), true);
+      if (cops.blow(p, 11, 1) === "block") stopped++;
+      p.energy = 100;
+    });
+    for (let i = 1; i < hits.length; i++) {
+      if (hits[i][2] === hits[i - 1][2]) continue;
+      turns++;
+      assert.ok(hits[i][0] - hits[i - 1][0] >= 500, `seed ${seed}: ${hits[i - 1][0]} ${hits[i][0]}`);
+    }
+  }
+  assert.ok(stopped > 0 && turns > 0, `${stopped} ${turns}`);
+});
+
+test("one pushed into the water and one taken by somebody else leave the fight, and the third goes on", () => {
+  // Water from column 15, x 480.
+  const w = world({ rows: Array(24).fill("w".repeat(15) + "~".repeat(9)), officers: 3 }), { crew, cops, citizens, hits } = w;
+  const [sunk, taken, left] = crew.map((m) => m.p);
+  w.until(() => sunk.pose === PUNCH);
+  citizens.move(sunk, 100, 0); // as a push of fight.mjs
+  citizens.hold(taken); // as who is run over
+  for (const p of [sunk, taken]) {
+    assert.equal(citizens.held(p) && p.by === "police", false);
+    assert.equal(cops.takes(p), false);
+  }
+  const n = hits.length;
+  w.run(5000, () => {
+    assert.equal(taken.pose, NONE);
+    assert.equal(cops.takes(sunk) || cops.takes(taken), false);
+    assert.equal(cops.rival(w.kino.x, w.kino.y), left);
+  });
+  assert.ok(hits.length > n && hits.slice(n).every(([, , p]) => p === left));
 });
