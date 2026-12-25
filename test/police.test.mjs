@@ -1788,7 +1788,7 @@ const fighting = (w) => w.police.crew.filter((m) => m.fights);
 const away = (w, m) => Math.hypot(m.p.x - w.kino.x, m.p.y - w.kino.y);
 
 test("beside him on foot nobody is caught: two fight, the others stop 44 away; three with four stars", () => {
-  assert.deepEqual([FIGHTERS, LULL_MS, FELL_CELLS], [[0, 2, 2, 2, 3, 3], 15000, 6]);
+  assert.deepEqual([FIGHTERS, LULL_MS, FELL_CELLS], [[0, 2, 2, 2, 3, 3], 25000, 6]);
   const w = four();
   w.hit(w.cop);
   for (const [stars, n] of [[3, 2], [4, 3]]) {
@@ -1829,7 +1829,7 @@ test("he stands and fights for a minute: never caught for not moving", () => {
   assert.ok(fighting(w).length);
 });
 
-test("one knocked out: nobody new for 15 s, one fewer fights, one star more; both out, nobody fights and they still follow him", () => {
+test("one knocked out: nobody new for the lull, one fewer fights, one star more; both out, nobody fights and they still follow him", () => {
   const w = four();
   w.officers = [1, 2];
   fought(w, w.victim);
@@ -1916,8 +1916,8 @@ test("the first one knocked out leaves a place empty, though the star it costs w
   });
   down();
   w.run(100);
-  w.run(9500, () => (assert.equal(fighting(w).length, 0), false));
-  w.run(12000);
+  w.run(LULL_MS - 5500, () => (assert.equal(fighting(w).length, 0), false)); // until the first of the two is over
+  w.run(LULL_MS);
   assert.equal(w.police.lull, 0);
   assert.ok(fighting(w).length && fighting(w).length === Math.min(FIGHTERS[w.police.heat], w.police.crew.length), `${fighting(w).length} of ${w.police.crew.length}`);
 });
@@ -1980,4 +1980,36 @@ test("whoever waits for their turn waits on the pavement, not in the street they
   const waiting = w.police.crew.filter((m) => !m.fights);
   assert.ok(waiting.length >= 2, `${waiting.length} waiting`);
   for (const m of waiting) assert.equal(w.citizens.kindAt(m.p.x, m.p.y), KIND.WALK, `${m.id} at ${Math.round(m.p.x - w.kino.x)},${Math.round(m.p.y - w.kino.y)}`);
+});
+
+test("with one of them down he gains on them: 100 u more in 5 s straight on", () => {
+  const run = (knocked) => {
+    const w = upStreet(1, 165, 168);
+    w.run_up(1000);
+    if (knocked) w.police.report({ what: "felled", p: w.police.crew[0].p });
+    w.run_up(5000);
+    return Math.min(...w.police.crew.map((m) => away(w, m)));
+  };
+  const usual = run(false), gained = run(true) - usual;
+  assert.ok(gained >= 100, `${Math.round(gained)} u more than ${Math.round(usual)}`);
+});
+
+test("while one is down nobody makes for the point ahead of him; after it they do again", () => {
+  const w = upStreet(1, 165, 150);
+  w.margin = 3000; // nobody dropped with the streets left behind
+  w.run_up(1000);
+  const cutter = w.police.crew.find((m) => m.cuts);
+  // Put ahead of him, short of that point: one who cuts him off goes on to it, away from him; one who follows comes back at him.
+  const way = () => {
+    Object.assign(cutter.p, { x: w.kino.x, y: w.kino.y - 170 });
+    const { y } = cutter.p;
+    w.run_up(100);
+    return Math.sign(cutter.p.y - y);
+  };
+  assert.equal(way(), -1);
+  w.police.report({ what: "felled", p: w.police.crew.find((m) => m !== cutter).p });
+  assert.equal(way(), 1);
+  w.run_up(LULL_MS);
+  assert.equal(w.police.lull, 0);
+  assert.equal(way(), -1);
 });
