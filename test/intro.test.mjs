@@ -445,6 +445,15 @@ test("nothing moving for 5 s: waiting for the internet, till something does", as
   assert.equal(said(), "Downloading the city…");
   await p.wait(1);
   assert.equal(said(), "Waiting for the internet…");
+  packs.asked.length = 0;
+  await p.wait(9999);
+  assert.deepEqual(packs.asked, []);
+  await p.wait(1);
+  assert.deepEqual([...packs.asked].sort(), ["cancel arte", "cancel juego", "download arte", "download juego"], "asked again by itself: Kino's next try may be minutes away");
+  packs.say("arte", "absent", 0); // what a cancel says
+  assert.equal(said(), "Waiting for the internet…", "the line does not come and go");
+  await p.wait(10000);
+  assert.equal(packs.asked.length, 8, "and again");
   packs.say("juego", "downloading", 0.1);
   assert.equal(said(), "Downloading the city…");
   await p.wait(60000);

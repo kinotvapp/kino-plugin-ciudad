@@ -130,7 +130,7 @@ canvas{position:absolute;left:0;top:0;display:block}
     ["Debo tres meses de arriendo y tengo veinte mil pesos en el bolsillo.", "I owe three months' rent and have twenty thousand pesos in my pocket.", "arriendo"],
     ["Pero esta ciudad es grande.\nAlgo sale.", "But this is a big city.\nSomething will turn up.", "calle"],
   ];
-  const KEY = "ciudad.intro", STAYS = 2200, A_LETTER = 45, CROSS = 500, FADE = 600, LATE_SKIP = 150, MENU_AFTER = 2000, SEEN_AFTER = 700, MENU_IN = 300, BACK = 250, READ = 150, READ_KINO = 400, DEAF = 400, WAITING = 5000;
+  const KEY = "ciudad.intro", STAYS = 2200, A_LETTER = 45, CROSS = 500, FADE = 600, LATE_SKIP = 150, MENU_AFTER = 2000, SEEN_AFTER = 700, MENU_IN = 300, BACK = 250, READ = 150, READ_KINO = 400, DEAF = 400, WAITING = 5000, AGAIN = 10000;
   const still = inKino ? !!window.kino.device?.reducedMotion : !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   // wait (for what was kept) -> kino -> ending (main.js not there yet) -> fading -> title; a preview: off, till a title is asked for
   let state = preview ? "off" : "wait", at = -1, timer, ready = false, skipped = false, gone = false, touched = false;
@@ -349,9 +349,9 @@ canvas{position:absolute;left:0;top:0;display:block}
         return runPacks();
       }
       broken = two.some((p) => p.state === "failed");
-      const idle = two.some((p) => p.state === "queued") && !two.some((p) => p.state === "downloading");
+      const idle = !broken && !two.some((p) => p.state === "downloading");
       if (!idle) { clearTimeout(lull); lull = 0; stuck = false; }
-      else if (!lull) lull = setTimeout(() => { stuck = true; look(); }, WAITING); // queued and nothing moving: no network
+      else if (!lull) lull = setTimeout(() => { lull = 0; if (stuck) return retry(); stuck = true; look(); }, stuck ? AGAIN : WAITING); // nothing moving: no network
       done = Math.max(done, two.reduce((n, p) => n + size(p) * (here(p) ? 1 : p.progress || 0), 0) / two.reduce((n, p) => n + size(p), 0));
       bar(done);
       wait.textContent = stuck ? (en ? "Waiting for the internet…" : "Esperando internet…") : (en ? "Downloading the city…" : "Descargando la ciudad…");
@@ -370,6 +370,13 @@ canvas{position:absolute;left:0;top:0;display:block}
       packs.download(p.id, { background: false }).catch(() => see({ id: p.id, state: "failed" }));
       look();
     }
+    // Asked for afresh: Kino's own next try, after a few that failed, may be minutes away.
+    function retry() {
+      const missing = two.filter((p) => !here(p));
+      for (const p of missing) p.state = "queued";
+      look();
+      for (const p of missing) Promise.resolve().then(() => packs.cancel(p.id)).catch(() => {}).then(() => ask(p));
+    }
     // The tap or key that asks again is only that: caught before it can tell the next sentence or press anything.
     function again(e) {
       if (!broken) return;
@@ -377,10 +384,7 @@ canvas{position:absolute;left:0;top:0;display:block}
       e.preventDefault?.();
       broken = stuck = false;
       clearTimeout(lull); lull = 0;
-      const missing = two.filter((p) => !here(p));
-      for (const p of missing) p.state = "queued";
-      look();
-      for (const p of missing) Promise.resolve().then(() => packs.cancel(p.id)).catch(() => {}).then(() => ask(p));
+      retry();
     }
     window.addEventListener("click", again, true);
     window.addEventListener("keydown", again, true); // Kino's remote keys do not reach the page before main.js
