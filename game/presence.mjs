@@ -15,7 +15,7 @@ const { WALK, CROSS } = KIND;
 
 const DAY = 1440000, UNIT_MS = 12.5; // of the timetable, for each unit of a way
 const HURRY = 2, UNSEEN_HURRY = 4; // how much faster own time runs when it is behind: at a place on the street, out of sight
-const LATE_MS = 15000, HASTE = 1.5; // behind by more than this they walk so much faster, as Kino walks; nobody runs for it: it looks like running from nothing. The timetable counts twice their pace
+const LATE_MS = 15000, HASTE = 1.4; // behind by more than this they walk so much faster, as Kino walks; nobody runs for it: it looks like running from nothing. The timetable counts twice their pace
 const TICK_MS = 100, ASK_MS = 250; // between two looks at who may come, and two questions of who is near
 const AHEAD = 192; // units past the area for which their stage and their way are got ready
 const STAGES = 2, STATES = 250; // stages looked up and cells searched in a frame, for those here

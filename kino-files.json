@@ -103,7 +103,7 @@
     {
       "path": "game/citizens.mjs",
       "bytes": 85562,
-      "sha256": "3eaa6de951791012d4f260992bba9f22c74f835f276ed997c56ece5eb7d57e9f"
+      "sha256": "f433fd1622072f839f075f3b85212590389f429fbee4a4d409dfa9522f6d5ce6"
     },
     {
       "path": "game/city-art.mjs",
@@ -517,8 +517,8 @@
     },
     {
       "path": "game/offences.mjs",
-      "bytes": 5912,
-      "sha256": "e50735e062690d3eb3c9cba3fbdb769109f5c51c36f3e78ae098e5377296a341"
+      "bytes": 5943,
+      "sha256": "6f21db55ce8ad01830c118085453fec364453f144b927243b5e5ee05f9c1901a"
     },
     {
       "path": "game/outfit.mjs",
@@ -578,7 +578,7 @@
     {
       "path": "game/presence.mjs",
       "bytes": 41025,
-      "sha256": "3c4710b1deaf857b22207eca497a8449ce32e9a0ae538c8299f0d2795d80133f"
+      "sha256": "a3824c8eb8120bda0e423fd7114ed8bfb6bfff373277ba760d7bf94faafa370b"
     },
     {
       "path": "game/prices.mjs",
@@ -663,7 +663,7 @@
     {
       "path": "game/sound-events.mjs",
       "bytes": 7401,
-      "sha256": "e97737c32eb6007128a5162ce8270afab2b7e6277e88a9166cc17a18aca945df"
+      "sha256": "984596b89108093342467ed5b7f0544949c069f5094dc3fc22ce24d9aa2d84f9"
     },
     {
       "path": "game/sounds/pack.bin",

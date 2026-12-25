@@ -58,7 +58,7 @@ export const STILL_MS = 150; // without moving that long, they stand: less would
 // The legs of a walk go no faster than this many times those of a walk at 40 u/s, and above that the feet slide. Who goes
 // faster than RUN_ON runs (and goes on running down to RUN_OFF): a longer stride, and no cycle shorter than RUN_MS.
 const RUN_CADENCE = 1.7, TOP_CLOCK = RUN_CADENCE * 40 * 4 / CYCLE; // a second
-const RUN_ON = 75, RUN_OFF = 65, RUN_CYCLE = 50 * BODY, RUN_MS = 500 * BODY; // units a second, units a second, units of ground, ms
+const RUN_ON = 70, RUN_OFF = 61, RUN_CYCLE = 50 * BODY, RUN_MS = 500 * BODY; // units a second, units a second, units of ground, ms
 const SPEED_MS = 200; // their speed is smoothed over this long
 const WARM_MS = 3000; // who goes for a run sets off walking, and is at full speed after so long without a stop
 export function stand(p) { p.phase = 0; p.gait = -1; p.speed = 0; p.run = false; p.warm = 0; }

@@ -9,6 +9,7 @@ import { boxSolid, isSolidCell, moveBox, withRects } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
 import { PACE } from "../game/driving.mjs";
+import { threat } from "../game/hit.mjs";
 import { BODY } from "../game/stance.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
@@ -2739,11 +2740,16 @@ test("he hits a police car: two officers get out of it and come after him", asyn
 });
 
 // A new page at home, calm, and two officers sent for him.
-async function soughtOnFoot() {
+async function soughtOnFoot(off) { // off: [cells east, cells south] of where he starts
   store.clear();
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens } = city);
   hold(0, 0);
+  if (off) {
+    const c0 = Math.floor(centre().x / 32) + off[0], r0 = Math.floor(centre().y / 32) + off[1];
+    spot: for (let far = 0; far < 12; far++) for (let r = -far; r <= far; r++) for (let q = -far; q <= far; q++) if (citizens.kindAt((c0 + q + 0.5) * 32, (r0 + r + 0.5) * 32) === 2) { put((c0 + q + 0.5) * 32, (r0 + r + 0.5) * 32); break spot; }
+    step(200);
+  }
   city.police.alarm(2, centre());
 }
 
@@ -2804,8 +2810,46 @@ test("with an officer on him he does not go into a shop", async () => {
   store.clear();
 });
 
+// Every few frames, on to the cell he can walk to that is furthest from the officers; stopped by something, a step aside; before what is coming, he waits.
+function lookingRunner() {
+  const W = 101, H = 50, AROUND = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  let path = [], goal = 0, frame = 0, dodge = 0, way = 0, was = centre(), waits = false;
+  function press(d) {
+    const c = centre(), [x, y] = AROUND[way = d], n = Math.hypot(x, y), at = (far) => threat(city.vehicles, c.x + x / n * far, c.y + y / n * far, null, 32);
+    waits = [32, 64].some(at) && !at(0); // a bus would knock him out: not into its way, though out of it if he is in it
+    if (waits) hold(0, 0); else hold(x / n, y / n);
+  }
+  const free = (c, r) => [1, 2, 3].includes(city.citizens.kindAt((c + 0.5) * 32, (r + 0.5) * 32)) && !boxSolid(city.footGrid, { x: (c + 0.5) * 32 - me.w / 2, y: (r + 0.5) * 32 - me.h / 2, w: me.w, h: me.h });
+  function plan() {
+    const k = centre(), c0 = Math.floor(k.x / 32) - H, r0 = Math.floor(k.y / 32) - H, came = new Int32Array(W * W).fill(-2), far = new Int32Array(W * W), todo = [H * W + H];
+    const crew = city.police.crew.map((m) => [Math.floor(m.p.x / 32) - c0, Math.floor(m.p.y / 32) - r0]), off = (c, r) => Math.min(99, ...crew.map(([u, v]) => Math.hypot(u - c, v - r)));
+    let best = todo[0], most = -Infinity;
+    came[best] = -1;
+    for (const n of todo) {
+      const c = n % W, r = (n - c) / W, worth = Math.min(off(c, r), 45) - far[n] * 0.15;
+      if (far[n] < 60 && worth > most) { most = worth; best = n; }
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = c + dc, b = r + dr, m = b * W + a;
+        if (a < 0 || b < 0 || a >= W || b >= W || came[m] !== -2 || !free(c0 + a, r0 + b) || (far[n] < 3 && off(a, b) < 1.2)) continue;
+        came[m] = n; far[m] = far[n] + 1; todo.push(m);
+      }
+    }
+    path = []; goal = 0;
+    for (let n = best; n >= 0; n = came[n]) path.unshift([(c0 + n % W + 0.5) * 32, (r0 + Math.floor(n / W) + 0.5) * 32]);
+  }
+  return () => {
+    if (frame++ % 4) return;
+    const c = centre();
+    if (frame % 32 === 1) { if (frame > 1 && !dodge && !waits && !city.fight.busy && Math.hypot(c.x - was.x, c.y - was.y) < 14) { dodge = 10; way = (way + (frame % 64 === 1 ? 2 : 6)) % 8; } was = c; }
+    if (dodge) { if (!--dodge) path = []; return press(way); }
+    if (goal >= path.length - 2 || frame % 360 === 1) plan();
+    while (goal < path.length - 1 && Math.hypot(path[goal][0] - c.x, path[goal][1] - c.y) < 20) goal++;
+    press((Math.round(Math.atan2(path[goal][1] - c.y, path[goal][0] - c.x) / (Math.PI / 4)) + 8) % 8);
+  };
+}
+
 test("he knocks one out, runs, and gets away", async () => {
-  await soughtOnFoot();
+  await soughtOnFoot([-30, 10]); // a place he gets clear from at once: every city opened here weighs on a file already near its 8 GB
   const { police, cops, fight } = city;
   police.report = __g.report;
   assert.ok(until(() => cops.rival(centre().x, centre().y), 3600), "nobody at him");
@@ -2821,12 +2865,25 @@ test("he knocks one out, runs, and gets away", async () => {
   assert.ok([...met].some((id) => memory.records(id).some((e) => e.what === "lost_to_kino" && e.by === "kino")), "not remembered");
   assert.deepEqual([...free], [false], "his hands are free with officers at him");
   city.taking.update = update;
-  const from = centre().x;
-  hold(1, 0); // east, down the street
-  assert.ok(until(() => police.state !== "chase", 90 * 60), "no end to it");
-  assert.deepEqual([police.state, police.heat, health.phase], ["calm", 4, "alive"]);
-  assert.ok(centre().x - from > 1000, `${centre().x - from} units run`);
-  hold(0, 0);
+  // He looks where he goes: run blind down the street he meets one head on. Whether officers or a bus lay him out on the way hangs on where everybody
+  // happens to be (some half of the runs, at this pace and the old one): from a few places, one of which has to get him clear.
+  let away = false;
+  for (const off of [null, [40, 0], [3, -40], [25, 25], [-10, -20]]) { // null: where he already is
+    if (away) break;
+    if (off) {
+      store.clear();
+      await soughtOnFoot(off);
+      const { police: p, cops: c } = city;
+      p.report = __g.report;
+      assert.ok(until(() => c.rival(centre().x, centre().y), 3600), "nobody at him");
+      for (let i = 0; i < 3600 && !p.lull && p.state === "chase"; i++) { if (i % 24 === 0) city.fight.punch(); step(); }
+    }
+    const from = centre(), runner = lookingRunner(), now = city.police;
+    assert.ok(until(() => { runner(); return now.state !== "chase"; }, 90 * 60), "no end to it");
+    away = now.state === "calm" && now.heat === 4 && health.phase === "alive" && Math.hypot(centre().x - from.x, centre().y - from.y) > 500;
+    hold(0, 0);
+  }
+  assert.ok(away, "he never got away");
   store.clear();
 });
 

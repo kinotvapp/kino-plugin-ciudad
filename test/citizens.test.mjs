@@ -1522,7 +1522,7 @@ test("the legs go as fast as the ground they cover, up to 1.7 times a walk at 40
 // Somebody who goes at `speed` for `ms`, at 60 frames; then what is asked of them.
 const go = (p, speed, ms) => { for (let t = 0; t < ms; t += 1000 / 60) walked(p, speed / 60, 1000 / 60); return p; };
 
-test("who goes faster than 75 runs, and goes on running down to 65; nobody who walks or stands does", () => {
+test("who goes faster than 70 runs, and goes on running down to 61; nobody who walks or stands does", () => {
   for (const speed of [30, 40, 50, 70]) assert.ok(!go({ clock: 0 }, speed, 2000).run, `at ${speed}`);
   for (const speed of [80, 105, 130, 220]) assert.ok(go({ clock: 0 }, speed, 1000).run, `at ${speed}`);
   const p = go({ clock: 0 }, 100, 1000);

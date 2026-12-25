@@ -1,6 +1,6 @@
 // What Kino does wrong at the wheel (no DOM, no GL): a red light, against the traffic, on the pavement, in the buses' red lane. It only says what
 // it is at; who saw it is police.mjs's. Forgiving: a child with a touch stick drives it. Times in ms, distances in units, speeds in u/s.
-// shortcut: no speeding: the city has no limits and no signs, and the traffic drives at 150 of the 204 a car of his can.
+// shortcut: no speeding: the city has no limits and no signs, and the traffic drives at 150 of the 204 a car of his can, both times PACE (driving.mjs).
 import { DIR } from "./lanes.mjs";
 
 export const LIMITS = {

@@ -913,12 +913,12 @@ test("whoever is behind hurries, but does not run however late", () => {
   g.run(22000);
   g.citizens.release(p);
   g.run(1000);
-  assert.equal(p.haste, 1.5);
+  assert.equal(p.haste, 1.4);
   g.citizens.hold(p);
   g.run(30000);
   g.citizens.release(p);
   g.run(1000);
-  assert.equal(p.haste, 1.5);
+  assert.equal(p.haste, 1.4);
   const x = p.x;
   g.run(1000);
   assert.ok(p.x - x > p.pace * 1.2, `${p.x - x} of ${p.pace}`);
