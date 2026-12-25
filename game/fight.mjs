@@ -81,8 +81,10 @@ export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; retur
  *  tell(what, person, by): what has just happened to somebody, for their memory (people.mjs); by null: nobody did it.
  *  angry(id): are they angry with him? metal: what his blows land on when nobody is within reach (carhits.mjs): near(x, y, dir) gives the
  *  point in front of him, or null, and hit(type, x, y, dir) is the blow.
- *  untouchable(id): an officer, who stops every blow and loses nothing. */
-export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null, untouchable = () => false, kicks = () => true }) {
+ *  untouchable(id): an officer, who stops every blow on their feet and loses nothing, unless they are fighting him.
+ *  officers (cops.mjs): takes(p), do his blows hurt them now? blow(p, damage, rush) does it: "block", "hurt" or "down";
+ *  rival(x, y): the nearest one fighting him, or null. Theirs to hold: never held, hurt nor knocked out from here. */
+export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null, untouchable = () => false, kicks = () => true, officers = null }) {
   const unsettled = new Set(); // ids of whom he left in the middle of a fight, neither beaten nor scared
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
@@ -127,10 +129,12 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     s.hold = ms; s.flown = 0; s.fell = false;
   }
 
+  function show(p) { last = p; lastId = p.id; barMs = BAR_MS; }
+
   function hurt(p, damage, as, ms) {
     hold(p, as, ms);
     p.energy = Math.max(0, p.energy - damage);
-    last = p; lastId = p.id; barMs = BAR_MS;
+    show(p);
   }
 
   // Returns whether they are still there to be held: in the water they are out of it all.
@@ -258,16 +262,26 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     closing += dt; before = left;
   }
 
+  // His foe, else the officer he is at while in reach, or his blows are shared out and nobody falls; else the nearest one fighting him,
+  // near enough to be on guard against.
+  function opponent() {
+    if (foe) return foe;
+    if (last?.id === lastId && officers?.takes(last) && (last.x - kx) ** 2 + (last.y - ky) ** 2 <= REACH * REACH) return last;
+    const p = officers?.rival(kx, ky);
+    return p && (p.x - kx) ** 2 + (p.y - ky) ** 2 <= ON_GUARD * ON_GUARD ? p : null;
+  }
+
   // Who is on their feet goes first, then who lies there. He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.
   function start(kino) {
     rush = Math.min(1, Math.max(0, (EASY_MS - sinceBlow) / (EASY_MS - RUSH_MS)));
     inRow = sinceBlow <= ROW_MS ? inRow + 1 : 1;
     wanted = actMs = sinceBlow = 0;
-    target = foe && foe.pose !== DOWN && Math.hypot(foe.x - kx, foe.y - ky) <= REACH ? foe : citizens.nearest(kx, ky, REACH) ?? citizens.fallen(kx, ky, REACH);
+    const him = opponent();
+    target = him && him.pose !== DOWN && Math.hypot(him.x - kx, him.y - ky) <= REACH ? him : citizens.nearest(kx, ky, REACH) ?? citizens.fallen(kx, ky, REACH);
     act = target?.pose === DOWN ? STOMP : inRow === 3 ? KICK : PUNCH;
     if (act !== PUNCH) inRow = 0;
     targetId = target ? target.id : -1;
-    const at = target ?? (foe?.pose === DOWN ? null : foe);
+    const at = target ?? (him?.pose === DOWN ? null : him);
     actDir = at ? dirIndex(at.x - kx, at.y - ky) : dir >= 0 ? dir : kino.dir ?? -1;
     const point = target ? null : metal?.near(kx, ky, actDir);
     aimed = !!point;
@@ -297,7 +311,8 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     const p = target, dx = p.x - kx, dy = p.y - ky, d = Math.hypot(dx, dy) || 1;
     target = null;
     if (p.id !== targetId || (p.pose === DOWN) !== (act === STOMP) || d > AWAY) return; // not there any more
-    if (untouchable(p.id)) {
+    if (officers?.takes(p)) return onOfficer(p, type, damage, back, dx / d, dy / d);
+    if (act !== STOMP && untouchable(p.id)) {
       emit("block", p.x, p.y, dx / d, dy / d, p);
       return tell("hit", p);
     }
@@ -323,6 +338,16 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, dx / d, dy / d, p); tell("lost_to_kino", p); }
   }
 
+  // Their energy, pose and fall are cops.mjs's; a push only moves them.
+  function onOfficer(p, type, damage, back, ux, uy) {
+    const did = officers.blow(p, damage, rush);
+    show(p);
+    emit(did === "block" ? "block" : type, p.x, p.y, ux, uy, p);
+    tell("hit", p);
+    if (did === "hurt") push(p, ux * back, uy * back);
+    else if (did === "down") { emit("down", p.x, p.y, ux, uy, p); tell("lost_to_kino", p); }
+  }
+
   // On who lies there. Out cold, they stay so for longer; else they stay down, and get up to hit back or to run (wait()).
   function stomp(p, damage, ux, uy) {
     const { energy, dir } = p;
@@ -332,7 +357,12 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     hurt(p, damage, DOWN, Math.max(stateOf(p).hold, FELL_MS));
     p.dir = dir; // as they fell
     stateOf(p).struck = BLOW_MS;
-    if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, ux, uy, p); tell("lost_to_kino", p); } else if (!foe && !spent(p)) takeOn(p, roll());
+    if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, ux, uy, p); tell("lost_to_kino", p); } else if (!foe && !spent(p) && !untouchable(p.id)) takeOn(p, roll());
+  }
+
+  // A blow reaches him, (dx, dy) the way it throws him: hurt, and his own blow is off.
+  function flinch(dx, dy) {
+    act = pose = HURT; actMs = 0; actDir = dir = dirIndex(-dx, -dy); target = null; aimed = false; closing = -1;
   }
 
   // The foe on guard, hitting or going after him; hurt or down, wait() has them.
@@ -356,7 +386,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (d > REACH || mercy > 0 || !hitKino(STRIKE_DAMAGE)) return;
       mercy = MERCY_MS;
       emit("hurt", kx, ky, dx / d, dy / d);
-      act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false; closing = -1;
+      flinch(dx, dy);
       return;
     }
     if (d >= PARTED || (pursuing && pursuedMs >= PURSUIT_MS) || ((pursuing || away) && pursuitsMs >= PURSUITS_MS)) return letGo(foe);
@@ -491,6 +521,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     get bar() { return bar(); },
     get energy() { return (bar()?.energy ?? 0) / 100; },
     punch() { wanted = REMEMBER_MS; },
+    flinch,
     /** p, who has just got out of a car, takes him on. False when they cannot now: he has a foe, they have had enough, or are far. */
     provoke(p) {
       if (!alive || foe || spent(p) || (p.x - kx) ** 2 + (p.y - ky) ** 2 > AWAY * AWAY) return false;
@@ -524,9 +555,9 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (closing >= 0) closeIn(dt, kino);
       if (chaser) chase();
       if (!standing && act === NONE && (kino.running ? !wheel?.on : !foe)) bump(kino);
-      const near = foe !== null && (foe.x - kx) ** 2 + (foe.y - ky) ** 2 <= ON_GUARD * ON_GUARD;
+      const him = opponent(), near = him !== null && (him.x - kx) ** 2 + (him.y - ky) ** 2 <= ON_GUARD * ON_GUARD;
       pose = closing >= 0 ? GUARD : act !== NONE ? act : near && standing ? GUARD : NONE;
-      dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
+      dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(him.x - kx, him.y - ky) : dir;
       for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); p.jab = jabOf(p); p.blowMs = p !== foe ? -1 : p.pose === PUNCH ? strikeMs : p.pose === KICK ? theirKick(strikeMs).at : -1; }
     },
   };

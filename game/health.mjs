@@ -2,6 +2,7 @@
 // makes him faint for a moment before a single "respawn". Pure; update(dt) takes milliseconds.
 export function createHealth({ max = 100, invulnMs = 1000, regenDelayMs = 4000, regenPerS = 1 / 6, offMs = 1000, respawnInvulnMs = 2000 } = {}) {
   let value = max, phase = 'alive', invuln = 0, sinceHit = Infinity, offLeft = 0, blinkT = 0, blink = false;
+  const up = (n) => { value = n; phase = 'alive'; invuln = respawnInvulnMs; sinceHit = 0; blinkT = 0; };
   return {
     max,
     get value() { return value; },
@@ -9,7 +10,9 @@ export function createHealth({ max = 100, invulnMs = 1000, regenDelayMs = 4000, 
     get invulnerable() { return invuln > 0; },
     get blink() { return blink; },
     // Back to full, as after a respawn: a night at the station.
-    restore() { value = max; invuln = respawnInvulnMs; sinceHit = 0; blinkT = 0; },
+    restore() { up(max); },
+    // Up from the ground with `n`: no faint goes on.
+    rise: up,
     // sure: the invulnerable window does not save him (the lake). safeMs: the window this hit opens.
     hit(damage, sure = false, safeMs = invulnMs) {
       if (phase !== 'alive' || (invuln > 0 && !sure)) return false;
@@ -24,7 +27,7 @@ export function createHealth({ max = 100, invulnMs = 1000, regenDelayMs = 4000, 
       let ev = null;
       if (phase === 'off') {
         offLeft -= dt;
-        if (offLeft <= 0) { phase = 'alive'; value = max; invuln = respawnInvulnMs; sinceHit = 0; blinkT = 0; ev = 'respawn'; }
+        if (offLeft <= 0) { up(max); ev = 'respawn'; }
       } else {
         invuln = Math.max(0, invuln - dt);
         const before = sinceHit;

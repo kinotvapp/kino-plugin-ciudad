@@ -103,3 +103,22 @@ test('heal gives some back, never above the maximum nor while off', () => {
   h.heal(30);
   assert.deepEqual([h.value, h.phase], [0, 'off']);
 });
+
+test('rise: from the ground, with what he is given, and no faint goes on', () => {
+  const h = createHealth();
+  h.hit(150);
+  h.rise(30);
+  assert.deepEqual([h.value, h.phase, h.invulnerable], [30, 'alive', true]);
+  assert.equal(h.update(1999), null);
+  assert.equal(h.invulnerable, true);
+  h.update(1);
+  assert.deepEqual([h.value, h.invulnerable], [30, false]);
+});
+
+test('restore from the ground too', () => {
+  const h = createHealth();
+  h.hit(150);
+  h.restore();
+  assert.deepEqual([h.value, h.phase], [100, 'alive']);
+  assert.equal(h.update(1500), null);
+});
