@@ -4,6 +4,10 @@ import { FILTERS, drawMe, drawMission, drawPin, drawSign, drawWay, signPictures,
 import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { paintAtlas } from "../game/city-art.mjs";
+import { KIND } from "../game/citizens.mjs";
+import { createPaths } from "../game/guide.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
+import { createWays, lawnOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 import { fakeCtx } from "./fake-2d.mjs";
 
@@ -98,4 +102,45 @@ test("the way starts where he has got to", () => {
   const none = fakeCtx();
   drawWay(none, route, 200, toMap, 4); drawWay(none, null, 0, toMap, 4);
   assert.equal(none.points.length, 0);
+});
+
+test("a lake's box is its water, not its middle", () => {
+  const lake = sites.find((s) => s.kind === "lake"), rects = map.objects.filter((o) => o.type === "lake").map((o) => ({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h }));
+  assert.ok(rects.some((r) => Object.keys(r).every((k) => r[k] === lake.box[k])), JSON.stringify(lake.box));
+});
+
+test("his arrow points where he does: up at 0, right at a quarter turn", () => {
+  for (const [angle, hx, hy] of [[0, 0, -1], [Math.PI / 2, 1, 0]]) {
+    const ctx = fakeCtx(), at = [];
+    let turn = 0, size = 1, ox = 0, oy = 0; // drawMe moves, turns and then scales
+    ctx.translate = (x, y) => { ox = x; oy = y; };
+    ctx.rotate = (a) => { turn = a; };
+    ctx.scale = (k) => { size = k; };
+    ctx.moveTo = ctx.lineTo = (x, y) => at.push([ox + size * (x * Math.cos(turn) - y * Math.sin(turn)), oy + size * (x * Math.sin(turn) + y * Math.cos(turn))]);
+    drawMe(ctx, 100, 100, 20, angle);
+    const ahead = at.map(([x, y]) => (x - 100) * hx + (y - 100) * hy), aside = at.map(([x, y]) => (x - 100) * -hy + (y - 100) * hx);
+    const nose = ahead.indexOf(Math.max(...ahead));
+    assert.ok(ahead[nose] > 10 && Math.abs(aside[nose]) < 1e-9, `${angle}: ${at[nose]}`);
+    assert.equal(ahead.filter((a) => a > 0).length, 1, "one nose, the rest behind");
+  }
+});
+
+test("every place can be reached", (t) => {
+  const { cols, rows } = map, T = 32, lanes = buildLanes(cols, rows, laneRoad(map), busways(map));
+  const open = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !map.tileAt("buildings", c, r) && kinds[r * cols + c] !== KIND.WATER;
+  const paths = createPaths({ cols, rows, kinds, ways: createWays({ cols, rows, kinds, lawn: lawnOf(map), waits: waitsOf(map) }), lanes, open });
+  const spawn = { x: (map.properties.spawnCol + 0.5) * T, y: (map.properties.spawnRow + 0.5) * T };
+  const away = (n) => Math.hypot((n.c + 0.5) * T - spawn.x, (n.r + 0.5) * T - spawn.y), lane = lanes.nodes.reduce((a, b) => (away(b) < away(a) ? b : a));
+  const car = { x: (lane.c + 0.5) * T, y: (lane.r + 0.5) * T, angle: lane.dir * Math.PI / 2 };
+  const way = (from, to, driving) => { const q = paths.ask(from, to, driving); q.run(Infinity); return q.route; };
+  const far = [];
+  for (const s of sites) {
+    assert.ok(way(spawn, s, false), `on foot to ${s.id}`);
+    // within 12 cells; where no lane passes that near (the old centre, the parks) as near as the lanes go
+    const cells = (x, y) => Math.abs(Math.floor(x / T) - Math.floor(s.x / T)) + Math.abs(Math.floor(y / T) - Math.floor(s.y / T));
+    const nearest = lanes.nodes.reduce((a, n) => Math.min(a, cells(n.c * T, n.r * T)), Infinity), end = way(car, s, true)?.points.at(-1);
+    assert.ok(end && cells(end.x, end.y) <= Math.max(12, nearest + 1), `at the wheel to ${s.id}: ${end && cells(end.x, end.y)} cells, a lane at ${nearest}`);
+    if (cells(end.x, end.y) > 12) far.push(`${s.name.es} ${cells(end.x, end.y)}`);
+  }
+  t.diagnostic(`further than 12 cells from any lane: ${far.join(", ")}`);
 });
