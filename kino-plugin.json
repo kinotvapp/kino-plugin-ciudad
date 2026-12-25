@@ -1,7 +1,7 @@
 {
   "id": "kino-ciudad",
   "name": "Bogotá City",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "apiVersion": 41,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -25,7 +25,7 @@
       "index": {
         "path": "kino-files.json",
         "bytes": 28952,
-        "sha256": "143836dbd249016de50b41927c2843b656d152cadcca3c94d88e1c5bee0a54df"
+        "sha256": "6c15e340289b70e398edb8b5d069bb90b965951dc186c745162d0b362db0656f"
       }
     }
   },
@@ -58,6 +58,6 @@
   },
   "signature": {
     "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
-    "value": "f6f40dadf27f8206f9ff98f770935c7762d2e15b1baa8a111ab271205edcecef2581dbc81813102fe84bc052846829775604b75ecc0e01cf885bfaba11f9360e"
+    "value": "4e253aec10895f68404a216f1710f6a4e40f7134f54ad1c3ff91402750e8adcd35af316361ac9c1daf54f89c64e464497b95104f5946125f008ae7e69e7a490c"
   }
 }
