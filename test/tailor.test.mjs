@@ -72,3 +72,12 @@ test("preview: as drawn until the dye is here, then in colours, made once for ea
   assert.equal(ctx.drawn.at(-1), ctx.drawn.at(-2));
   assert.equal(ctx.imageSmoothingEnabled, false, "left as it was");
 });
+
+test("on a motorbike of another colour: left to the shader as drawn, painted here when he is dyed", async () => {
+  const { tailor, seen } = make(async () => ({}));
+  assert.equal(tailor.ride(3), 3);
+  await tailor.wear({ top: red });
+  const n = seen.patch.length;
+  assert.deepEqual([tailor.ride(3), seen.patch.length], [0, n]);
+  assert.deepEqual([tailor.ride(5), tailor.ride(5), seen.patch.length], [0, 0, n + 1]);
+});

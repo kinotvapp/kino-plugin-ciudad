@@ -98,6 +98,7 @@ import { KINO, createVoices } from "./voice.mjs";
 import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
 import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
+import { PAINTS, paintOf } from "./paint.mjs";
 import { createLights, headsOn } from "./lights.mjs";
 import { createDust } from "./dust.mjs";
 import { createSun, sunAt, windowsLit } from "./sun.mjs";
@@ -325,6 +326,7 @@ const play = (() => {
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, hitLeft = 0, hitId = -1, offT = 0, fadeIn = 0, lastKey = null, starsShown = 0, face = null;
   const sounds = createSoundEvents({ tile: TILE }), rest = { chest: 0, sway: 0 }, heroCell = { col: 0, row: 0, mirror: false }, dust = createDust();
+  gl.setPaints?.(PAINTS.map((p) => p.rgb));
   // His colours: tailor.wear({ hair, top, legs }), tailor.preview(ctx, x, y, h, colours).
   const tailor = createTailor({ gl, hero: assets.images.kino, sheet: assets.images.sheet, rider: VEHICLES.find((v) => v.id === "motorbike").kino, report,
     changed: (colours) => {
@@ -1747,11 +1749,11 @@ const play = (() => {
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).
   function drawCar(car, cell) {
-    const v = car.vehicle, look = city.carhits.look(car), still = cell ?? cellFor(v, look, car.empty);
+    const v = car.vehicle, look = city.carhits.look(car), still = cell ?? cellFor(v, look, car.empty), paint = paintOf(v, car.uid);
     const u = still === v && car.siren && v.lit && city.clock % 500 >= 250 ? v.lit : still, { dx = 0, width = v.width, length = v.length } = u, { zoom = 1 } = v;
     const plain = look.dents && !v.dented; // no drawing of its dents (the small bus, the motorbike): darker
     if (!car.fade) gl.cast(car.x, car.y, v.width * 0.9, v.length * 0.94, car.angle, u === v.fallen ? 5 : CAR_H[v.kind]);
-    gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), car.fade ? 4 + car.fade : plain ? 0.75 : 1, true); // 4: it dissolves; true: it shines
+    gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), car.fade ? 4 + car.fade : plain ? 0.75 : 1, true, cell && paint ? tailor.ride(paint) : paint); // 4: it dissolves; true: it shines
   }
   function drawEffect(u, x, y, z, k = 1) { gl.quad(x, y, z, u.w * k, u.h * k, u.u0, u.v0, u.u1, u.v1); }
   // Its headlamps, lit; how many sprites they took.

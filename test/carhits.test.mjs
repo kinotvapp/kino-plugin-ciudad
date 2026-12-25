@@ -336,7 +336,7 @@ test("a car placed elsewhere is another one, whole, and whoever drove it is free
 });
 
 test("a parked car: dents and an alarm by its id, nobody gets out, Kino's side only; whole the next day", () => {
-  const clock = { ms: 1000 }, own = { id: 7, x: 320, y: 320, w: 48, h: 26, angle: 0, kind: "car", vehicle: vehicle("sedan-red") };
+  const clock = { ms: 1000 }, own = { id: 7, x: 320, y: 320, w: 48, h: 26, angle: 0, kind: "car", vehicle: vehicle("sedan") };
   const parked = { list: [own], at: (x, y) => (Math.abs(x - own.x) <= 13 && Math.abs(y - own.y) <= 24 ? { ...own } : null) };
   const w = world({ parked, clock });
   w.kino.x = own.x - 22; w.kino.y = own.y; w.kino.dir = 2;
@@ -523,7 +523,7 @@ test("a TransmiKino among the vehicles: a blow makes it honk, no more; and who g
 });
 
 // Kino in a car of his own, as driving.mjs has it.
-const his = (x, y, o = {}) => ({ uid: "his", on: true, vehicle: vehicle("suv-black"), x, y, hx: 0, hy: 1, angle: Math.PI, speed: 0, placed: true, ...o });
+const his = (x, y, o = {}) => ({ uid: "his", on: true, vehicle: vehicle("suv"), x, y, hx: 0, hy: 1, angle: Math.PI, speed: 0, placed: true, ...o });
 
 test("a crash: both take by the blow, a brush only makes it honk; its driver gets out and waits beside it while Kino sits in his", () => {
   const w = world(), car = w.car(0, 4, 18, 2), mine = his(car.x, car.y - 60);

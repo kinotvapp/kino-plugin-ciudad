@@ -51,7 +51,7 @@ function fakeGL() {
     checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
     texImage2D(...a) { rec("texImage2D", a); },
     uniformMatrix4fv(loc, tr, m) { rec("uniformMatrix4fv", [loc, tr, Array.from(m)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); },
-    ...Object.fromEntries(["uniform1f", "uniform2f", "uniform3f", "uniform4f", "uniform3fv"].map((fn) => [fn, (loc, ...a) => { rec(fn, [loc, ...a.map(copy)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); }])),
+    ...Object.fromEntries(["uniform1f", "uniform2f", "uniform3f", "uniform4f", "uniform3fv", "uniform4fv"].map((fn) => [fn, (loc, ...a) => { rec(fn, [loc, ...a.map(copy)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); }])),
     drawElements(mode, count, type, off) {
       rec("drawElements", [mode, count, type, off]);
       if (gl.lost) gl.errors.push("drawElements while lost");

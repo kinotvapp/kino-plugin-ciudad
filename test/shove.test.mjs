@@ -297,7 +297,7 @@ test("100 crashes at random among 20 cars, at 16 and 50 ms: none stays in a wall
     const seed = dt + extra;
     let a = seed;
     const rnd = () => (a = (a * 16807) % 2147483647) / 2147483647;
-    const w = world({ cars: 20, kinds: ["taxi", "sedan-red", "motorbike", "buseta"], dt, placeR: 0, view: { x: 0, y: 0, w: N * T / 2, h: N * T } });
+    const w = world({ cars: 20, kinds: ["taxi", "sedan", "motorbike", "buseta"], dt, placeR: 0, view: { x: 0, y: 0, w: N * T / 2, h: N * T } });
     w.run(3000);
     let crashes = 0, faded = 0, removed = 0, back = 0;
     const out = new Map(), inside = new Map(), walled = new Map(); // loose -> its uid then; -> ms deeper than 8 u in another; -> ms in a wall

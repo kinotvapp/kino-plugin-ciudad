@@ -147,10 +147,10 @@ test("every place can be reached", (t) => {
   t.diagnostic(`further than 12 cells from any lane: ${far.join(", ")}`);
 });
 
-test("the arrow's place in the sheet is free, and clear of the bills", () => {
+test("the arrow's place in the sheet is free, and so is the bills'", () => {
   assert.deepEqual(ARROW, { x: 192, y: 320, w: 64, h: 64 });
   const sheet = readPng(new URL("../tools/sheets/sheet.png", import.meta.url));
-  for (let y = ARROW.y; y < ARROW.y + ARROW.h; y++) for (let x = ARROW.x; x < ARROW.x + ARROW.w; x++) assert.equal(sheet.px(x, y) & 0xff, 0, `${x},${y}`);
+  for (const at of [ARROW, PICTURE]) for (let y = at.y; y < at.y + at.h; y++) for (let x = at.x; x < at.x + at.w; x++) assert.equal(sheet.px(x, y) & 0xff, 0, `${x},${y}`);
   assert.ok(ARROW.x >= PICTURE.x + PICTURE.w || PICTURE.x >= ARROW.x + ARROW.w || ARROW.y >= PICTURE.y + PICTURE.h || PICTURE.y >= ARROW.y + ARROW.h);
 });
 

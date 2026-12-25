@@ -1,6 +1,7 @@
 // Who dresses Kino: repaints his sheet and his cell on the motorbike when his colours change, and tells them to who draws his face (outfit.mjs). The dye
 // is loaded the first time it is wanted and never goes to the GPU; with nothing dyed the pictures are the drawn ones.
 import { bleed, dyeInto, PARTS, plain } from "./outfit.mjs";
+import { PAINTS, paintInto } from "./paint.mjs";
 
 const CELL = 128, COLS = 16, ROWS = 8, SOLES = 113 / CELL; // the row under his soles (cut_kino.py FEET): his shadow stands on it
 const DYES = ["sprites/kino-dye.webp", "sprites/kino-moto-dye.webp"];
@@ -26,6 +27,7 @@ const keyOf = (colours) => PARTS.map((p) => colours[p]?.join(".") ?? "-").join("
  *  changed(colours): after a new look, or with the dye just here; colours: what he wears, null as drawn; report(what, error). */
 export function createTailor({ gl, hero, sheet, rider, changed, report, load = image }) {
   let asked = 0, look = hero, patch = null, worn = null; // what is worn now
+  let ridden = 0; // the colour of the motorbike under him (paintOf), for the patch
   let dyes = null, loaded = null, cell = null; // the dye pictures: the promise, then the pictures; cell 0, 0 for previews
   const previews = new Map();
   const at = { x: 0, y: 0, w: 0, h: 0 }; // the rider's cell in sheet px
@@ -57,12 +59,27 @@ export function createTailor({ gl, hero, sheet, rider, changed, report, load = i
       const band = rows(base, r);
       dyeInto(band, rows(dye, r), colours, band);
     }
-    const bike = pixels(sheet, at.x, at.y, at.w, at.h);
-    bleed(bike); // the canvas lost what was under the clear pixels
-    dyeInto(bike, pixels(loaded[1], 0, 0, at.w, at.h), colours, bike);
+    const bike = mounted(colours);
     if (!await next()) return false;
     look = base; patch = bike; worn = colours;
     return true;
+  }
+
+  // The rider's cell in colours, the bike painted before he is: the shader would take a green shirt of his for paint.
+  function mounted(colours) {
+    const bike = pixels(sheet, at.x, at.y, at.w, at.h);
+    bleed(bike); // the canvas lost what was under the clear pixels
+    if (ridden) paintInto(bike.data, PAINTS[ridden - 1].rgb);
+    return dyeInto(bike, pixels(loaded[1], 0, 0, at.w, at.h), colours, bike);
+  }
+
+  /** He is drawn on a motorbike of that colour: what the shader is still to paint of his cell, 0 when it is painted here. */
+  function ride(paint) {
+    const changes = paint !== ridden;
+    ridden = paint;
+    if (!worn) return paint;
+    if (changes) gl.patchSprites(patch = mounted(worn), at.x, at.y);
+    return 0;
   }
 
   /** Puts colours on him: { hair, top, legs }, each null or [r, g, b]. Resolves to whether he wears them; of two calls that
@@ -110,5 +127,5 @@ export function createTailor({ gl, hero, sheet, rider, changed, report, load = i
     ctx.imageSmoothingEnabled = smooth;
   }
 
-  return { wear, preview, dress };
+  return { wear, preview, dress, ride };
 }

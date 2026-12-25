@@ -6,7 +6,8 @@ import { hash } from "./citizens.mjs";
 const AGES = [18, 75], SPARES = 4;
 const STRIDE = 1009; // through the register, so that those who live together do not follow each other
 const TRADE = { taxi: "taxi", "airport-taxi": "taxi", bus: "buseta", "school-bus": "buseta" }; // a job -> what they drive for a living
-const FITS = { "suv-black": (w) => w.lives.stratum >= 4, motorbike: (w) => w.age <= 50 && w.lives.stratum <= 4, "delivery-truck": (w) => w.age <= 65 && w.lives.stratum <= 3 };
+const rich = (w) => w.lives.stratum >= 5, anyone = () => true;
+const FITS = { suv: (w) => w.lives.stratum >= 4, sport: rich, convertible: rich, classic: (w) => w.age >= 50, pickup: anyone, jeep: anyone, minivan: (w) => w.spouse != null, motorbike: (w) => w.age <= 50 && w.lives.stratum <= 4, "delivery-truck": (w) => w.age <= 65 && w.lives.stratum <= 3 };
 const fits = (kind, w) => FITS[kind]?.(w) ?? w.lives.stratum >= 2;
 
 /** cars: those of traffic.mjs; ids: the register; who(id): whoIs; free(id): neither in the streets nor drowned, nor in a car that has been hit. */

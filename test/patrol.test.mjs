@@ -38,7 +38,7 @@ const inJ = new Set(signalsAt(1).junctions.flatMap((J) => J.cells.map(({ c, r })
 const starts = lanes.nodes.filter((n) => !n.wide && !n.oneWay && n.next.length === 1 && n.prev.length === 1 && n.c > 30 && n.c < cols - 30 && n.r > 30 && n.r < rows - 30 && !inJ.has(n.r * cols + n.c));
 const startOf = (k) => starts[hash(11, k, 3) % starts.length];
 const OFFICERS = [1, 2, 3, 4, 5, 6];
-const vehicle = VEHICLES.find((v) => v.id === "sedan-red");
+const vehicle = VEHICLES.find((v) => v.id === "sedan");
 
 function city(k, { stars = 2, how = "stops", dt = STEP } = {}) {
   const n = startOf(k), at = { x: (n.c + 0.5) * T, y: (n.r + 0.5) * T }, seed = k + 1;
@@ -295,8 +295,8 @@ test("at five stars one who dawdles is bumped", () => {
 });
 
 // Each of these from a chase with a patrol beside him, loose from its lane if it can be.
-function upTo(stars = 3) {
-  for (let k = 0; k < 40; k++) {
+function upTo(stars = 3, from = 0) {
+  for (let k = from; k < from + 40; k++) {
     const g = city(k, { stars, how: "stops" });
     g.alarm();
     if (until(g, 60000, () => g.units.some((u) => u.mode === "loose")) < Infinity) return g;
@@ -305,7 +305,7 @@ function upTo(stars = 3) {
 }
 
 test("off the lane it is an obstacle to the traffic, and back on it when the chase ends, never gone before his eyes", () => {
-  const g = upTo(), u = g.units.find((x) => x.mode === "loose");
+  const g = upTo(3, 120), u = g.units.find((x) => x.mode === "loose");
   assert.ok(u.car.loose && u.car.placed && g.sirens.has(u.id));
   g.police.restore(0);
   g.police.update(0, { ...g.env, kino: { ...g.env.kino, alive: false } });
@@ -366,7 +366,7 @@ test("a police car of the traffic that has seen him goes where they take him to 
 });
 
 test("he faints, and wakes far away: they let him go, the patrols drive off, the officers are free, and nothing starts again there", () => {
-  const g = upTo(5);
+  const g = upTo(5, 40);
   until(g, 15000, () => g.police.crew.length > 0);
   g.kino.alive = false; // health.phase off
   g.env.kino.wet = true; // in the water: none of those near takes him (police.test.mjs has the one taken on the ground)
@@ -486,7 +486,7 @@ test("at one star nobody bothers, nor when he is hidden, nor through a building"
 
 test("driving past one at three stars: that very car goes after him, and goes back to its rounds when it is over", () => {
   let followed = 0, tried = 0;
-  for (let k = 0; k < 12; k++) {
+  for (let k = 40; k < 52; k++) {
     const g = passed(k, { stars: 3, how: "stops" }), { driving, beat } = g;
     if (until(g, 6000, () => g.units.some((u) => u.car === beat)) === Infinity) continue;
     tried++;

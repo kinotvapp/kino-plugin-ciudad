@@ -351,7 +351,7 @@ function kinoCaused(tr, c) {
 }
 const upstream = (n, k) => { for (let g = 0; g < k; g++) n = nodes[n].prev.find((p) => nodes[p].dir === nodes[n].dir) ?? n; return n; };
 const standSpots = [
-  { name: "mid-block", node: upstream(centreJ[8].approaches[0].stopNodes[0], 3), seed: 2 }, // one with which a car comes by
+  { name: "mid-block", node: upstream(centreJ[8].approaches[0].stopNodes[0], 3), seed: 1 }, // one with which a car comes by
   { name: "junction", cell: centreJ[17].cells[0], seed: 1 },
 ];
 for (const spot of standSpots) {

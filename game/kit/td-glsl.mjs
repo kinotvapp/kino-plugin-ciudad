@@ -15,6 +15,7 @@ export const UNDER_W = 1.6, UNDER_L = 1.28; // the soft shadow under a car, in i
 export const TURNS = 256; // the steps of a turn that a vehicle's shade tells
 export const LAMP_RANGE = 4; // the lamps' map holds their light divided by this: from 0 to it
 export const DYE_ROWS = 256; // of the people's colour table, four colours a row
+export const PAINT_SLOTS = 32; // of the vehicles' colours, none among them
 const GABLE = 0.8; // rise over run of a sloped roof, for its normal: the vertices do not carry it
 
 const HEAD = `precision mediump float;
@@ -237,15 +238,19 @@ attribute vec2 aUv;
 attribute float aShade;
 uniform mat4 uVP;
 uniform vec3 uHalf; // half way between the sun and the eye, which looks straight down
+uniform vec4 uPaint[${PAINT_SLOTS}]; // the vehicles' colours; the first: none
 varying vec2 vUv;
 varying float vShade;
 varying vec3 vWorld;
 varying vec3 vShine; // of a vehicle, uHalf as its drawing sees it: x to its right, y to its rear. z 0: not one
+varying vec4 vPaint; // of a painted one, its colour; a 0: not one
 void main() {
-  float shade = aShade;
+  float paint = floor((8.0 - aShade) / 4096.0); // of a painted vehicle: 4096 under its shade for each step of its colour
+  float shade = aShade + 4096.0 * paint;
+  vPaint = uPaint[int(paint)];
   vShine = vec3(0.0);
-  if (aShade < -999.0) { // a vehicle: -1000 - 8 * its turn - its shade
-    float k = -aShade - 1000.0, turn = floor(k / 8.0), a = turn * ${(2 * Math.PI) / TURNS}, c = cos(a), s = sin(a);
+  if (shade < -999.0) { // a vehicle: -1000 - 8 * its turn - its shade
+    float k = -shade - 1000.0, turn = floor(k / 8.0), a = turn * ${(2 * Math.PI) / TURNS}, c = cos(a), s = sin(a);
     shade = k - 8.0 * turn;
     vShine = vec3(c * uHalf.x + s * uHalf.y, c * uHalf.y - s * uHalf.x, uHalf.z);
   }
@@ -258,6 +263,7 @@ varying P vec2 vUv; // 16 bits would tell only half of a 2048 px texture's colum
 varying float vShade;
 varying P vec3 vWorld;
 varying vec3 vShine;
+varying vec4 vPaint;
 uniform sampler2D uTex;
 uniform sampler2D uDye; // the people's: how much of each of its four colours a pixel shows
 uniform sampler2D uColours; // and the colours, a row each look
@@ -398,6 +404,8 @@ void main() {
     if ((4.0 * bayer(p) + bayer(p / 2.0) + 0.5) / 16.0 < shade - 4.0) discard;
     shade = 1.0;
   }
+  // Painted before light and shine: the green of the drawing is taken for the car's colour (paint.mjs).
+  c.rgb += max(0.0, c.g - max(c.r, c.b)) * vPaint.a * (1.7 * vPaint.rgb - vec3(0.0, 1.0, 0.0));
   vec3 l = scene(sunlit, lamps);
   vec3 seen = c.rgb * shade * l;
   if (shade > 2.5) seen = c.rgb * vec3(1.15, 1.08, 0.95); // a lamp that is on (a headlamp): its own warm white, whatever the hour

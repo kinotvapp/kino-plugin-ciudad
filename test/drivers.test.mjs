@@ -25,7 +25,7 @@ test("somebody else for every car that is put on the street, old enough and fit 
       if (k === "police") return assert.equal(now[i], -1);
       const w = who(now[i]);
       assert.ok(w.age >= 18 && w.age <= 75 && w.job.key !== "police", `${k}: ${w.age}, ${w.job.key}`);
-      if (k === "suv-black") assert.ok(w.lives.stratum >= 4);
+      if (k === "suv") assert.ok(w.lives.stratum >= 4);
       if (k === "taxi") return taxis.push(w);
       if (k === "buseta") return buses.push(w);
       seen.add(now[i]); n++;
@@ -38,7 +38,7 @@ test("somebody else for every car that is put on the street, old enough and fit 
 });
 
 test("a car that stays has the driver it had; nobody is looked up once all have one", () => {
-  const s = streets(["sedan-red", "sedan-blue"]);
+  const s = streets(["sedan", "sedan"]);
   s.run(200);
   const [a, b] = s.cars.map((c) => s.drivers.of(c)), { asked } = s;
   s.cars[0].x += 5;
@@ -49,7 +49,7 @@ test("a car that stays has the driver it had; nobody is looked up once all have 
 });
 
 test("hit before one was found, or with theirs out for a walk: whoever was seen last and is free; more taxis than taxi drivers: others", () => {
-  const out = new Set(), s = streets(["taxi", "sedan-red"], { free: (id) => !out.has(id) });
+  const out = new Set(), s = streets(["taxi", "sedan"], { free: (id) => !out.has(id) });
   s.run(12);
   const id = s.drivers.of(s.cars[0]);
   assert.ok(id >= 0, "nobody at the wheel");

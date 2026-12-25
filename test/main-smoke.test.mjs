@@ -851,6 +851,7 @@ async function talkTo(skip = [], fits = () => true) {
   for (let round = 0; round < 60; round++, step(60)) for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
     if (skip.includes(p.id) || citizens.held(p) || citizens.inStreet(p) || p.pose || p.scared > 0 || p.sink || !fits(p)) continue;
+    if (citizens.inStreet({ x: p.x - 24, y: p.y })) continue; // where he is put: a car would run him over
     const s = city.presence.lives.get(p.id)?.s, own = city.presence.time(p.id);
     if (s && own !== null && s.to - own < 10000) continue; // about to get where they go, or in by a door: gone in the middle of the talk
     put(p.x - 24, p.y);
@@ -945,8 +946,9 @@ test("a talk with somebody on their way: it is about the moment of the day they 
 test("somebody walking by who is tapped waits for him to press the button", async () => {
   await talkTo([], (q) => q.move === 1);
   __g.talking.stop();
-  assert.ok(until(() => people().some((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0)), 1500));
-  const p = people().find((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0));
+  const by = (q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0) && !__g.memory.of(q.id).length; // not somebody he has hit before: they would fight him
+  assert.ok(until(() => people().some(by), 1500));
+  const p = people().find(by);
   put(p.x - 24, p.y);
   step(1);
   tap(p);
@@ -1141,7 +1143,7 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
 test("a standing car: his blows show on it, its driver gets out and remembers, and it drives on when they are back", async () => {
   await open();
   ({ city, health, stick, clock, memory, card } = __g); ({ me, citizens, grid, dip } = city);
-  const { traffic, carhits } = city, kinds = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black"];
+  const { traffic, carhits } = city, kinds = ["taxi", "sedan", "suv", "hatchback", "crossover", "sport", "convertible", "classic", "pickup", "jeep", "minivan"];
   // A car whose right side is free of walls for Kino to stand at.
   const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 10), y: c.y + c.hx * (c.vehicle.width / 2 + 10) });
   let car;
@@ -1612,6 +1614,7 @@ test("a patrol car whose officers are after him: Robar over it, off with it, fou
   await intoPatrol();
   const { police, driving, traffic } = city, { uid, x, y } = driving;
   assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  Object.defineProperty(police, "drags", { get: () => false, configurable: true }); // an officer beside it would have him out
   step(60);
   assert.ok(driving.on && driving.uid === uid && Math.hypot(driving.x - x, driving.y - y) < 40, "it goes off by itself");
   assert.ok(!traffic.cars.some((c) => c.placed && c.uid === uid), "somebody else has it too");
