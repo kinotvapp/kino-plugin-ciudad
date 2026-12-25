@@ -20,16 +20,17 @@
 // lights' clock: how the frames fall changes nothing. A clock set to another time starts it again, WARM ms earlier on an empty road.
 import { carOverlaps } from "./hit.mjs";
 import { DIR } from "./lanes.mjs";
+import { PACE } from "./driving.mjs";
 
 const NOTHING = [], SPACE = 12, HARD = 400; // SPACE: what a bus leaves to a thing in its way; HARD: how it brakes, at most, when there is no room for BRAKE
 const TICK = 50, WARM = 300000, H = TICK / 1000, FLEET = 20;
-const CRUISE = 170, ACCEL = 60, BRAKE = 90, LOOK = 260; // LOOK: from how far a light is judged, more than it takes to stop
+const CRUISE = 170 * PACE, ACCEL = 60, BRAKE = 90, LOOK = 260; // LOOK: from how far a light is judged, more than it takes to stop
 const DOORS_MS = 7000, TURN_MS = 6000, BY = 64; // DOORS_MS: at least; BY: a light or a bus this close ahead is waited for at the stop
 // LINE: from the nose to the crosswalk. LAG: the last to drive across on their green are gone by then.
 const LINE = 4, LAG = 1500;
 // MEAN: u/s from portal to portal, stops and lights included (test/transit.test.mjs with KINO_SIM_FULL=1), KERB_MEAN: with the stops at the kerb.
 // KERB_LEAST: there a block holds one bus, and passes it on once in a round of its lights, 29 s: more buses than that only queue.
-const MEAN = 45, KERB_MEAN = 34, KERB_LEAST = 30, NEAR = 200; // NEAR: it takes 160 to brake
+const MEAN = 35, KERB_MEAN = 33, KERB_LEAST = 30, NEAR = 200; // NEAR: it takes 160 to brake
 // Minutes from one bus to the next each way, from that hour on. shortcut: the plan asks for 3 or 4 at rush hours, but a game minute is
 // a second, and with stops of 7 s and lights of 31 s the avenue clogs at 15: more would need shorter stops, or two at a station.
 const EVERY = [[23, 90], [19, 40], [16, 20], [9, 40], [6, 20], [4.5, 40], [0, 90]];

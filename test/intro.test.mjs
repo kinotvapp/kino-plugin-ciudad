@@ -89,6 +89,22 @@ test("a tap or a key: the next sentence; Saltar and Escape: to the title, the me
   assert.equal(last.state, "title");
 });
 
+test("Continuar: the next sentence, the last one's to the title; a key on it is its click; gone while only the city is awaited", async () => {
+  for (const [lang, word] of [["es", "Continuar"], ["en", "Continue"]]) assert.equal((await open({ lang })).el("next").textContent, word);
+  const p = await open({ kino: false });
+  p.draw();
+  for (const s of ES.slice(1)) { p.keydown("Enter", { target: p.el("next") }); p.next(); assert.equal(p.said, s); }
+  assert.ok(!p.cover.hasAttribute("data-over"));
+  p.next();
+  assert.ok(p.cover.hasAttribute("data-over"));
+  await p.wait(600);
+  assert.equal(p.state, "title");
+
+  const late = await open({}); // main.js not there yet
+  for (let i = 0; i < 5; i++) late.next();
+  assert.ok(late.cover.hasAttribute("data-over") && late.said === ES[4] && late.state === "kino", "the bar alone says what is awaited");
+});
+
 test("seen once, then straight to the title's picture, its buttons in less than a second or at the first tap", async () => {
   for (const kino of [true, false]) {
     const store = new Map(), first = await open({ kino, store });

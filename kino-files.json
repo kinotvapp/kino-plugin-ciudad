@@ -7,8 +7,8 @@
     },
     {
       "path": "game/ambulance.mjs",
-      "bytes": 23939,
-      "sha256": "c7aaddac20fa9b79882ac7be95682da6df31471e1f0140e8f83588d1ae017ffe"
+      "bytes": 23994,
+      "sha256": "1ff0257fdf5f554cc0a4601d5453a6bc3e9dae7894228b5a50e1a340be8b7a29"
     },
     {
       "path": "game/assets/city.tmj",
@@ -67,8 +67,8 @@
     },
     {
       "path": "game/buzz.mjs",
-      "bytes": 3526,
-      "sha256": "0c7966f23a273ce56f2b69ef816cba0c9d9cc681793fcd4d34c235abe8ff419b"
+      "bytes": 3537,
+      "sha256": "c5bf6b4943e1e6605f4f6fd800faeb42fd14544ded729655da3fde2055a28255"
     },
     {
       "path": "game/calendar.mjs",
@@ -102,8 +102,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 85555,
-      "sha256": "c9234e4963863a948c76508df173b5bb003b2925c509fe4e4857cbceab2b2db4"
+      "bytes": 85562,
+      "sha256": "f433fd1622072f839f075f3b85212590389f429fbee4a4d409dfa9522f6d5ce6"
     },
     {
       "path": "game/city-art.mjs",
@@ -147,8 +147,8 @@
     },
     {
       "path": "game/cops.mjs",
-      "bytes": 7219,
-      "sha256": "776e2998d023e8998fad1d0ec807995f586dc6ea791ad330abe216ff98344ca3"
+      "bytes": 7276,
+      "sha256": "cc266f77e651b13617cdd6ecbfaef90a164a81341535e81865eba5db5f657579"
     },
     {
       "path": "game/crossing.mjs",
@@ -182,8 +182,8 @@
     },
     {
       "path": "game/driving.mjs",
-      "bytes": 15079,
-      "sha256": "ed7886a292b46a60635dec08536c0e963714f20eb67644aa43a0cf3d8b54dd4b"
+      "bytes": 15223,
+      "sha256": "311880116cba16b10f9900ce87ecaea263e5a5f1f7ff1ee2c3318f9a79b95057"
     },
     {
       "path": "game/dust.mjs",
@@ -192,8 +192,8 @@
     },
     {
       "path": "game/emergency.mjs",
-      "bytes": 23183,
-      "sha256": "672eb94ff82ea7f742708b6fbcd6f522e381a927ba19df588f0175460f3e1544"
+      "bytes": 23249,
+      "sha256": "070f7a9c9120dc5c14723f9ab703bbd06522905bf94576e4eb768440c0e80470"
     },
     {
       "path": "game/engine-sound.mjs",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 33320,
-      "sha256": "222f75d89d74b27ccd423e3e033cda2a4e4da8129b6b8c689335da719c4ae28f"
+      "bytes": 33376,
+      "sha256": "f604ba9646858cbe8d6369b294245b18838167b5b843d4fc1a1ff5732dda8a98"
     },
     {
       "path": "game/films.mjs",
@@ -312,8 +312,8 @@
     },
     {
       "path": "game/index.html",
-      "bytes": 21403,
-      "sha256": "b4099f435976c234f76f0d7bd777db42bcfae9e8716d0a48c0e505f174e22426"
+      "bytes": 22601,
+      "sha256": "08e1d08ba363c6ea15db5fa9a73be321f5154d61c98d56bfd901cf3d0cc4e547"
     },
     {
       "path": "game/intro/arriendo.webp",
@@ -472,8 +472,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 149769,
-      "sha256": "1c2caf083312c18af21eb4219ae3098846cec23fc6387bb5930c215b8ee0a0b7"
+      "bytes": 149799,
+      "sha256": "c1638892add4e8f09ceca64388fb498eae68d2aad26cf2254a6a03aee22f0ad7"
     },
     {
       "path": "game/map-marks.mjs",
@@ -517,8 +517,8 @@
     },
     {
       "path": "game/offences.mjs",
-      "bytes": 5912,
-      "sha256": "e50735e062690d3eb3c9cba3fbdb769109f5c51c36f3e78ae098e5377296a341"
+      "bytes": 5943,
+      "sha256": "6f21db55ce8ad01830c118085453fec364453f144b927243b5e5ee05f9c1901a"
     },
     {
       "path": "game/outfit.mjs",
@@ -537,8 +537,8 @@
     },
     {
       "path": "game/patrol.mjs",
-      "bytes": 26070,
-      "sha256": "a497d0322fe964ac959e2b673b991fbd0fa286b71ff9f400f3547b32824aca2b"
+      "bytes": 26110,
+      "sha256": "70308e789f9fbc5db431ced67b23e0f28e92d02484c7d0b2fc2b8388674dbdac"
     },
     {
       "path": "game/people.mjs",
@@ -567,8 +567,8 @@
     },
     {
       "path": "game/police.mjs",
-      "bytes": 42855,
-      "sha256": "0eb4bbdb1872f2f1919cee5dfd70c75f06b000d54620b327828188c7f2544e4b"
+      "bytes": 42851,
+      "sha256": "52c032d739cd60dad88ceadaf0da6853676c4cce1ca02365d7442ecb343b671a"
     },
     {
       "path": "game/posts.mjs",
@@ -578,7 +578,7 @@
     {
       "path": "game/presence.mjs",
       "bytes": 41025,
-      "sha256": "3c4710b1deaf857b22207eca497a8449ce32e9a0ae538c8299f0d2795d80133f"
+      "sha256": "a3824c8eb8120bda0e423fd7114ed8bfb6bfff373277ba760d7bf94faafa370b"
     },
     {
       "path": "game/prices.mjs",
@@ -607,8 +607,8 @@
     },
     {
       "path": "game/riders.mjs",
-      "bytes": 5004,
-      "sha256": "92030255a23a277a0c69197dfbde17832eeb8f6b6bb4a740bd41f05932e40faf"
+      "bytes": 5049,
+      "sha256": "77e69e0a0035760fe79d8bce4d1f47fb99bceab79653fe1429656d6316a62ea4"
     },
     {
       "path": "game/rounds.mjs",
@@ -663,7 +663,7 @@
     {
       "path": "game/sound-events.mjs",
       "bytes": 7401,
-      "sha256": "e97737c32eb6007128a5162ce8270afab2b7e6277e88a9166cc17a18aca945df"
+      "sha256": "984596b89108093342467ed5b7f0544949c069f5094dc3fc22ce24d9aa2d84f9"
     },
     {
       "path": "game/sounds/pack.bin",
@@ -862,8 +862,8 @@
     },
     {
       "path": "game/taxi.mjs",
-      "bytes": 20179,
-      "sha256": "10a38f2abccfc732f1d3ff33d69aa04989376ddd21980a780092515f909c7ef8"
+      "bytes": 20234,
+      "sha256": "4e0a6fac7e932ed3255341861606f13167257c465510c15247d887d47dfa5987"
     },
     {
       "path": "game/title-siren.mjs",
@@ -872,13 +872,13 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 97318,
-      "sha256": "91f4c66ac32b9d685e0f49ecda769f89a39bd842d4321561bcb7a852da1a7a56"
+      "bytes": 97420,
+      "sha256": "6838c58ef129abd49511c5c6033c50d42796c07c4fa4e547b5c5b03a1b8f9196"
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 15341,
-      "sha256": "56ef2bb1e775e925a8a4ee14eed13421a29aca36a32b2709c34cd7c3116a482f"
+      "bytes": 15386,
+      "sha256": "e7ae1ea0b99ad601b07e151021c3533fe022f5ba2a113c65644cf93ea6ec5bee"
     },
     {
       "path": "game/trust.mjs",

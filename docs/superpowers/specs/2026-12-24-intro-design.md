@@ -6,7 +6,8 @@ negro y un título como en las películas, "Bienvenido a Bogotá City". Los dibu
 ## Cómo se ve
 
 1. **Cinco frases, cada una sola y con su dibujo** (`game/intro/`, 1600x900, él en el tercio izquierdo y la derecha oscura). A la derecha la
-   frase; abajo la barra de carga; arriba "Saltar". Cada frase dura unos 2,2 s más 45 ms por letra. Tocar o una tecla pasa a la siguiente;
+   frase; abajo la barra de carga; arriba "Saltar" y, bajo la frase, un botón dorado "Continuar" (el dueño, tras probarla: sin él no es claro que se pasa tocando).
+   Cada frase dura unos 2,2 s más 45 ms por letra. El botón, tocar en cualquier parte o una tecla pasa a la siguiente;
    "Saltar", o Esc, va al título. De un dibujo al otro, un fundido de medio segundo, y cada uno se acerca muy despacio (4 %).
 
    | dibujo | es | en |

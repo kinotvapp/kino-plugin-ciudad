@@ -5,6 +5,7 @@ import { BODY } from "./stance.mjs";
 import { KIND, walked } from "./citizens.mjs";
 import { threat } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
+import { PACE as DRIVE } from "./driving.mjs";
 
 const OURS = "ambulance", ID = "ambulance"; // who holds them; its siren
 const SEEN_MS = 1500, WAIT_MS = 90000, ASK_MS = 500; // before somebody calls; on the ground, from the fall on; between two questions to emergency.mjs
@@ -18,7 +19,7 @@ const EDGE = 16, INNER = 48; // of where the streets are: over it they are gone,
 const AHEAD = 96, CLEAR_MS = 8000; // one of its own before its nose is waited for
 const FAR = 28 * 32, WIDE = 6 * 32; // its siren is heard so far, and quite to one side from there on
 const DAY_FROM = 6, DAY_TO = 18, DAYS = [1, 2], NIGHTS = [3, 4];
-const HOME_SPEED = 110, NEAR_HOME = 30 * 32, FAR_HOME = 40 * 32, RETRY_MS = 5000, HOME_MS = 30000; // u/s; Kino from the hospital's door: it comes, it is put away; no room, no way
+const HOME_SPEED = 110 * DRIVE, NEAR_HOME = 30 * 32, FAR_HOME = 40 * 32, RETRY_MS = 5000, HOME_MS = 30000; // u/s; Kino from the hospital's door: it comes, it is put away; no room, no way
 // It stands so far east of the door, where Carrera 17 lets the others round it; so long with one waiting behind it, and it moves on.
 const ASIDE = 7 * 32, JAM_MS = 25000;
 const N = 49, HALF = 24, STREET = 2; // the way is looked for in so many cells around; a cell of street costs as two

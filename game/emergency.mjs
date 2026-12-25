@@ -13,12 +13,13 @@
 //   update(dt, tMs, view)  after traffic.update, before the people
 // createClear({ lanes, signals, isCross, people, buses })  people: { count, at(i) }, buses: those of transit.mjs -> clear(J)
 import { DIR } from "./lanes.mjs";
+import { PACE } from "./driving.mjs";
 
-const SPEED = 160, BRAKE = 400; // u/s; u/s2, as traffic.mjs
+const SPEED = 160 * PACE, BRAKE = 400; // u/s; u/s2, as traffic.mjs
 const LIMIT = 45, FURTHER = 90, NEAR = 12, WIDER = 30, BAND = 3, FAR = 160; // cells of driving at most: from out of view, and for one on its way; cells round the point where it may stop, and further than the nearest stop; u
 const TURN = 4, LIGHT = 5, WALK = 4, SHARED = 12; // what these cost, in cells of driving: a turn, a light, a cell on foot from where it stops, the lane another one goes to
 const TRIES = 40, BEFORE = 8, OUT = 160; // places it is tried to be put at; cells from which the lights and the cars before it hurry; u
-const HURRY = 1.3, HURRIED = 180, LOOK = 20; // how much faster those drive, u/s at most (or they could not stop in what they hold), cells they get to in 3 s
+const HURRY = 1.3, HURRIED = 180 * PACE, LOOK = 20; // how much faster those drive, u/s at most (or they could not stop in what they hold), cells they get to in 3 s
 const TRIP_MS = 40000, STUCK_MS = 8000, QUEUE_MS = 1500, AGAIN_MS = 500, SLOW = 5;
 const WALKING = 1; // a person's move, as in citizens.mjs
 
@@ -297,7 +298,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
   }
 
   function call(car, x, y, view, { speed = SPEED, calm = false } = {}) {
-    speed = Math.min(speed, Math.sqrt(2 * BRAKE * (2.25 * tile - long(car) / 2))); // three cells ahead are held for it
+    speed = Math.min(speed, PACE * Math.sqrt(2 * BRAKE * (2.25 * tile - long(car) / 2))); // three cells ahead are held for it
     let run = find(car);
     if (run && car.placed) {
       if (run.calm && !calm) { run.ms = run.still = 0; run.again = false; } // what it waited calm is no time lost
@@ -349,7 +350,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
   function attach(car, x, y, { speed = SPEED } = {}) {
     if (car.loose ? !traffic.attach(car) : !car.placed) return false;
     drop(car);
-    speed = Math.min(speed, Math.sqrt(2 * BRAKE * (2.25 * tile - long(car) / 2)));
+    speed = Math.min(speed, PACE * Math.sqrt(2 * BRAKE * (2.25 * tile - long(car) / 2)));
     const run = { car, x, y, speed, lane: laneBy(x, y), move: new Int8Array(nodes.length), goal: new Int32Array(nodes.length).fill(-1), state: "coming", stop: null, at: -1, J: null, ms: 0, still: 0, since: AGAIN_MS, due: true, lost: false, told: false, again: false, out: false, quiet: false, steer: null, clear: null };
     run.move.fill(-1);
     run.steer = (n) => run.move[n]; run.clear = () => clear(run.J);

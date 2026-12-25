@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { PACE } from "../game/driving.mjs";
 import { carOverlaps } from "../game/hit.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
@@ -78,7 +79,7 @@ for (const [name, way] of WAYS) test(`Kino's car goes slowly ahead of a bus, and
 
   g.things.length = 0;
   let fast;
-  for (let i = 0; i < 8000 && !fast; i++) { g.step(); fast = g.on().find((b) => b.speed > 160 && !b.inside); }
+  for (let i = 0; i < 8000 && !fast; i++) { g.step(); fast = g.on().find((b) => b.speed > 160 * PACE && !b.inside); }
   const at = g.nose(fast) + 60; // too near to brake at ease, not too near to brake
   g.things.push(g.put(at, { w: 14, h: 14, angle: 0 }));
   for (let i = 0; i < 60; i++) g.step();

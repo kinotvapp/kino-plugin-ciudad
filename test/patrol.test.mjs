@@ -6,7 +6,7 @@ import { KIND, createCitizens, hash } from "../game/citizens.mjs";
 import { solidGrid } from "../game/collide.mjs";
 import { createCrossing } from "../game/crossing.mjs";
 import { createCutoff } from "../game/cutoff.mjs";
-import { createDriving } from "../game/driving.mjs";
+import { createDriving, PACE } from "../game/driving.mjs";
 import { createClear, createEmergency } from "../game/emergency.mjs";
 import { carDeep, carOverlaps } from "../game/hit.mjs";
 import { impulse, massOf, ranInto } from "../game/impact.mjs";
@@ -492,7 +492,7 @@ test("driving past one at three stars: that very car goes after him, and goes ba
     tried++;
     assert.ok(beat.reserved && beat.siren);
     const [hx, hy] = [driving.hx, driving.hy], from = { x: beat.x, y: beat.y };
-    for (let i = 0; i < 90; i++) { driving.update(STEP, hx, hy, 0.8); g.kino.x = driving.x; g.kino.y = driving.y; g.step(); }
+    for (let i = 0; i < 90 / PACE; i++) { driving.update(STEP, hx, hy, 0.8); g.kino.x = driving.x; g.kino.y = driving.y; g.step(); }
     if (beat.placed && beat.speed > 30 && Math.hypot(beat.x - from.x, beat.y - from.y) > T) followed++;
     g.police.slip(1e9); // over, stars and all: or whoever sees him again after the truce would be after him anew
     until(g, 30000, () => !beat.reserved);

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, busways, DIR, laneRoad, laneCells } from "../game/lanes.mjs";
+import { PACE } from "../game/driving.mjs";
 import { carOverlaps, HIT_MIN_SPEED } from "../game/hit.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
@@ -202,7 +203,7 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.ok(m.leftTurns > m.leftsAt4, "left turns on T arrows");
     assert.equal(m.leftsAt4, 0, "left turns at 4-way junctions");
     assert.ok(m.ringIn > 0 && m.ringOut > 0, `outer ring lane entered ${m.ringIn}, left ${m.ringOut}`);
-    assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
+    assert.ok(m.junctionEntries >= 500 * PACE, `junction entries ${m.junctionEntries}`); // 472 to 507 (20 cars) measured
     assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);
     assert.ok(m.maxWait4 < CYCLE4 + 10000, `max wait before a 4-way ${m.maxWait4} ms`);
     assert.ok(m.maxWaitT < CYCLE_T + 10000, `max wait before a T ${m.maxWaitT} ms`);

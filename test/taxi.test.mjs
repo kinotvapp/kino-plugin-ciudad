@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND, POSE, createCitizens } from "../game/citizens.mjs";
 import { t } from "../game/kit/text.mjs";
+import { PACE } from "../game/driving.mjs";
 import { LINES, WORK, atKerb, createTaxi, fareOf, stopsOf, timeOf } from "../game/taxi.mjs";
 import { buildLanes, busways, laneCells, laneRoad } from "../game/lanes.mjs";
 import { createPlaces } from "../game/places.mjs";
@@ -42,7 +43,7 @@ function street({ stops = [stop(70)], map = kinds(), who = [[40, 15, 6]], seed =
 }
 
 test("fare and time", () => {
-  assert.deepEqual([fareOf(40), timeOf(40), fareOf(100), timeOf(100)], [9000, 31000, 16000, 55000]);
+  assert.deepEqual([fareOf(40), timeOf(40), fareOf(100), timeOf(100)], [9000, 15000 + 16000 / PACE, 16000, 15000 + 40000 / PACE]);
 });
 
 test("the button says what he is doing", () => {
@@ -556,7 +557,7 @@ test("the way found is long: the ride gets the time for it, once", () => {
   const h = street();
   h.pickUp();
   h.wait(1000);
-  const was = { ...h.taxi.ride }, more = 15000 + 8000 / 80 * 1000 - was.total;
+  const was = { ...h.taxi.ride }, more = 15000 + 8000 / (80 * PACE) * 1000 - was.total;
   h.taxi.reach(8000);
   h.taxi.reach(20000);
   assert.deepEqual([h.taxi.ride.total, h.taxi.ride.left], [was.total + more, was.left + more]);

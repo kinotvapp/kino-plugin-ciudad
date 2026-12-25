@@ -1,7 +1,8 @@
 import { DIR } from "./lanes.mjs";
 import { carOverlaps } from "./hit.mjs";
+import { PACE } from "./driving.mjs";
 
-const CRUISE = { car: 150, moto: 170, heavy: 110 };
+const CRUISE = { car: 150 * PACE, moto: 170 * PACE, heavy: 110 * PACE };
 const ACCEL = 120, BRAKE = 400, STOP_BRAKE = BRAKE / 2, GAP = 20, V_TURN = 60, TRIES = 3, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
 // PLAN: route nodes known ahead (a stop line, its junction and the cells after it are held in one go);
 // TAILS: cells behind the last node that a long body still covers
@@ -932,14 +933,14 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
         }
       }
       // Kino in the corridor: brake to stop GAP behind him. One that cannot stop in time brakes as hard as it can and
-      // still hits him (the game's hit test), slower. Blocked: sure to stop short of him (a car this slow always is), and
+      // still hits him (the game's hit test), slower. Blocked: sure to stop short of him (one that stands is), and
       // so until he leaves the corridor; the honk clock (kinoMs) runs once it is slow.
       let kino = false;
       if (obOn || (ob && car.go >= 0)) {
         const v = car.speed, e = kinoEdge(car, len / 2 + v * v / (2 * BRAKE) + GAP + half);
         if (e < Infinity) {
           target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, e - len / 2 - GAP - v * dt)));
-          kino = car.blockedByKino || v < SLOW || brakeDist(v) < e - len / 2 - 1;
+          kino = car.blockedByKino || v === 0 || brakeDist(v) < e - len / 2 - (v < SLOW ? 0 : 1); // a crawl may be a hair from him
         }
       }
       car.kinoMs = !kino ? 0 : car.speed < SLOW ? car.kinoMs + dt * 1000 : car.kinoMs;

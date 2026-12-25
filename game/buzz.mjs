@@ -1,7 +1,9 @@
 // What he feels: the phone's vibration (kino.haptics; in a browser, browser.mjs's). Pure: haptics, storage and clock are given.
+import { PACE } from "./driving.mjs";
+
 const KEY = "ciudad.buzz";
 const WITHIN = 120, MOST = 8; // ms in which only a stronger one is given; calls in any second (Kino takes 10)
-export const NEAR_GAP = 20, NEAR_SPEED = 80; // u between a passing car's body and him; u/s, over turning and going round (traffic.mjs)
+export const NEAR_GAP = 20, NEAR_SPEED = 80 * PACE; // u between a passing car's body and him; u/s
 const SAME_MS = 3000, BETWEEN_MS = 700, HIS_HALF = 4, OUT_OF_REACH = 40;
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const FEELS = {
@@ -47,7 +49,7 @@ export function createBuzz({ haptics, storage, now }) {
       s.closing = d2 < was;
       if (!passing || gap >= NEAR_GAP || car.speed <= NEAR_SPEED || clock < s.mute || clock < quiet) continue;
       s.mute = clock + SAME_MS; quiet = clock + BETWEEN_MS;
-      const f = 0.6 * clamp((car.speed - NEAR_SPEED) / 90) + 0.4 * clamp(1 - gap / NEAR_GAP), kind = car.vehicle.kind;
+      const f = 0.6 * clamp((car.speed - NEAR_SPEED) / (90 * PACE)) + 0.4 * clamp(1 - gap / NEAR_GAP), kind = car.vehicle.kind;
       feel("pass", kind === "heavy" ? f + 0.35 : kind === "moto" ? f * 0.6 : f);
     }
   }

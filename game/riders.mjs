@@ -10,9 +10,10 @@
 //   door(bus, stop, x, y, out)  the door of a bus at a stop nearest to a place on its platform, just inside, in `out`
 //   spots(stop)  the middles of the cells where people wait there, the furthest from the way in first
 // A ride is chosen by the line's average (`mean`); on the screen the buses are what they are.
+import { PACE } from "./driving.mjs";
 import { dirIndex } from "./walker.mjs";
 
-const TILE = 32, MOST = 60, LEAST = 40, LONGEST = 100, WALK = 80; // cells on foot at each end, at most; cells of a ride, at least, and minutes, at most; units a minute on foot, as in routines.mjs
+const TILE = 32, MOST = 60, LEAST = 40, LONGEST = 100 / PACE, WALK = 80; // cells on foot at each end, at most; cells of a ride, at least, and minutes, at most; units a minute on foot, as in routines.mjs
 const DOORS = [-70, 0, 70], INSIDE = 8, COMES = 400; // of a bus of 205, from its middle; units; from how far it is seen to come
 
 export function createRiders({ transit }) {
