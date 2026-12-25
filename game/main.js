@@ -51,7 +51,7 @@ import { COLOURS, dressAmong } from "./clothes.mjs";
 import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell, gapTo } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
-import { drawHealthMeter, meterKey, paintFace } from "./health-hud.mjs";
+import { CORNER, drawHealthMeter, meterKey, paintFace } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
 import { createTitleSiren } from "./title-siren.mjs";
 import { createBuzz } from "./buzz.mjs";
@@ -287,7 +287,7 @@ const play = (() => {
   const memory = createMemory({ storage, now: () => clock.ms });
   const films = createFilms({ storage, source: pc?.films });
   const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
-  const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false }; // for storyHud
+  const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false, noArrow: false }; // for storyHud
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
   const saveAll = (leaving) => { if (leaving) { talking.stop(); voices.hushAll(); } clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); city?.wardrobe.save(leaving); saveHeat(); };
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
@@ -781,7 +781,7 @@ const play = (() => {
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
     city.taxi = createTaxi({ citizens, stops: cabStops(places.workplaces(), citizens.kindAt), see, seed: Date.now(), earn: (n) => people.money.wallet.earn(n, "taxi"), tell,
-      fits: (p) => !untouchable(p.id) && !story.isCast(p.id) && !isNeeded(p.id) && !busy(p) && card.id !== p.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) });
+      fits: (p) => !untouchable(p.id) && !story.isCast(p.id) && !isNeeded(p.id) && !busy(p) && card.id !== p.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && inSight(p) });
     // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together. Its dice, as those of the habits, are always the same: they move people.
     city.company = createCompany({ citizens, placer, words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
       hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, homely: (p) => !BUSY_ZONES.has(places.zoneAt(p.x, p.y)?.key), spare: presence.spare, visible: (p) => inView(p, cam, 0),
@@ -1360,7 +1360,7 @@ const play = (() => {
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
   function tellStory() {
     const to = story.target;
-    told.goal = story.goal; told.carrying = story.carrying; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
+    told.goal = story.goal; told.carrying = story.carrying; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark; told.noArrow = city.taxi.points(cam, view.viewW, view.viewH);
     if (!to) return told;
     const at = needed?.id === to.id ? needed : to;
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;
@@ -1425,6 +1425,13 @@ const play = (() => {
       fare.text = t(e.say); fare.id = e.id; fare.x = e.x; fare.y = e.y; fare.w = fare.t = 0; fare.ms = FARE_MS;
       speak(fare.text, e.id, AS_CALL, FARE_MOOD[e.type] ?? "calm");
     }
+  }
+  // Whole on the screen with the mark over them, and under nothing of the corners: only such a one hails him.
+  function inSight(p) {
+    const { viewW: w, viewH: h } = view, { x, y } = toView(p.x, p.y, cam, w, h, at2), top = toView(p.x, p.y, cam, w, h, at2, 26 * BODY).y - 30;
+    return x >= 40 && x <= w - 40 && top >= 0 && y <= h - 40
+      && !(top < CORNER.h && x < CORNER.w + 28) && !(top < 69 && x > w - 234) // health and money; the mission
+      && !(x > w - 120 && y > h - 150); // the round button and the one over it
   }
   // Over them; over the car while they are in it; over the gold mark while they call.
   function drawFare() {

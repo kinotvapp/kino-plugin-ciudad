@@ -3022,7 +3022,8 @@ async function fare() {
   tapAt(workAt.x, workAt.y); step(2);
   assert.ok(driving.working, "the button does not put it on");
   assert.ok(until(() => taxi.state === "hailing", 3600), `nobody calls: ${taxi.state}`);
-  const p = taxi.client.p, id = taxi.client.id;
+  const p = taxi.client.p, id = taxi.client.id, seen = toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 });
+  assert.ok(seen.x >= 40 && seen.x <= __g.view.viewW - 40 && seen.y >= 40 && seen.y <= __g.view.viewH - 40, `who calls is not in sight: ${seen.x},${seen.y} of ${__g.view.viewW}x${__g.view.viewH}`);
   written.length = 0; step(2);
   assert.ok(written.some((w) => /Taxi!/.test(w)), "no mark over who calls");
   // Stopped on the road beside them.

@@ -2,7 +2,7 @@
 // createStoryHud({ lang }) -> { show(text, note), update(dt), key(state), draw(ctx, state, viewW, viewH) }.
 //   state: { goal: {es,en}|null, carrying: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
 //            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, the arrow or a "!" over whom makes it.
-//            platform: he stands on one, with ride.mjs's buttons up the right side.
+//            platform: he stands on one, with ride.mjs's buttons up the right side. noArrow: another arrow is on the screen (a taxi's).
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
 import { measure, t } from "./kit/text.mjs";
 import { MARGIN as CORNER, toView } from "./fight-hud.mjs";
@@ -63,11 +63,12 @@ export function createStoryHud({ lang } = {}) {
   let title = "", note = "", left = 0, banner = 0, shows = 0, version = 0, w = 640, h = 360;
   let carried = null, carriedLine = "", bottom = 0; // of the goal box as last drawn
 
-  function locate({ goal, target, cam, headY, platform }) {
+  function locate({ goal, target, cam, headY, platform, noArrow }) {
     mark.kind = NONE;
     if (target) arrowTo(target, cam, w, h, mark);
     if (!target) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
     if (!mark.on) {
+      if (noArrow) return; // somebody else's arrow is up: two alike would not be told apart
       mark.kind = ARROW;
       const boxLeft = w - MARGIN - boxWidth();
       if (goal && mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;

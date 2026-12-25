@@ -75,7 +75,7 @@ test("who may not hail", () => {
   const no = (opts, spoil = () => {}) => { const g = street(opts); spoil(g); g.wait(30000); assert.equal(g.taxi.state, "free"); };
   no({ who: [[40, 12, 6]] }); // under 3 cells
   no({ who: [[40, 21, 6]] }); // over 9
-  no({ who: [[40, 5, 6]] }); // behind
+  no({ who: [[40, 5, 6]] }, (g) => { g.cab.speed = 60; }); // behind him as he drives
   no({ who: [[40, 15, 3]] }); // no road beside
   no({ fits: () => false });
   no({ see: () => false });
@@ -93,6 +93,29 @@ test("let go: 12 cells away, after 20 s, the police, no cab", () => {
     assert.deepEqual([g.taxi.client, g.citizens.held(p), p.pose], [null, false, POSE.NONE]);
     assert.ok(g.types().includes("gone"));
   }
+});
+
+test("standing still, anybody around may hail him, behind him too", () => {
+  const g = street({ who: [[40, 5, 6]] });
+  g.until("hailing");
+});
+
+test("driven past whoever calls: the mark at the edge of the screen with an arrow to them; points() says so", () => {
+  const g = street(), words = [], turns = [];
+  const ctx = new Proxy({ fillText: (s, x, y) => words.push([String(s), x, y]), rotate: (a) => turns.push(a), createLinearGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: s.length * 7 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  g.until("hailing");
+  const p = g.person(), near = { x: p.x, y: p.y, w: 640, h: 360 }, far = { x: p.x + 500, y: p.y, w: 640, h: 360 };
+  assert.equal(g.taxi.points(near, 640, 360), false);
+  g.taxi.draw(ctx, near, 640, 360);
+  assert.equal(turns.length, 0);
+  words.length = 0;
+  assert.equal(g.taxi.points(far, 640, 360), true);
+  g.taxi.draw(ctx, far, 640, 360);
+  const [s, x, y] = words.find(([w]) => /Taxi!/.test(w)) ?? assert.fail("no mark");
+  assert.ok(x >= 28 && x < 100 && y > 0 && y < 360, `${s} at ${x},${y}`);
+  assert.ok(Math.abs(Math.abs(turns[0]) - Math.PI) < 0.3, `${turns[0]}`); // west, at them
+  g.cab.x = p.x; g.until("riding");
+  assert.equal(g.taxi.points(far, 640, 360), true);
 });
 
 test("working off: nobody calls, nothing drawn", () => {

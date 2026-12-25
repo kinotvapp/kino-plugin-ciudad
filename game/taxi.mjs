@@ -95,9 +95,10 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
   }
   function call(cab, view) {
     let best = null, n = 0;
+    const still = Math.abs(cab.speed) < STILL; // standing, he sees all around; driving, what is ahead
     for (let i = 0; i < citizens.count; i++) {
       const p = citizens.at(i), dx = p.x - cab.x, dy = p.y - cab.y, d = Math.hypot(dx, dy);
-      if (d < NEAREST * tile || d > FARTHEST * tile || dx * cab.hx + dy * cab.hy < 0) continue;
+      if (d < NEAREST * tile || d > FARTHEST * tile || (!still && dx * cab.hx + dy * cab.hy < 0)) continue;
       if (p.x < view.x || p.x > view.x + view.w || p.y < view.y || p.y > view.y + view.h) continue;
       if (p.yard || p.out > 0 || !citizens.atEase(p) || !kerb(p) || !fits(p) || !see(cab, p)) continue;
       if (below(++n) === 0) best = p;
@@ -229,23 +230,46 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     get ride() { return state === "riding" ? ride : null; },
     events,
     get count() { return count; },
+    /** Does draw() point somewhere with an arrow of its own: in a ride, or at who calls from out of the screen? */
+    points: (cam, viewW, viewH) => state === "riding" || (state === "hailing" && !shows(client.p, cam, viewW, viewH)),
     draw(ctx, cam, viewW, viewH) {
       if (client.p) drawMark(ctx, client.p, cam, viewW, viewH);
       else if (state === "riding") drawRide(ctx, cam, viewW, viewH);
     },
   };
 
-  function drawMark(ctx, p, cam, viewW, viewH) {
+  // Is the place of their mark on the screen? It is left in `at`.
+  function shows(p, cam, viewW, viewH) {
     toView(p.x, p.y, cam, viewW, viewH, at, 26 * BODY);
-    if (at.x < 0 || at.x > viewW || at.y < 0 || at.y > viewH) return;
+    return at.x >= 0 && at.x <= viewW && at.y >= 0 && at.y <= viewH;
+  }
+  function calling(ctx, x, y) {
+    goldButton(ctx, x - 28, y - 10, 56, 20, 10);
+    ctx.font = font(13, true); ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(t(CALLING), x, y);
+  }
+  function arrow(ctx) {
     ctx.save();
+    ctx.translate(at.x, at.y); ctx.rotate(at.angle);
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-10, -9); ctx.lineTo(-5, 0); ctx.lineTo(-10, 9); ctx.closePath();
+    ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMark(ctx, p, cam, viewW, viewH) {
+    const seen = shows(p, cam, viewW, viewH);
+    if (!seen && state !== "hailing") return;
+    ctx.save();
+    if (!seen) { // driven past: at the edge, pointing at them
+      arrowTo(p, cam, viewW, viewH, at);
+      ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+      arrow(ctx);
+      calling(ctx, Math.max(30, Math.min(viewW - 30, at.x - 36 * Math.cos(at.angle))), Math.max(12, Math.min(viewH - 12, at.y - 28 * Math.sin(at.angle))));
+      return ctx.restore();
+    }
     ctx.beginPath(); ctx.moveTo(at.x, at.y); ctx.lineTo(at.x - 6, at.y - 9); ctx.lineTo(at.x + 6, at.y - 9); ctx.closePath();
     ctx.fillStyle = GOLD; ctx.fill();
-    if (state === "hailing") {
-      goldButton(ctx, at.x - 28, at.y - 30, 56, 20, 10);
-      ctx.font = font(13, true); ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(t(CALLING), at.x, at.y - 20);
-    }
+    if (state === "hailing") calling(ctx, at.x, at.y - 20);
     ctx.restore();
   }
 
@@ -260,11 +284,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       ctx.beginPath(); ctx.arc(at.x, at.y, 16, 0, 2 * Math.PI); ctx.stroke();
     } else {
       if (at.x > x - ARROW_R && at.x < x + w + ARROW_R) at.y = Math.max(at.y, y + PANEL_H + ARROW_R);
-      ctx.save();
-      ctx.translate(at.x, at.y); ctx.rotate(at.angle);
-      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-10, -9); ctx.lineTo(-5, 0); ctx.lineTo(-10, 9); ctx.closePath();
-      ctx.stroke(); ctx.fill();
-      ctx.restore();
+      arrow(ctx);
     }
     round(ctx, x, y, w, PANEL_H, 10); ctx.fillStyle = PANEL_END; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 1; ctx.stroke();

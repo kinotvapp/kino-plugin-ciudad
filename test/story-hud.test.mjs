@@ -77,6 +77,13 @@ test("a step: a down triangle over it in view, the arrow out of view", () => {
   assert.deepEqual([ctx.fills, ctx.moves[0]], [["#f5c518"], [612, 180]]);
 });
 
+test("noArrow: no arrow out of view, the goal stays written; the mark in view is as ever", () => {
+  const away = painted(at({ target: { id: 1, x: 9000, y: 1000, person: true }, noArrow: true }));
+  assert.deepEqual([away.fills, away.moves], [[], []]);
+  assert.ok(away.texts.length > 0);
+  assert.equal(painted(at({ target: { id: 1, x: 1100, y: 1000, person: true }, headY: 150, noArrow: true })).fills.length, 1);
+});
+
 test("the banner lasts 3000 ms, a second show replaces the first", () => {
   const hud = createStoryHud({ lang: "en" }), state = at({ goal: null });
   const now = () => words(painted(state, "en", 640, 360, hud));
