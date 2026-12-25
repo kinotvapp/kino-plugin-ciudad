@@ -372,8 +372,8 @@
     },
     {
       "path": "game/kit/td-glsl.mjs",
-      "bytes": 28089,
-      "sha256": "097400beac515c89178c42c1f4a1a200974b0f09070938e9346e4801c1184856"
+      "bytes": 28446,
+      "sha256": "1cc557f594753acb76f5f3acb1d1ba4ced6f9aa47ae39ef241f3ab2f10391dfa"
     },
     {
       "path": "game/kit/td-math.mjs",
@@ -407,8 +407,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 69136,
-      "sha256": "241d5781fe34d9e8b50481e9530c774114d891e1d3b38c36c5e95458732e28b2"
+      "bytes": 69917,
+      "sha256": "3559af356fec2396f214e281d47f6e60e58ac6d9e4fe3f92d5e95d59959ecc73"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -452,13 +452,13 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 132550,
-      "sha256": "85f0bffe20a4b54bccd42b68779d9df92fd8568f2d4ac0df0edac3082ca12fd1"
+      "bytes": 132526,
+      "sha256": "861c2e65cedd4c142041a515398dd484b45c061ce5c95cc71b22d6785091eac3"
     },
     {
       "path": "game/map-marks.mjs",
-      "bytes": 12102,
-      "sha256": "ec3f9a9416edbb5be3d3cd8ceca88aff46c9c29fa22f773e3e8961886d3fc1da"
+      "bytes": 11970,
+      "sha256": "1702d6e22509ad6e219a24979e4ec57762978eed018663a7d2f7124ce960ae92"
     },
     {
       "path": "game/memory.mjs",

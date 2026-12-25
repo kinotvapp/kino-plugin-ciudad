@@ -118,7 +118,7 @@ import { createStoryCast } from "./story-cast.mjs";
 import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
 import { createGuide, createPaths, wayMarks } from "./guide.mjs";
-import { ARROW, arrowGlow, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
+import { ARROW, ARROW_ALPHA, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
 import { createBoxWords, createMinimap } from "./minimap.mjs";
 import { createCityMap } from "./city-map.mjs";
 import { CAST } from "./story-data.mjs";
@@ -1135,13 +1135,11 @@ const play = (() => {
       city.doors.under(gl);
       const glow = hour >= 18 || hour < 6 ? 1.5 : 1; // what is brighter than the hour leaves it
       city.purse.ground(gl, glow);
-      const wide = city.driving.on ? 22 : 13, shine = arrowGlow(hour);
-      // z 1.25: under the bars of the lights (1.5), over the contact shadows (1)
-      for (let i = 0, n = halted() ? 0 : wayMarks(guide, city.driving.on, arrows); i < n && room > 0; i++) {
+      const wide = city.driving.on ? 22 : 13;
+      // Blended among the shadows, so over the bars of the lights; those queued after lie over them. Not of the sprites' room.
+      for (let i = 0, n = halted() ? 0 : wayMarks(guide, city.driving.on, arrows); i < n; i++) {
         const m = arrows[i];
-        if (!inView(m, cam, BIRD_MARGIN)) continue;
-        gl.quad(m.x, m.y, 1.25, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, shine);
-        room--;
+        if (inView(m, cam, BIRD_MARGIN)) gl.mark(m.x, m.y, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, ARROW_ALPHA);
       }
       const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.

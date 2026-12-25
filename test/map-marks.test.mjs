@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ARROW, FILTERS, arrowGlow, drawMe, drawMission, drawPin, drawSign, drawWay, signPictures, sitesOf, spread } from "../game/map-marks.mjs";
+import { ARROW, ARROW_ALPHA, FILTERS, drawMe, drawMission, drawPin, drawSign, drawWay, signPictures, sitesOf, spread } from "../game/map-marks.mjs";
 import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { paintAtlas } from "../game/city-art.mjs";
@@ -154,7 +154,6 @@ test("the arrow's place in the sheet is free, and clear of the bills", () => {
   assert.ok(ARROW.x >= PICTURE.x + PICTURE.w || PICTURE.x >= ARROW.x + ARROW.w || ARROW.y >= PICTURE.y + PICTURE.h || PICTURE.y >= ARROW.y + ARROW.h);
 });
 
-test("the arrows' glow: none by day; by night over the bills' 1.5, under 4, over which quads dissolve", () => {
-  assert.deepEqual([6, 10, 17.9].map(arrowGlow), [1, 1, 1]);
-  for (const hour of [18, 21, 0, 5.9]) assert.ok(arrowGlow(hour) >= 2.2 && arrowGlow(hour) <= 2.8, `${arrowGlow(hour)} at ${hour}`);
+test("the arrows are see-through, and still to be seen", () => {
+  assert.ok(ARROW_ALPHA >= 0.4 && ARROW_ALPHA <= 0.7, `${ARROW_ALPHA}`);
 });

@@ -2568,12 +2568,12 @@ test("the minimap: the arrow to don Carlos from the start, the way once the erra
   assert.ok(written.some((w) => /^(Lleve el mercado|Take the groceries)/.test(w)), "the box does not say the goal");
   // The arrows on the ground: how many of a frame's are queued before its first shadow, and how many in all.
   const arrows = () => {
-    const { gl } = __g, { quad, shadow } = gl;
+    const { gl } = __g, { mark, shadow } = gl;
     let under = 0, all = 0, shaded = false;
-    gl.quad = (...q) => { if (q[5] === ARROW.x / 1024 && q[6] === ARROW.y / 1024) { all++; if (!shaded) under++; } quad(...q); };
+    gl.mark = (...q) => { if (q[4] === ARROW.x / 1024 && q[5] === ARROW.y / 1024) { all++; if (!shaded) under++; } mark(...q); };
     gl.shadow = (...q) => { shaded = true; shadow(...q); };
     step();
-    Object.assign(gl, { quad, shadow });
+    Object.assign(gl, { mark, shadow });
     return [under, all];
   };
   const [under, all] = arrows();
@@ -2646,11 +2646,11 @@ const fresh = async () => {
 };
 // The arrows of one frame on the ground.
 const arrowsNow = () => {
-  const { gl } = __g, { quad } = gl;
+  const { gl } = __g, { mark } = gl;
   let n = 0;
-  gl.quad = (...q) => { if (q[5] === ARROW.x / 1024 && q[6] === ARROW.y / 1024) n++; quad(...q); };
+  gl.mark = (...q) => { if (q[4] === ARROW.x / 1024 && q[5] === ARROW.y / 1024) n++; mark(...q); };
   step();
-  gl.quad = quad;
+  gl.mark = mark;
   return n;
 };
 
