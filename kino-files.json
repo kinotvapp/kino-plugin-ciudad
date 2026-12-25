@@ -112,8 +112,8 @@
     },
     {
       "path": "game/city-map.mjs",
-      "bytes": 20404,
-      "sha256": "e6b0d275a63b24eeef0f40eacee84b9fa02ec8a621d7c9a6d732d4d3c07d120b"
+      "bytes": 21503,
+      "sha256": "a194672df4c853b2bdbfb79299d40dcfddb6834b5c4bcfa7eeba7a0df95dd4f7"
     },
     {
       "path": "game/civic.mjs",
@@ -452,8 +452,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 130344,
-      "sha256": "721e351b66285578c36cd0c62a946d57d08a1b92a26605b03971dcd5aca43c02"
+      "bytes": 132413,
+      "sha256": "717f632a789964ea5f8ba2eace312380d8f2196a9e213736fb4ca1d0a01cdbcf"
     },
     {
       "path": "game/map-marks.mjs",
@@ -467,8 +467,8 @@
     },
     {
       "path": "game/minimap.mjs",
-      "bytes": 10661,
-      "sha256": "9200b32ade42af92e8ab26d1752814d4eeb8aba1a11eb196a510a90a9cdaec1e"
+      "bytes": 10834,
+      "sha256": "7cfc60512590dbe1951319735b650473d439799d609e1fffd223d388dc22d04d"
     },
     {
       "path": "game/money.mjs",

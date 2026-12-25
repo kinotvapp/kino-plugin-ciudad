@@ -4,7 +4,7 @@
 // createMinimap({ canvas, lang }) -> { picture, layout(view, dpr), hit(x, y), show(on), update(now, state) }
 //   picture     sprites/map.webp, set when it arrives; until then the ground is plain
 //   layout      view: fitScreen's; dpr: css to device px. Places the canvas as #ui is placed
-//   hit(x, y)   in view units: on the circle, while shown
+//   hit(x, y)   in view units: on the circle or the box under it, while shown
 //   update      now in ms; state { x, y, angle, driving, guide, sites, signs, missions: [{ x, y, main }],
 //                                  box: { lines: [string], metres, turn, carrying } | null, key: string | null }
 // metres(units) -> what is left of a way in metres, by tens, never 0: what box.metres takes
@@ -45,7 +45,7 @@ export function createBoxWords({ lang } = {}) {
 
 export function createMinimap({ canvas, lang }) {
   const ctx = canvas.getContext("2d"), words = block(2), carry = block(1);
-  let vw = 0, cx = 0, cy = EDGE + R, scale = 1, shown = false, shade = null;
+  let vw = 0, cx = 0, cy = EDGE + R, scale = 1, shown = false, shade = null, boxH = 0; // boxH: of the box as painted
   let k = 0, ticked = 0, painted = -Infinity, state = null;
   // What the circle and the box show now.
   const seen = { x: 0, y: 0, angle: 0, k: 0, at: 0, version: 0, route: null, to: null, tx: 0, ty: 0, picture: null, signs: null, key: null, marks: [] };
@@ -131,12 +131,14 @@ export function createMinimap({ canvas, lang }) {
     freshBox = false;
     said.first = first; said.second = second; said.metres = m; said.carrying = carrying; said.turn = turn;
     ctx.clearRect(vw - W, BOX_Y - 1, W, H - BOX_Y + 1);
+    boxH = 0;
     if (!b) return;
     const x = vw - EDGE - BOX_W, max = BOX_W - 2 * PAD;
     ctx.save();
     const name = words(ctx, NAME, second === null ? first : `${first} ${second}`, max);
     const extra = carry(ctx, SMALL, carrying ? t(CARRY, lang) + carrying : "", max);
-    glass(ctx, x, BOX_Y, BOX_W, 10 + LINE * name.lines.length + (m === null ? 0 : 15) + 12 * extra.lines.length, 10);
+    boxH = 10 + LINE * name.lines.length + (m === null ? 0 : 15) + 12 * extra.lines.length;
+    glass(ctx, x, BOX_Y, BOX_W, boxH, 10);
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.font = NAME; ctx.fillStyle = TEXT;
     let y = BOX_Y + 5;
@@ -172,7 +174,7 @@ export function createMinimap({ canvas, lang }) {
       ctx.setTransform(scale, 0, 0, scale, -(vw - W) * scale, 0); // drawn in the view's units
       fresh = freshBox = true; painted = -Infinity;
     },
-    hit: (x, y) => shown && Math.hypot(x - cx, y - cy) <= R,
+    hit: (x, y) => shown && (Math.hypot(x - cx, y - cy) <= R || (x >= vw - EDGE - BOX_W && x < vw - EDGE && y >= BOX_Y && y < BOX_Y + boxH)),
     show(on) {
       if (on === shown) return;
       shown = on;

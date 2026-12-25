@@ -28,7 +28,11 @@ test("it stands top right", () => {
   assert.deepEqual([Math.min(...corners.map((a) => a[0])), Math.max(...corners.map((a) => a[0])), Math.min(...corners.map((a) => a[1]))], [652, 792, 118]);
   assert.ok(Math.max(...corners.map((a) => a[3]), ...of("fillText").map((a) => a[2])) <= 192);
   assert.ok(of("fillText").some((a) => a[0] === "Lleva: un mercado"));
-  assert.deepEqual([mini.hit(740, 60), mini.hit(740, 111), mini.hit(740, 140), mini.hit(600, 60)], [true, true, false, false]);
+  assert.deepEqual([mini.hit(740, 60), mini.hit(740, 111), mini.hit(600, 60)], [true, true, false]);
+  assert.deepEqual([mini.hit(740, 140), mini.hit(656, 125), mini.hit(640, 140), mini.hit(740, 190)], [true, true, false, false], "the box under it too, as high as it is");
+  mini.update(100, state());
+  assert.equal(mini.hit(740, 140), false, "no box, nothing to tap");
+  mini.update(200, state({ box: { lines: ["Casa"], metres: 90, turn: 0, carrying: null } }));
   mini.show(false);
   assert.deepEqual([canvas.style.display, mini.hit(740, 60)], ["none", false]);
 });

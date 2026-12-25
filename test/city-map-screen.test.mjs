@@ -331,6 +331,9 @@ test("where a css px takes 1.2, the targets, the tap's radius and its slack grow
   s.tap(signs[0] + 9, 25 + far);
   assert.ok(s.texts().includes("Tiendas"), "a filter");
   s.map.key(1); s.draw();
+  s.tap(signs[0] + 9 - 25, 25); // near its side: 38 wide, hit over 52.8
+  assert.ok(s.texts().includes("Tiendas"), "a filter, near its side");
+  s.map.key(1); s.draw();
   const row = s.text("Vender tinto");
   assert.ok(row.y - s.text("El mandado").y >= 52.8 + 20 - 1e-9, "a mission's row, and SECUNDARIAS between");
   s.tap(100, row.y + 8 + far);
@@ -347,4 +350,28 @@ test("where a css px takes 1.2, the targets, the tap's radius and its slack grow
   assert.ok(t.texts().includes("Droguería"), "the box takes what is on it");
   t.tap(t.text("Llévame").x, t.text("Llévame").y - far);
   assert.equal(t.said[0]?.[0], "set", "the golden button");
+});
+
+test("a place chosen where the box below comes is seen whole: the map goes up just enough, at the city's edge too", () => {
+  const top = H - 12 - 50; // of the box
+  for (const [me, c, r] of [[ME, ...cellAt(400, 295)], [{ ...ME, ...at(200, 260) }, 200, 270]]) {
+    const s = setup({ me, missions: [], sites: [site("s0", "tienda", c, r)] });
+    s.tap(...s.screen(c, r));
+    assert.ok(s.texts().includes("Llévame"));
+    const y = s.screen(c, r)[1];
+    assert.ok(y + 9.5 <= top && y + 9.5 > top - 8, `at ${y}`); // its sign, 19 across
+    s.map.down(300, 150, 1); s.map.move(300, 180, 1); s.map.up(1); s.draw();
+    near(s.screen(c, r)[1], y + 30); // a pan of his is left as it is
+  }
+  const s = setup({ missions: [] });
+  s.tap(...s.screen(210, 136));
+  near(s.view().cy, 136); // well over the box: nothing moves
+});
+
+test("any lang Kino gives: es-419 is Spanish, one it has no words for is English", () => {
+  for (const [lang, takes] of [["es-419", "Llévame"], ["fr", "Take me there"], [null, "Take me there"]]) {
+    const s = setup({ lang, missions: [] });
+    s.tap(...s.screen(210, 136));
+    assert.ok(s.texts().includes(takes), `${lang}`);
+  }
 });

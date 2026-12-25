@@ -28,6 +28,7 @@ let cleared = 0; // how much of `written` was there at the last clear of a canva
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 const buzzes = []; // what the phone was asked to vibrate
+const changed = []; // who asked to hear of a device that changes
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 const unanswered = []; // what a hung one was asked: each may still be answered
 
@@ -53,7 +54,7 @@ Object.assign(globalThis, {
   location: { search: "?autostart" }, innerWidth: 915, innerHeight: 412, devicePixelRatio: 2,
   requestAnimationFrame: (f) => { frame = f; return 1; }, cancelAnimationFrame: () => { frame = null; },
   kino: {
-    device: { width: 915, height: 412, dpr: 2, orientation: "landscape", onChange: noop },
+    device: { width: 915, height: 412, dpr: 2, orientation: "landscape", onChange: (f) => changed.push(f) },
     haptics: { available: { device: true, gamepad: false }, vibrate: async (pattern, { strength }) => { buzzes.push([pattern, strength]); } },
     app: { exit: noop, onPause: (f) => paused.push(f), onResume: (f) => resumed.push(f), ready: noop }, input: { on: (f) => (listeners.input = f) },
     storage: { get: (k) => (hung ? new Promise((done) => unanswered.push(() => done(store.get(k) ?? null))) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { if (broken) throw new Error("full"); writes.push(k); store.set(k, v); } },
@@ -67,7 +68,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; }, get missionsNow() { return missionsNow; } };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; }, get missionsNow() { return missionsNow; }, get cityMap() { return cityMap; } };\n" + anchor);
 // index.html's title, as this opening of the page has it (intro-page.mjs).
 let shell = null;
 async function titlePage() {
@@ -78,7 +79,7 @@ async function titlePage() {
 let opened = 0;
 async function open() {
   for (const type of Object.keys(listeners)) delete listeners[type];
-  paused.length = resumed.length = 0;
+  paused.length = resumed.length = changed.length = 0;
   globalThis.__g = null;
   await titlePage();
   await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
@@ -2628,6 +2629,168 @@ test("the maps' missions: offered, then under way; the minimap hidden in a talk,
   store.clear();
 });
 
+// The full screen map (city-map.mjs), by real fingers. The view is 915 x 412 and the map opens on him, 3 units a cell.
+const finger = (type, x, y, id = 7, more = {}) => {
+  const { scale, offsetX, offsetY } = __g.view, e = { pointerId: id, pointerType: "touch", clientX: (x * scale + offsetX) / 2, clientY: (y * scale + offsetY) / 2, preventDefault: noop, ...more };
+  for (const f of listeners[`pointer${type}`] ?? []) f(e);
+};
+const MINI = [855, 60], CROSS = [888, 25], GOLDEN = [580, 375], FIST = [869, 366];
+const openMap = () => { tapAt(...MINI); step(2); assert.ok(__g.cityMap.on, "the minimap does not open it"); };
+const closeMap = () => { tapAt(...CROSS); step(2); assert.ok(!__g.cityMap.on, "the X does not close it"); };
+const fresh = async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  step(30);
+  assert.equal(els.mini.style.display, "block");
+};
+// The arrows of one frame on the ground.
+const arrowsNow = () => {
+  const { gl } = __g, { quad } = gl;
+  let n = 0;
+  gl.quad = (...q) => { if (q[5] === ARROW.x / 1024 && q[6] === ARROW.y / 1024) n++; quad(...q); };
+  step();
+  gl.quad = quad;
+  return n;
+};
+
+test("the map: its finger and the one that closes it are the map's; no card, no punch, nobody walks; Back closes it", async () => {
+  await fresh();
+  const stood = centre();
+  finger("down", ...MINI);
+  assert.ok(__g.cityMap.on);
+  finger("move", 200, 250); finger("up", 200, 250); // dragged over the stick's half
+  step(2);
+  assert.equal(els.mini.style.display, "none");
+  const p = citizens.at(0), at = toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 });
+  tapAt(at.x, at.y); tapAt(...FIST);
+  step(2);
+  assert.deepEqual([card.id, city.fight.busy, stick.strength], [-1, false, 0]);
+  if (!__g.cityMap.on) openMap();
+  finger("down", ...CROSS);
+  assert.ok(!__g.cityMap.on);
+  finger("move", CROSS[0] - 60, CROSS[1]); finger("up", CROSS[0] - 60, CROSS[1]);
+  listeners.input({ type: "tap", x: 444, y: 12 });
+  step(5);
+  assert.deepEqual([card.id, city.fight.busy, stick.strength, __g.cityMap.on], [-1, false, 0, false]);
+  assert.deepEqual(centre(), stood);
+  openMap();
+  listeners.input({ type: "down", key: "b" });
+  step(60);
+  assert.equal(__g.cityMap.on, false);
+  assert.equal(els.mini.style.display, "block", "left for the title");
+});
+
+test("the map: while it is on the world stands still, also in a chase, and no time is owed on closing", async () => {
+  await fresh();
+  city.police.alarm(2, centre());
+  assert.ok(until(() => city.police.crew.length > 0, 1800), "no police come");
+  const moving = () => JSON.stringify([clock.ms, city.clock, city.traffic.cars.filter((c) => c.placed).map((c) => [c.x, c.y]), city.police.crew.map((c) => [c.p?.x, c.p?.y]), Array.from({ length: citizens.count }, (_, i) => [citizens.at(i).x, citizens.at(i).y]), centre(), __g.guide.left]);
+  assert.equal(city.police.state, "chase");
+  openMap();
+  const was = moving(), at = clock.ms, { gl } = __g, { draw } = gl;
+  let drawn = 0;
+  gl.draw = () => { drawn++; draw(); };
+  written.length = 0;
+  step(60);
+  assert.equal(moving(), was);
+  assert.deepEqual([drawn, written.length], [0, 0], "nothing is drawn while nothing of the map changes");
+  for (const f of paused) f();
+  now += 60000;
+  for (const f of resumed) f();
+  step(2);
+  assert.ok(__g.cityMap.on, "gone with the pause");
+  gl.draw = draw;
+  closeMap();
+  assert.ok(clock.ms - at < 100, `${clock.ms - at} ms gone by`);
+  step(30);
+  assert.notEqual(moving(), was, "the city does not go on");
+});
+
+test("the map: the stick let go while it was open counts for nothing; held on, he walks on", async () => {
+  await fresh();
+  for (const letGo of [true, false]) {
+    put((city.spawn.c + 0.5) * 32, (city.spawn.r + 0.5) * 32);
+    step(5);
+    finger("down", 200, 250, 5); finger("move", 260, 250, 5);
+    step(10);
+    openMap();
+    if (letGo) finger("up", 260, 250, 5);
+    step(20);
+    const stood = centre();
+    closeMap();
+    step(20);
+    if (letGo) assert.deepEqual([stick.strength, centre()], [0, stood]);
+    else { assert.ok(centre().x > stood.x, "he stands"); finger("up", 260, 250, 5); }
+    step(30);
+  }
+});
+
+test("the map: it does not open fainted, in a talk, indoors, on a platform nor over a panel", async () => {
+  await fresh();
+  for (const [who, key] of [[__g.talking, "on"], [city, "indoors"], [city.ride, "platform"], [city.ride, "busy"], [city.shopping, "busy"], [city.movies, "busy"]]) {
+    const own = Object.getOwnPropertyDescriptor(who, key);
+    Object.defineProperty(who, key, { get: () => true, set: noop, configurable: true });
+    step();
+    tapAt(...MINI);
+    assert.equal(__g.cityMap.on, false, key);
+    Object.defineProperty(who, key, own);
+    step(2);
+  }
+  health.hit(health.max, true);
+  step(2);
+  tapAt(...MINI);
+  assert.equal(__g.cityMap.on, false, "fainted");
+});
+
+test("the map: Llévame leads there with the box and the arrows, arriving ends it, Quitar gives the mission's way back; no arrows when caught; a turned device", async () => {
+  const errors = [], { error } = console;
+  console.error = (...a) => errors.push(a.join(" "));
+  try {
+    await fresh();
+    __g.story.talked(2416, 0);
+    step(60);
+    assert.equal(__g.guide.to?.mission, true);
+    const there = [457 + 30, 206]; // some 10 cells off
+    const choose = () => { openMap(); tapAt(...there); step(2); tapAt(...GOLDEN); step(2); assert.equal(__g.cityMap.on, false); };
+    written.length = 0;
+    choose();
+    const to = __g.guide.to;
+    assert.ok(to && !to.mission && Math.hypot(to.x - centre().x, to.y - centre().y) > 5 * 32, "no place chosen");
+    step(60);
+    assert.ok(__g.guide.route, "no way");
+    assert.ok(written.some((w) => / m$/.test(w)), "no metres in the box");
+    assert.ok(arrowsNow() > 0, "no arrows");
+    Object.defineProperty(city.policeHud, "jailing", { get: () => true, configurable: true });
+    assert.equal(arrowsNow(), 0, "arrows while the police have him");
+    delete city.policeHud.jailing;
+    step(2);
+    tapAt(MINI[0], 125); // the box under the minimap
+    assert.ok(__g.cityMap.on, "the box does not open it");
+    written.length = 0;
+    const { width } = kino.device;
+    for (const w of [700, width]) { kino.device.width = w; for (const f of changed) f(kino.device); step(2); }
+    assert.ok(written.length > 0, "not drawn again");
+    closeMap();
+    openMap(); // on the place chosen: Quitar
+    written.length = 0;
+    tapAt(...there);
+    step(2);
+    assert.ok(written.some((w) => /^(Quitar|Remove)$/.test(w)), "no Quitar");
+    tapAt(...GOLDEN);
+    step(2);
+    assert.equal(__g.guide.to?.mission, true, "the mission's way does not come back");
+    choose();
+    step(5);
+    written.length = 0;
+    put(__g.guide.to.x, __g.guide.to.y);
+    step(10);
+    assert.ok(written.some((w) => /^(Llegó|You have arrived)/.test(w)), "not said");
+    assert.notEqual(__g.guide.to && !__g.guide.to.mission, true, "still chosen");
+  } finally { console.error = error; }
+  assert.deepEqual(errors, []);
+});
+
 // Last: from here on there is no `kino`.
 test("in a browser: no way out of the title, and leaving the page saves all of it before the handler returns", async () => {
   const kept = new Map(), on = {}, hear = (type, f) => (on[type] ??= []).push(f), fire = (type, e = {}) => { for (const f of on[type] ?? []) f({ preventDefault() {}, ...e }); };
@@ -2661,6 +2824,26 @@ test("in a browser: no way out of the title, and leaving the page saves all of i
   fire("visibilitychange");
   step(1);
   assert.ok(clock.ms - left < 100, `${clock.ms - left} ms gone by`);
+  const press = (code) => { fire("keydown", { code }); fire("keyup", { code }); step(3); };
+  step(10);
+  written.length = 0;
+  city.me.x += 40;
+  step(10);
+  assert.ok(written.includes("M"), "no key on the minimap");
+  press("KeyM");
+  assert.ok(g.cityMap.on, "M does not open the map");
+  const wheel = { deltaY: -200, clientX: 400, clientY: 200 };
+  let taken = 0;
+  fire("wheel", { ...wheel, preventDefault: () => taken++ });
+  press("KeyM");
+  assert.equal(g.cityMap.on, false, "M does not close it");
+  fire("wheel", { ...wheel, preventDefault: () => taken++ });
+  assert.equal(taken, 1, "the wheel is the map's only while it is on");
+  press("KeyM");
+  press("Escape");
+  assert.equal(g.cityMap.on, false, "Escape does not close it");
+  step(30);
+  assert.equal(els.mini.style.display, "block", "Escape went to the title");
   atTitle(() => fire("keydown", { code: "Escape" }));
   fire("keydown", { code: "Escape" }); // at the title, back does nothing
   step(30);
