@@ -2581,7 +2581,7 @@ test("chased on foot: they hit him, he falls, the box opens with him lying there
   sfx.play = (name, at) => { heard.push(name); play(name, at); };
   assert.ok(until(() => police.state === "caught", 5400), `${police.state}, ${health.value}`);
   assert.deepEqual([health.value, health.phase], [0, "off"], "caught on his feet");
-  assert.ok(heard.filter((n) => n === "punch").length >= 8, "they never hit him"); // their blows, as fight.mjs's are heard
+  assert.ok(heard.filter((n) => n === "hit").length >= 8, "they never hit him"); // their blows, as fight.mjs's are heard
   gl.hero = (...a) => { lies = a[9]; hero(...a); };
   ui.createRadialGradient = (...a) => { darkened++; return shade(...a); };
   const at = clock.ms;

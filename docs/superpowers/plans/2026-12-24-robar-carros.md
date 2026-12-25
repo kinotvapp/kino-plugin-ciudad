@@ -102,7 +102,8 @@ report({ what: "patrol_car", p })   // he has driven off in one: MOST of 4 stars
 - `taking` offers a police car as `rob` in two cases: `patrol.empty(car)`, as an empty one; or one of the traffic with its officers in it, standing (under 25 u/s, `traffic.halt` it), as one with a driver. Never while an officer is at him (his hands are not free, as today).
 - With officers in it: at the door `raid()`; it answers "fight", and the police know: a blow to an officer's worth (3 stars), a chase at once.
 - Driving it: `carhits.take`, `traffic.take`, `patrol.taken`. No driver of a neighbour's, no "stole_car" in anybody's memory.
+- At the wheel of one, a second button, "Sirena" / "Siren", in the glass of `ui-look.mjs` (gold while it is on), over the way out; on a computer, E. On: `driving.siren` true (its `lit` drawing blinks as a patrol's in a chase) and `sfx.siren.set` with a name of its own, at his ears; off when he gets out, is caught, faints or the car sinks. The traffic makes way for it if `emergency`'s clearing can be given his car as it is given an ambulance; if that takes more than a line or two, it does not, and the report says so.
 - The unit whose car is gone is free again for the next call, as one that left the street.
 
-- [ ] Tests first, one per rule, in each file's own way; in the smoke: "a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more".
+- [ ] Tests first, one per rule, in each file's own way; in the smoke: "a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more"; "its siren: on and off by the button, silent once he is out of it".
 - [ ] Commit: `feat: patrol cars can be stolen`

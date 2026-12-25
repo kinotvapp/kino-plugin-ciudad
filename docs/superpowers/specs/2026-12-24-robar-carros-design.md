@@ -13,8 +13,8 @@ empty one "is not clear": he does not see that he can take it, nor which one.
 5. The driver decides by their nerve, as in any fight: about half run, and he gets in and drives off at once; the others fight him for it. Beaten, it is his; if he falls or goes away, they get back in and drive on, as today.
 6. It is a theft as today: remembered, and the police come if they or a neighbour see it.
 7. Never ambulances, busetas or the TransmiKino.
-8. Patrol cars too (asked for by him later the same day). One whose officers are out after him is empty: he gets in and drives off. One with them in it, standing: they get out, both, and it is a fight with the police (they do not run); the car is his if he gets to it with no officer at him.
+8. Patrol cars too (asked for by him later the same day). One whose officers are out after him is empty: he gets in and drives off. One with them in it, standing: they get out, both, and it is a fight with the police (they do not run); the car is his if he gets to it with no officer at him. At its wheel a button puts the siren and the lights on and off (his answer): off when he gets in, off when he gets out.
 
 **Picked by him:** over the car, not over the fist button.
 
-**My calls, for him to correct:** a stolen patrol car is four stars at least; its siren is off while he drives it; "Subir" for one he already took; only cars standing or nearly so; one button at a time.
+**My calls, for him to correct:** a stolen patrol car is four stars at least; "Subir" for one he already took; only cars standing or nearly so; one button at a time.
