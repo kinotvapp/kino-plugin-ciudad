@@ -4,6 +4,7 @@
   "version": "0.15.0",
   "apiVersion": 41,
   "entry": "plugin.js",
+  "icon": "icon.png",
   "description": "Experimento: Kino pasea por una ciudad vista desde arriba.",
   "hosts": [],
   "capabilities": [
