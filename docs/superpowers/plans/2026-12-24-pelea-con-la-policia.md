@@ -13,7 +13,7 @@
 ## Global constraints
 
 - Two officers hit him at a time; three with 4 or 5 stars. `FIGHTERS = [0, 2, 2, 2, 3, 3]` by heat.
-- One knocked out: for 15000 ms he is not replaced, and one fewer may fight.
+- One knocked out: for 25000 ms he is not replaced, one fewer may fight, all go at 0.75 of their step and nobody cuts him off.
 - Knocking one out: +1 star, `MOST_WANTED` at most. A blow to an officer during a chase: 3 stars at least, never more than he had.
 - Caught only when `kino.alive` is false in state "chase", on foot, not in the water, with an officer of `crew` awake within 6 cells who sees him. Else what happens today.
 - The traffic stop (state "pull") does not change at all.
@@ -80,7 +80,7 @@ export function createCops({ citizens, hitKino, flinch, seed = 1 })
 
 **Interfaces**
 - Consumes: `kino.wet` (new in `update`'s env, absent means false): he is in the water.
-- Produces: `crew[i].fights` (boolean); `police.drags` (true only in the update in which they get to him in his standing car: the caller puts him out of it); `police.lull` (how many were knocked out in the last 15 s); `report({ what: "felled", p })`; `export const FIGHTERS, LULL_MS, FELL_CELLS`.
+- Produces: `crew[i].fights` (boolean); `police.drags` (true only in the update in which they get to him in his standing car: the caller puts him out of it); `police.lull` (how many were knocked out in the last 25 s); `report({ what: "felled", p })`; `export const FIGHTERS, LULL_MS, LULL_PACE, FELL_CELLS`.
 
 **Rules**
 - `chasing()`: on foot, seen, not hidden, an officer `fights` from 30 u until 42 u. At most `FIGHTERS[heat]` of them; while some are out, as many as the stars before the first of them allowed, less `lull` (never under 0: the star of a knock-out must not let another in): those already fighting first, then the nearest. One who has no place among them stops at 44 u instead of `STOP_AT`. Whoever `fights`, or is in a pose other than NONE, is not walked by `police.mjs`.
@@ -88,14 +88,14 @@ export function createCops({ citizens, hitKino, flinch, seed = 1 })
 - In his car, standing: what caught him today (`had`) sets `drags` instead. Still in it, and standing, 2000 ms later (there is no room to get out): `caught(m)`, as today. If he drives off, it starts over.
 - `update()` with `!kino.alive`: state "caught" goes on (`holding()`); state "chase", not `kino.car`, not `kino.wet`, an officer of `crew` awake, within `FELL_CELLS = 6` cells who sees him: `caught()` with the nearest; else `lose()` as today.
 - `report`: "blow" to an officer in state "chase": heat `max(3, heat)`, `unseen = 0`, no "worse". "felled": heat + 1 up to `MOST_WANTED`, one more in the lull. `makeUp()` and the `send()` of `chasing()` do nothing while `lull > 0`.
-- The lull ends one by one, 15000 ms after each was knocked out, and at `end()`.
+- The lull ends one by one, 25000 ms after each was knocked out, and at `end()`. While it lasts the step of all is `LULL_PACE = 0.75` of what it would be, and the `cuts` follow him straight like the others.
 
 - [ ] Tests first. In `test/police.test.mjs` a helper plays the fight without `cops.mjs`: `beaten(w)`, given to `w.run` as part of `until`, sets `w.kino.alive = false` once somebody has had `fights` for 400 ms. Tests that ran until "caught" beside him use it and keep what they assert afterwards. New tests:
   - "beside him on foot nobody is caught: two fight, the others stop 44 away; three with four stars".
   - "on the ground with an officer near who sees him: caught, with the nearest; run over with them near, too; with none within six cells, or in the water, they let him go".
   - "he stands and fights for a minute: never caught for not moving".
   - "where they cannot reach him: caught after 10 s, as before" (the test at `:607`).
-  - "one knocked out: nobody new for 15 s, one fewer fights, one star more; both out, nobody fights and they still follow him".
+  - "one knocked out: nobody new for 25 s, one fewer fights, one star more; both out, nobody fights and they still follow him".
   - "blows to officers: three stars and no more, however many".
   - "in a car that stands: `drags`, once; still in it 2 s later, caught; if he drives off, neither".
   - "a traffic stop: as it was", unchanged tests at `:906`, `:922`, `:932` pass untouched.

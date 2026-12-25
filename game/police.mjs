@@ -35,7 +35,8 @@ export const PULL = { ms: 6000, far: 3, most: 30000 };
 // Reached on foot he is fought, not caught: so many at once by heat. For LULL_MS after each is knocked out, one fewer than
 // there were before the first of them, whatever the stars go up to.
 // On the ground, an officer within FELL_CELLS who sees it has him.
-export const FIGHTERS = [0, 2, 2, 2, 3, 3], LULL_MS = 15000, FELL_CELLS = 6;
+// Meanwhile they all go at LULL_PACE of their step and nobody cuts him off: his chance to get away.
+export const FIGHTERS = [0, 2, 2, 2, 3, 3], LULL_MS = 25000, LULL_PACE = 0.75, FELL_CELLS = 6;
 // One with a place among the fighters is at it from SWING units until SWING_OUT; the others stop BACK from him.
 const SWING = 30, SWING_OUT = 42, BACK = 44, DRAG_MS = 2000; // held in his standing car, so long after they got to him
 export const FINE = 15000; // he sets out with 20.000
@@ -411,7 +412,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   function letGo(dt, kino, view, seen) { // unseen, nobody can say who is behind him
     for (let i = crew.length - 1; i >= 0; i--) {
       const m = crew[i];
-      m.behind = seen && m.cuts && running(radio) && !aside(m.p, radio, -SIDEWAYS) && !inView(m.p, view) ? m.behind + dt : 0;
+      m.behind = seen && m.cuts && !felled.length && running(radio) && !aside(m.p, radio, -SIDEWAYS) && !inView(m.p, view) ? m.behind + dt : 0;
       if (m.behind < BEHIND_MS) continue;
       release(m);
       citizens.dismiss(m.p, 0);
@@ -465,7 +466,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     } else if (over || unseen >= LOST_MS) lookMs = LOOK_MS;
     if (lookMs > 0) return stand();
     if ((shoutMs -= dt) <= 0) { shoutMs = SHOUT_MS; say = ALTO; }
-    const pace = Math.max(TIRED_PACE, POLICE_PACE - (POLICE_PACE - TIRED_PACE) * chaseMs / TIRE_MS);
+    const pace = Math.max(TIRED_PACE, POLICE_PACE - (POLICE_PACE - TIRED_PACE) * chaseMs / TIRE_MS) * (felled.length ? LULL_PACE : 1);
     letGo(dt, kino, view, seen);
     makeUp(dt, kino, view, seen);
     const fleeing = running(radio);
@@ -486,7 +487,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
         let target = inSight ? kino : trail, way = toHim;
         // Every other one cuts him off, while there is a way there from where he is.
         // Seen and close, he goes for Kino himself; unseen, he goes where he was taken to be and stands there: not back.
-        if (fleeing && m.cuts && !(seen && inCells(m.p, radio, CLOSE))) {
+        if (fleeing && m.cuts && !felled.length && !(seen && inCells(m.p, radio, CLOSE))) {
           toSpot.to(spot.x, spot.y);
           if (toSpot.at(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) < FAR) { target = spot; way = toSpot; }
         }
