@@ -89,7 +89,7 @@ test("a tap or a key: the next sentence; Saltar and Escape: to the title, the me
   assert.equal(last.state, "title");
 });
 
-test("seen once, then straight to the title's picture, its buttons 2 s later or at the first tap", async () => {
+test("seen once, then straight to the title's picture, its buttons in less than a second or at the first tap", async () => {
   for (const kino of [true, false]) {
     const store = new Map(), first = await open({ kino, store });
     first.draw(); first.skip();
@@ -97,7 +97,7 @@ test("seen once, then straight to the title's picture, its buttons 2 s later or 
     const p = await open({ kino, store });
     assert.deepEqual([p.state, p.said], ["title", ""]);
     assert.deepEqual(p.fetched.map((f) => [f.url, f.priority]), [["intro/bogota.webp", "high"]]);
-    await p.wait(1999);
+    await p.wait(699);
     assert.ok(!p.intro.shown);
     await p.wait(1);
     assert.ok(p.intro.shown);
