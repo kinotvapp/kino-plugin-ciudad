@@ -8,6 +8,7 @@ import { dyeOf } from "../game/clothes.mjs";
 import { boxSolid, isSolidCell, moveBox, withRects } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
+import { PACE } from "../game/driving.mjs";
 import { BODY } from "../game/stance.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
@@ -1429,7 +1430,7 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
   }
   gl.hero = hero;
   assert.ok(seen > 900 * 3, `an empty city: ${seen}`); // people (16 at most in the area) and cars
-  assert.ok(driving.speed > 200 && driving.x - x > 2600, `${driving.speed} u/s, ${driving.x - x} u`);
+  assert.ok(driving.speed > 200 * PACE && driving.x - x > 2600 * PACE, `${driving.speed} u/s, ${driving.x - x} u`);
   assert.deepEqual([centre().x, centre().y], [driving.x, driving.y]);
   assert.ok(cam.h > walking * 1.3 && cam.x > driving.x + 50, "the camera");
   assert.equal(sprites, 0, "Kino is drawn");
@@ -1451,7 +1452,7 @@ test("a car whose driver is out: Robar over it, in, off with its dents, out agai
   ({ me, citizens, grid, dip } = city);
   const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "getout"].includes(s)); };
   const side = (c, k = 1) => ({ x: c.x - k * c.hy * (c.vehicle.width / 2 + 9), y: c.y + k * c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } city.fight.reset(); };
-  const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
+  const open2 = (at) => !boxSolid(city.footGrid, { x: at.x - me.w / 2, y: at.y - me.h / 2, w: me.w, h: me.h }) && !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
   let car;
   step(300); // who drives which car is found out one a frame
   assert.ok(until(() => (car = traffic.cars.find((c) => c.placed && c.vehicle.dentedOpen && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01 && open2(side(c)) && open2(side(c, -1)))), 1200), "no car");
