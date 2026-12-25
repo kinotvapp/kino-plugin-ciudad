@@ -14,7 +14,7 @@ function street({ stops = [stop(70)], map = kinds(), who = [[40, 15, 6]], seed =
   const citizens = createCitizens({ cols: COLS, rows: ROWS, kinds: map });
   for (const [id, c, r] of who) citizens.arrive(id, at(c), at(r));
   const cab = { x: at(10), y: at(7), hx: 1, hy: 0, speed: 0, vehicle: { width: 31, length: 57.5 } };
-  const money = [], told = [], heard = [], input = { cab, working: true, calm: true, view: SIZE };
+  const money = [], told = [], heard = [], input = { cab, working: true, calm: true, chased: false, view: SIZE };
   const taxi = createTaxi({ citizens, stops, seed, fits, see, earn: (n) => money.push(n), tell: (what, p) => told.push([what, p.id]) });
   const g = {
     citizens, cab, money, told, heard, input, taxi,
@@ -41,7 +41,7 @@ test("fare and time", () => {
 });
 
 test("lines: six of each at least, in both languages", () => {
-  for (const list of [LINES.hail, LINES.to({ es: "el cine", en: "the cinema" }), LINES.paid, LINES.late, LINES.scared, LINES.police]) {
+  for (const list of [LINES.hail, LINES.to({ es: "el cine", en: "the cinema" }), LINES.paid, LINES.late, LINES.scared, LINES.police, LINES.left]) {
     assert.ok(list.length >= 6);
     for (const l of list) assert.ok(l.es && l.en);
   }
@@ -75,7 +75,7 @@ test("who may not hail", () => {
   const no = (opts, spoil = () => {}) => { const g = street(opts); spoil(g); g.wait(30000); assert.equal(g.taxi.state, "free"); };
   no({ who: [[40, 12, 6]] }); // under 3 cells
   no({ who: [[40, 21, 6]] }); // over 9
-  no({ who: [[40, 5, 6]] }); // behind
+  no({ who: [[40, 5, 6]] }, (g) => { g.cab.speed = 60; }); // behind him as he drives
   no({ who: [[40, 15, 3]] }); // no road beside
   no({ fits: () => false });
   no({ see: () => false });
@@ -84,7 +84,7 @@ test("who may not hail", () => {
 });
 
 test("let go: 12 cells away, after 20 s, the police, no cab", () => {
-  for (const spoil of [(g) => (g.cab.x = at(28)), (g) => g.wait(20000), (g) => (g.input.calm = false), (g) => (g.input.cab = null), (g) => g.taxi.end()]) {
+  for (const spoil of [(g) => (g.cab.x = at(28)), (g) => g.wait(20000), (g) => (g.input.chased = true), (g) => (g.input.cab = null), (g) => g.taxi.end()]) {
     const g = street();
     g.until("hailing");
     spoil(g);
@@ -93,6 +93,29 @@ test("let go: 12 cells away, after 20 s, the police, no cab", () => {
     assert.deepEqual([g.taxi.client, g.citizens.held(p), p.pose], [null, false, POSE.NONE]);
     assert.ok(g.types().includes("gone"));
   }
+});
+
+test("standing still, anybody around may hail him, behind him too", () => {
+  const g = street({ who: [[40, 5, 6]] });
+  g.until("hailing");
+});
+
+test("driven past whoever calls: the mark at the edge of the screen with an arrow to them; points() says so", () => {
+  const g = street(), words = [], turns = [];
+  const ctx = new Proxy({ fillText: (s, x, y) => words.push([String(s), x, y]), rotate: (a) => turns.push(a), createLinearGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: s.length * 7 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  g.until("hailing");
+  const p = g.person(), near = { x: p.x, y: p.y, w: 640, h: 360 }, far = { x: p.x + 500, y: p.y, w: 640, h: 360 };
+  assert.equal(g.taxi.points(near, 640, 360), false);
+  g.taxi.draw(ctx, near, 640, 360);
+  assert.equal(turns.length, 0);
+  words.length = 0;
+  assert.equal(g.taxi.points(far, 640, 360), true);
+  g.taxi.draw(ctx, far, 640, 360);
+  const [s, x, y] = words.find(([w]) => /Taxi!/.test(w)) ?? assert.fail("no mark");
+  assert.ok(x >= 28 && x < 100 && y > 0 && y < 360, `${s} at ${x},${y}`);
+  assert.ok(Math.abs(Math.abs(turns[0]) - Math.PI) < 0.3, `${turns[0]}`); // west, at them
+  g.cab.x = p.x; g.until("riding");
+  assert.equal(g.taxi.points(far, 640, 360), true);
 });
 
 test("working off: nobody calls, nothing drawn", () => {
@@ -215,11 +238,42 @@ test("at the fifth knock: frightened, out at the next halt, unpaid, a bad ride",
 test("the police after him: out at the next halt, unpaid, nothing told", () => {
   const g = street();
   g.pickUp();
-  g.cab.speed = 100; g.input.calm = false; g.wait(500);
+  g.cab.speed = 100; g.input.calm = false; g.input.chased = true; g.wait(500);
   assert.equal(g.taxi.state, "leaving");
   assert.ok(LINES.police.some((l) => l.es === g.heard.find((e) => e.type === "scared").say.es));
   g.cab.speed = 0; g.step();
   assert.deepEqual([g.money, g.told, g.back()], [[], [], true]);
+});
+
+test("a fine is no chase: whoever rides stays, whoever calls goes on calling, and nobody new calls", () => {
+  const g = street();
+  g.until("hailing");
+  g.input.calm = false; g.wait(500);
+  assert.equal(g.taxi.state, "hailing");
+  g.input.calm = true; g.pickUp();
+  g.input.calm = false; g.cab.speed = 0; g.wait(500);
+  assert.equal(g.taxi.state, "riding");
+  const h = street();
+  h.input.calm = false; h.wait(30000);
+  assert.equal(h.taxi.state, "free");
+});
+
+test("he leaves them in the middle of a ride, or the taxi is a wreck: they say so, get out and do not pay", () => {
+  for (const spoil of [(g) => (g.input.cab = null), (g) => { g.cab.dead = true; g.cab.speed = 0; }]) {
+    const g = street();
+    g.pickUp();
+    spoil(g);
+    g.step();
+    const e = g.heard.find((q) => q.type === "left");
+    assert.ok(e && LINES.left.some((l) => l.es === e.say.es), "nothing said");
+    assert.deepEqual([g.money, g.told, g.taxi.client, g.back()], [[], [], null, true]);
+  }
+  const g = street();
+  g.pickUp(); g.cab.dead = true; g.cab.speed = 100; g.step();
+  assert.equal(g.taxi.state, "riding"); // not out of a car that still rolls
+  const h = street();
+  h.pickUp(); h.taxi.end(); h.step();
+  assert.ok(!h.types().includes("left"), "a catch or a faint has its own words");
 });
 
 test("he gets out, or it is over: out where the car stands, unpaid", () => {

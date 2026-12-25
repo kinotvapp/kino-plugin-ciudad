@@ -15,6 +15,7 @@ const SLOW = 5; // u/s: it stands
 const SLOW_MOST = 25; // u/s: slower than that he can have its driver out
 const CREWED = new Set(["police", "patrol", "ambulance", "buseta"]); // nobody is pulled out of these; drivers.mjs does give a buseta one
 const SOFT = 40, WEAR = 0.3; // a crash: from so many u/s on, and what every one more takes of the health
+const WEAR_CAB = 1 / 3; // of all that, for the taxi Kino drives: a working day has its knocks
 const LOOK_MS = 2000, FAR = 12 * 32, OUT_MS = 40000; // before they open; Kino this far from the car, or this long out: back to it
 const PACE = 70, DAZED = 0.6, FLEE_MS = 2500, SIGHT = 160, KEEN_MS = 8000, NEAR = 64, CLOSE = 24; // keen: the longest they come after him
 const LONG_MS = 60000; // walking back; then they give it up
@@ -119,9 +120,10 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
   // It loses so much of its health; whoever is in it knows, and gets out if it stands.
   function wear(thing, amount, hard) {
     spot.x = star.x; spot.y = star.y;
+    if (thing.on && thing.vehicle.id === "taxi") amount *= WEAR_CAB;
     const r = ours(thing) ? recordOf(thing) : null, body = r ? r.body : bodyOf(thing), before = stage(body.health);
     // It only breaks down where the others get past it: a wreck stays for as long as Kino looks.
-    body.health = Math.max(r && !traffic.passable(thing) ? 1 : 0, body.health - amount);
+    body.health = Math.max(r && !traffic.passable(thing) ? 1 : 0, Math.round((body.health - amount) * 3) / 3); // in thirds, exactly: what a cab takes
     const now = stage(body.health);
     if (!before && now) { emit("glass", spot.x, spot.y); glass.x = spot.x; glass.y = spot.y; glassMs = GLASS_MS; }
     body.tipped ||= hard;

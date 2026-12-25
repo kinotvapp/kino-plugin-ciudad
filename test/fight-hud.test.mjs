@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createCarButton, createFistButton, drawEnergy, MARGIN, R, fromView, toView } from '../game/fight-hud.mjs';
-import { INK } from '../game/ui-look.mjs';
+import { GLASS, GOLD, INK, TEXT } from '../game/ui-look.mjs';
 import { CORNER } from '../game/health-hud.mjs';
 import { fakeCtx as drawing } from './fake-2d.mjs';
 import { TURNED } from '../game/camera.mjs';
@@ -233,14 +233,18 @@ function carSetup() {
   return s;
 }
 
-test("a second button of the car's says its own word: of glass with light letters while it is not lit, gold while it is", () => {
+test("a second button of the car's says its own word: dark with light letters and a gold edge while it is not lit, gold while it is", () => {
   const P = pointers({ target: { addEventListener() {}, removeEventListener() {} } }), ctx = drawing();
   let lit = false;
   const b = createCarButton({ pointers: P, onPress() {}, visible: () => true, label: () => "Sirena", lit: () => lit });
   b.place(300, 200, 915, 412);
   const painted = () => { ctx.texts.length = 0; b.draw(ctx); return ctx.texts[0]; };
   assert.equal(painted().s, "Sirena");
-  assert.notEqual(painted().style, INK);
+  const edges = [];
+  ctx.stroke = () => edges.push(ctx.strokeStyle);
+  assert.equal(painted().style, TEXT);
+  assert.equal(edges.at(-1), GOLD);
+  assert.ok(ctx.fills.includes(GLASS), "not the dark pill of the labels");
   lit = true;
   assert.equal(painted().style, INK);
 });
