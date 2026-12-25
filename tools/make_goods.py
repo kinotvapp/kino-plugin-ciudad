@@ -3,9 +3,9 @@ owner's two pictures on flat magenta:
   first   4 columns by 3 rows: gaseosa, empanada, tinto, pan / desayuno, almuerzo, sopa, torta / fruta, jugo, hot-dogs, arepas
   second  4 by 4: ice-cream, wafers, sweets, flowers / curitas, remedio, urgencias, consulta / recarga, camiseta, pantalon, tinte /
           boleta, crispetas, savings, mercado
-The T-shirt and the trousers are white and light grey: the game dyes them. Then set SHEET in game/goods.mjs to true.
+The T-shirt and the trousers are white and light grey: the game dyes them.
 
-Usage: python tools/make_goods.py first.png second.png [out.webp]
+Usage: python tools/make_goods.py [first.jpeg second.jpeg [out.webp]]
 """
 import sys
 from pathlib import Path
@@ -15,16 +15,18 @@ from PIL import Image
 
 from citizen_parts import grown, labels
 
-OUT = Path(__file__).resolve().parent.parent / "game" / "sprites" / "goods.webp"
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = [ROOT / "tools" / "ui" / "goods-food.jpeg", ROOT / "tools" / "ui" / "goods-rest.jpeg"]
+OUT = ROOT / "game" / "sprites" / "goods.webp"
 PX, MARGIN, COLUMNS, MOST = 128, 4, 4, 200 * 1000  # MOST: bytes of the sheet
 MAGENTA = np.array([255.0, 0.0, 255.0])
 ROWS = (3, 4)  # of the two pictures
 
 
-def cut(art):
-    """The magenta of a picture made clear, its rim without pink."""
+def cut(art, glass):
+    """The magenta of a picture made clear, its rim without pink. glass: also seen through the glasses and the steam."""
     c = np.asarray(art.convert("RGB")).astype(float)
-    pink = np.minimum(c[..., 0], c[..., 2]) - c[..., 1]  # how much more red and blue than green
+    c0, pink = c, np.minimum(c[..., 0], c[..., 2]) - c[..., 1]  # how much more red and blue than green
     # only by the flat magenta is anything made clear: a pink flower or sweet inside stays whole
     rim = grown(pink > 180, 3)
     alpha = np.where(rim, 1 - np.clip((pink - 40) / (200 - 40), 0, 1), 1.0)
@@ -35,6 +37,16 @@ def cut(art):
     spill = np.where(rim, np.clip(np.minimum(c[..., 0], c[..., 2]) - c[..., 1], 0, None), 0)
     c[..., 0] -= spill
     c[..., 2] -= spill
+    if glass:  # nothing to eat or drink has as much red as blue: that is magenta seen through something (specks are a red onion)
+        even = np.abs(c0[..., 0] - c0[..., 2])
+        lab, _ = labels((alpha > 0) & (pink > 30) & (even < 22))
+        sizes = np.bincount(lab.ravel())
+        sizes[0] = 0
+        through = (alpha > 0) & (pink > 15) & (even < 60) & grown((sizes >= 250)[lab], 5)
+        part = np.maximum(1 - pink / 255, 0.05)
+        clear = np.clip((c0 - (1 - part[..., None]) * MAGENTA) / part[..., None], 0, 255).min(-1, keepdims=True)
+        c = np.where(through[..., None], clear, c)
+        alpha = np.where(through, np.minimum(alpha, part), alpha)
     alpha[alpha < 0.05] = 0
     return np.dstack([c, alpha * 255]).round().astype(np.uint8)
 
@@ -61,7 +73,7 @@ def centred(cell):
 def main(sources, out=OUT):
     things = []
     for path, rows in zip(sources, ROWS):
-        art = cut(Image.open(path))
+        art = cut(Image.open(path), glass=path == sources[0])
         h, w = art.shape[:2]
         for r in range(rows):
             for n in range(COLUMNS):
@@ -78,6 +90,4 @@ def main(sources, out=OUT):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
-        raise SystemExit(__doc__)
-    main(sys.argv[1:3], Path(sys.argv[3]) if len(sys.argv) > 3 else OUT)
+    main(sys.argv[1:3] if len(sys.argv) > 2 else SOURCE, Path(sys.argv[3]) if len(sys.argv) > 3 else OUT)
