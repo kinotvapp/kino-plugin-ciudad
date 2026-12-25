@@ -9,7 +9,7 @@ Asked for and approved by the owner in chat on 2026-12-24. Built after the steal
 1. With it on and nobody in the taxi, now and then somebody on the pavement ahead holds out an arm and calls "¡Taxi!", with a gold mark over them: that is whom to pick up. Driving on costs nothing.
 2. He stops beside them; they get in, say where they are going, an arrow leads there and the clock starts. The time goes by the distance.
 3. There, stopped, they pay and get out: on time the whole fare and a tip; late, half; a tenth less for each hard knock; at the fifth they get out frightened and pay nothing.
-4. The taxi he drives takes twice the knocks of another car.
+4. The taxi he drives takes three times the knocks of another car (the owner: first "not so easily", then "three times").
 5. They are real neighbours, and remember it: a good ride or a bad one moves how they feel about him.
 6. With the police after him nobody hails him, and whoever is in the car gets out as soon as it stops, without paying.
 
