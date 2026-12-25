@@ -389,3 +389,44 @@ test("searching: while a question is out, not with its answer, not when there is
   go();
   assert.deepEqual([guide.searching, guide.route], [false, null]);
 });
+
+test("an errand wins over the chosen place and the mission, and gives each back as it was", () => {
+  const { guide, asked, me, go } = setup(), park = place(2000, 2000), fare = place(5000, 1000);
+  go(100, MISSION);
+  guide.set(park);
+  go(100, MISSION);
+  guide.errand(fare);
+  assert.deepEqual([guide.to, guide.route], [fare, null]);
+  go(100, MISSION);
+  assert.deepEqual([guide.to, guide.route?.length, asked.at(-1).tx], [fare, 4000, 5000]);
+  guide.drop(); // nothing of the errand
+  go(100, MISSION);
+  assert.equal(guide.to, fare);
+  guide.errand(null);
+  assert.equal(guide.to.x, 3000, "the chosen place was dropped underneath");
+  guide.set(park);
+  guide.errand(fare);
+  guide.set(park);
+  assert.equal(guide.to, fare, "chosen during the errand: kept for after it");
+  Object.assign(me, { x: 2000, y: 2000 });
+  go(100, MISSION);
+  assert.equal(go(100, MISSION), null, "at the chosen place during an errand");
+  me.x = 5000; me.y = 1000;
+  go(100, MISSION);
+  assert.equal(go(100, MISSION), null, "at the errand's place: who sent him there says when");
+  guide.errand(null);
+  assert.equal(guide.to, park);
+  assert.equal(guide.route, null, "the errand's way went with it");
+  go(100, MISSION);
+  assert.ok(guide.route);
+});
+
+test("with no errand, errand(null) keeps the way as it is", () => {
+  const { guide, asked, go } = setup();
+  go(100, MISSION);
+  const { route } = guide;
+  guide.errand(null);
+  assert.equal(guide.route, route);
+  go(100, MISSION);
+  assert.equal(asked.length, 1);
+});

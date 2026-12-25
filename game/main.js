@@ -165,7 +165,7 @@ const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall b
 const NO_CREW = []; // out of a chase nobody fights him
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
-const FARE_MS = 2600, FARE_MOOD = { paid: "happy", late: "angry", left: "angry", scared: "scared" };
+const FARE_MS = 2600, BOARD_MS = 3500, FARE_MOOD = { paid: "happy", late: "angry", left: "angry", scared: "scared" };
 const SIREN = { es: "Sirena", en: "Siren" }, OWN_SIREN = "own", WAIL = { gain: 1, pan: 0, tone: "yelp" }; // of the patrol car he drives, at his ears
 const BUS_FARE = pesos(PRICES.transit.transmikino).replace(" ", ""); // as the station's panel writes it (ride.mjs)
 // What he says of the taxi under him: with "Trabajar" off, and on.
@@ -297,6 +297,7 @@ const play = (() => {
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
   // The way to where he wants to go (guide.mjs), what the maps mark (map-marks.mjs) and the minimap top right. What it is told, reused.
   let guide = null, sites = [], signs = null, arrived = 0; // arrived: ms left of saying he is there
+  let errand = null; // the guide's, while somebody rides his taxi
   const arrows = Array.from({ length: 14 }, () => ({ x: 0, y: 0, angle: 0 })); // of the way on the ground (wayMarks)
   const mini = createMinimap({ canvas: document.getElementById("mini"), lang: kino.device.lang });
   const going = { x: 0, y: 0, angle: 0, driving: false, away: false }, sought = { id: "", x: 0, y: 0, name: null };
@@ -1358,7 +1359,7 @@ const play = (() => {
         city.address.draw(ctx);
         if (storyNow !== -1) storyHud.draw(ctx, told, view.viewW, view.viewH);
         const ride = !off && storyOn(); // nothing of it in a talk, a panel or the dark
-        if (ride) city.taxi.draw(ctx, cam, view.viewW, view.viewH);
+        if (ride) city.taxi.draw(ctx, cam, view.viewW, view.viewH, !!guide.route);
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
         city.shopping.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
@@ -1496,6 +1497,9 @@ const play = (() => {
     shift.working = !!driving.working; shift.calm = law === "calm" || law === "coming"; // stealing the cab brings them: until they are at him he may work
     shift.chased = law === "chase" || law === "caught" && !offer?.fine; shift.view = seen;
     taxi.update(dt, shift);
+    // The way on the ground leads where who rides goes (guide.mjs), however the ride ends: a place of its own for each one.
+    const ride = taxi.ride;
+    if (!ride !== !errand) guide.errand(errand = ride && { x: ride.to.x, y: ride.to.y, name: ride.to.name });
     const on = shift.working ? 1 : 0; // the button is up: he has a taxi under him, and nothing else going on
     if (!cabSaid[on] && !shift.chased && workShown()) { cabSaid[on] = true; kinoSaysUp(AT_CAB[on], true); }
     if (fare.ms > 0) { fare.ms -= dt; fare.t += dt; }
@@ -1505,7 +1509,7 @@ const play = (() => {
       if (e.type === "paid" || e.type === "late") sfx.play("cash");
       if (e.type === "gone" && fare.id === e.id) fare.ms = 0;
       if (!e.say) continue;
-      fare.text = t(e.say); fare.id = e.id; fare.x = e.x; fare.y = e.y; fare.w = fare.t = 0; fare.ms = FARE_MS;
+      fare.text = t(e.say); fare.id = e.id; fare.x = e.x; fare.y = e.y; fare.w = fare.t = 0; fare.ms = e.type === "board" ? BOARD_MS : FARE_MS;
       speak(fare.text, e.id, AS_CALL, FARE_MOOD[e.type] ?? "calm");
     }
   }

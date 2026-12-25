@@ -3039,10 +3039,11 @@ function atTitle(back) {
 }
 
 // At the wheel of a taxi with "Trabajar" put on, standing on a long road until somebody calls and has got in.
-async function fare() {
+async function fare(before) {
   store.clear();
   location.search = "?autostart&drive=taxi";
   ({ city, health, stick, clock, memory, card } = await open());
+  before?.();
   location.search = "?autostart";
   ({ me, citizens, grid, dip } = city);
   const { driving, taxi } = city;
@@ -3068,8 +3069,11 @@ async function fare() {
 const inStreet = (id) => Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id).includes(id);
 
 test("at the wheel of a taxi: somebody calls, gets in, is taken there on time and pays; the taxi takes three times the knocks", async () => {
-  const { driving, taxi, id } = await fare(), { wallet } = city.people.money, { to, fare: meter } = taxi.ride;
+  const chosen = { x: 100, y: 100, name: { es: "Allá", en: "There" } }; // what he had chosen on the map before
+  const { driving, taxi, id } = await fare(() => __g.guide.set(chosen)), { wallet } = city.people.money, { to, fare: meter } = taxi.ride;
+  assert.deepEqual([__g.guide.to.x, __g.guide.to.y, __g.guide.to.name], [to.x, to.y, to.name], "not led to where they go");
   written.length = 0; step(30);
+  assert.ok(__g.guide.route, "no way to where they go");
   assert.ok(!inStreet(id), "in the taxi and in the street");
   assert.ok(written.includes(to.name.es) || written.includes(to.name.en), "no panel");
   city.carhits.bump(driving, driving.x, driving.y, 40); // any other car is dented by that
@@ -3082,6 +3086,7 @@ test("at the wheel of a taxi: somebody calls, gets in, is taken there on time an
   const had = wallet.balance;
   driving.x = to.x; driving.y = to.y; driving.speed = 0;
   assert.ok(until(() => !taxi.client, 60), "not there");
+  assert.equal(__g.guide.to, chosen, "what he had chosen does not come back");
   assert.equal(wallet.balance - had, meter + Math.round(meter / 4 / 500) * 500 - meter / 10);
   assert.ok(inStreet(id), "not out into the street");
   // One after another, without touching the button; with two stars and the police only on their way too.

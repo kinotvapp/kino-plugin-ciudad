@@ -17,7 +17,7 @@ const AGAIN_MS = 500, PATIENCE_MS = 20000, PASSED_MS = 1500; // AGAIN_MS: nobody
 const NEAREST = 3, FARTHEST = 9, GIVEN_UP = 12, LEFT_BEHIND = 3, PASSED = 6, AIM_NEAR = 4, AIM_FAR = 8, REACH = 2; // cells; AIM: room to brake; REACH: from the road
 const STILL = 8, BESIDE = 96, PACE = 70, DOOR = 9, AT_DOOR = 6, ARRIVED = 96;
 const SHORT = 40, LONG = 110, HARD = 70, APART_MS = 1000, MOST_KNOCKS = 5;
-const HURRY_MS = 10000, PANEL_W = 228, PANEL_H = 50, TOP = 6, MISSION = 206, PAST_IT = 13, ARROW_R = 14; // MISSION: the width story-hud.mjs takes, top right; PAST_IT: it hangs so much lower than the corner
+const HURRY_MS = 10000, PANEL_W = 228, PANEL_H = 50, TOP = 6, MISSION = 206, PAST_IT = 13, ARROW_R = 14; // MISSION: kept free top right, for the minimap and its box; PAST_IT: it hangs so much lower than the corner
 
 export const WORK = [{ es: "Trabajar", en: "Work" }, { es: "Trabajando", en: "Working" }]; // the button's word, off and on
 const CALLING = { es: "¡Taxi!", en: "Taxi!" }, KNOCKS = { es: "Golpes", en: "Knocks" };
@@ -249,9 +249,10 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     get count() { return count; },
     /** Does draw() point somewhere with an arrow of its own: in a ride, or at who calls from out of the screen? */
     points: (cam, viewW, viewH) => state === "riding" || (state === "hailing" && !shows(client.p, cam, viewW, viewH)),
-    draw(ctx, cam, viewW, viewH) {
+    /** guided: there is a way on the ground to where they go, so no arrow on the edge. */
+    draw(ctx, cam, viewW, viewH, guided = false) {
       if (client.p) drawMark(ctx, client.p, cam, viewW, viewH);
-      else if (state === "riding") drawRide(ctx, cam, viewW, viewH);
+      else if (state === "riding") drawRide(ctx, cam, viewW, viewH, guided);
     },
   };
 
@@ -290,16 +291,18 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     ctx.restore();
   }
 
-  function drawRide(ctx, cam, viewW, viewH) {
+  function drawRide(ctx, cam, viewW, viewH, guided) {
     const w = Math.min(PANEL_W, viewW - 2 * TOP), x = (viewW - w) / 2, y = x < CORNER.w || x + w > viewW - MISSION ? CORNER.h + PAST_IT : TOP; // under both where it would meet one
     ctx.save();
     ctx.textBaseline = "middle"; ctx.textAlign = "center";
     arrowTo(ride.to, cam, viewW, viewH, at);
     ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    if (at.on) {
-      ctx.strokeStyle = GOLD;
-      ctx.beginPath(); ctx.arc(at.x, at.y, 16, 0, 2 * Math.PI); ctx.stroke();
-    } else {
+    if (at.on) { // ringed and pinned, both edged in ink: gold alone is lost on a pale pavement
+      ctx.beginPath(); ctx.arc(at.x, at.y, 16, 0, 2 * Math.PI); ctx.lineWidth = 5; ctx.stroke();
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(at.x, at.y - 18); ctx.lineTo(at.x - 9, at.y - 33); ctx.lineTo(at.x + 9, at.y - 33); ctx.closePath();
+      ctx.strokeStyle = INK; ctx.stroke(); ctx.fill();
+    } else if (!guided) {
       if (at.x > x - ARROW_R && at.x < x + w + ARROW_R) at.y = Math.max(at.y, y + PANEL_H + ARROW_R);
       arrow(ctx);
     }

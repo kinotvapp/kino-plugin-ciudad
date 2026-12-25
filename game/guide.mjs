@@ -6,9 +6,11 @@
 //   ask(from, to, driving) from { x, y, angle }, to { x, y, box? }: { run(nodes), route }. run looks at so many cells more at most
 //                          and says whether it is done; then `route` is { points: [{ x, y, s }], length } or null: only the ends
 //                          and the corners, s the units from the start. On foot it ends on reaching `box` { x0, y0, x1, y1 }.
-// createGuide({ paths }): where he is being led: the place he chose, or else the mission's.
+// createGuide({ paths }): where he is being led: the errand's place, or the place he chose, or else the mission's.
 //   set(place)             { x, y, name: { es, en }, box?, mission? }: chosen; with `mission` it is the mission's own mark
 //   drop()                 the chosen place or, with none, the mission's way until its next step
+//   errand(place | null)   { x, y, name: { es, en }, box? } of a job under way (a taxi's fare): over both, which wait as they were.
+//                          Never "there": the job says when it is done
 //   update(dt, me, mission) me { x, y, angle, driving, away }, away: on a bus, travelling, indoors, fainted or caught; mission
 //                          { id, x, y, name } or null. "there" once when a chosen place is reached, else null
 //   to, route              the place led to and the way there, or null; version grows with each new answer
@@ -200,10 +202,10 @@ export function createGuide({ paths }) {
   const ours = { x: 0, y: 0, name: null, mission: true }; // the mission's place
   const from = { x: 0, y: 0 }, sought = { x: 0, y: 0 }; // where he was and where it was at the last question
   const last = { x: NaN, y: NaN };
-  let chosen = null, mission = null, dropped = null, key = null, driving = false, asked = false, pending = null, since = 0, offMs = 0;
+  let chosen = null, job = null, mission = null, dropped = null, key = null, driving = false, asked = false, pending = null, since = 0, offMs = 0;
   let onIt = false; // whether he has been near the route since the last answer
 
-  const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, update, along, get searching() { return !!pending; } };
+  const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, errand, update, along, get searching() { return !!pending; } };
 
   function forget() {
     guide.route = guide.turn = pending = null;
@@ -211,7 +213,8 @@ export function createGuide({ paths }) {
     asked = onIt = false;
   }
   function aim() {
-    if (chosen) guide.to = chosen;
+    if (job) guide.to = job;
+    else if (chosen) guide.to = chosen;
     else if (mission && mission.id !== dropped) { ours.x = mission.x; ours.y = mission.y; ours.name = mission.name; guide.to = ours; }
     else guide.to = null;
   }
@@ -219,7 +222,13 @@ export function createGuide({ paths }) {
     chosen = place.mission ? null : place;
     if (place.mission) dropped = null;
     forget();
-    guide.to = place;
+    guide.to = job ?? place;
+  }
+  function errand(place) {
+    if (place === job) return;
+    job = place;
+    forget();
+    aim();
   }
   function drop() {
     if (chosen) chosen = null;
@@ -275,8 +284,8 @@ export function createGuide({ paths }) {
     mission = now;
     aim();
     let said = null;
-    if (!me.away && !jumped && chosen && reached(me, chosen)) { said = "there"; chosen = null; aim(); }
-    const want = chosen ?? (guide.to && mission.id);
+    if (!me.away && !jumped && !job && chosen && reached(me, chosen)) { said = "there"; chosen = null; aim(); }
+    const want = job ?? chosen ?? (guide.to && mission.id);
     if (want !== key || me.driving !== driving || jumped || me.away) forget();
     key = want; driving = me.driving;
     const { to } = guide;
