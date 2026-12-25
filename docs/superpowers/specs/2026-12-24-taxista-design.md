@@ -5,7 +5,8 @@ Asked for and approved by the owner in chat on 2026-12-24. Built after the steal
 **Why:** a stolen taxi is only one more car. He wants to work with it: people hail him, he takes them where they are going against the clock, and is paid by how well he drove.
 
 **What the player gets**
-1. At the wheel of a taxi with nobody in it, now and then somebody on the pavement ahead holds out an arm and calls "¡Taxi!", with a gold mark over them: that is whom to pick up. Driving on costs nothing.
+0. Only if he wants to (his words: "not compulsory"): at the wheel of a taxi a button, "Trabajar" / "Work", off when he gets in. Off, it is a car like any other; put off with somebody in it, that ride is finished and nobody else calls.
+1. With it on and nobody in the taxi, now and then somebody on the pavement ahead holds out an arm and calls "¡Taxi!", with a gold mark over them: that is whom to pick up. Driving on costs nothing.
 2. He stops beside them; they get in, say where they are going, an arrow leads there and the clock starts. The time goes by the distance.
 3. There, stopped, they pay and get out: on time the whole fare and a tip; late, half; a tenth less for each hard knock; at the fifth they get out frightened and pay nothing.
 4. The taxi he drives takes twice the knocks of another car.
