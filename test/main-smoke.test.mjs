@@ -231,6 +231,7 @@ test("what he feels: a punch that lands, a blow taken and a car that hits him vi
   city.fight.reset();
   assert.ok(until(() => !health.invulnerable, 300));
   step(150);
+  health.heal(health.max); // it comes back slowly (health.mjs): with what the tests before leave him he would faint, and that is felt too
   const { traffic } = city, update = traffic.update, car = traffic.cars[0];
   traffic.update = noop;
   buzzes.length = 0;
