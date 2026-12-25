@@ -474,3 +474,18 @@ test("in a ride: a way on the ground hides the edge arrow, the destination in vi
     assert.ok(boxes.length && boxes.every(([x]) => x <= w - 156), `${w}x${h}: under the minimap`);
   }
 });
+
+test("up to the right the arrow and its word keep off the minimap: who calls out of view, and a ride with no way yet", () => {
+  const spots = [], words = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === "translate" ? (x, y) => spots.push([x, y]) : k === "fillText" ? (s, x, y) => words.push([s, x, y]) : k === "measureText" ? (s) => ({ width: 6 * s.length }) : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const g = street(), clear = ([x, y]) => x < 640 - 156 || y > 170;
+  g.until("hailing");
+  const p = g.person(), cam = (at) => ({ x: at.x - 2000, y: at.y + 1200, z: 400, w: 640, h: 360, angle: 0 });
+  g.taxi.draw(ctx, cam(p), 640, 360);
+  assert.ok(spots.length === 1 && clear(spots[0]), `the arrow at ${spots}`);
+  assert.ok(words.every(([, x, y]) => clear([x, y])), `the word at ${words}`);
+  spots.length = 0;
+  g.pickUp();
+  g.taxi.draw(ctx, cam(g.taxi.ride.to), 640, 360);
+  assert.ok(spots.length === 1 && clear(spots[0]), `the ride's at ${spots}`);
+});

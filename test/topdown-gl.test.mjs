@@ -1014,11 +1014,11 @@ test("a car has its soft dark under it, all round it and turned with it, whateve
   td.draw(); // from here on it knows what is in view
   const under = (...a) => queuedData(gl, td, () => td.cast(...a));
   const d = under(1024, 1024, 20, 40, 0, 13);
-  assert.deepEqual([column(d, 0).map(Math.round), column(d, 1).map(Math.round)], [[1010, 1038, 1038, 1010], [1000, 1000, 1048, 1048]]);
+  assert.deepEqual([column(d, 0).map(Math.round), column(d, 1).map(Math.round)], [[1008, 1040, 1040, 1008], [998, 998, 1050, 1050]]);
   assert.deepEqual([column(d, 3), column(d, 4)], [[-1, -2, -2, -1], [0, 0, 1, 1]]);
   assert.ok(column(d, 5).every((k) => k < 0 && k > -1), "read as a shadow");
   const turned = under(1024, 1024, 20, 40, Math.PI / 2, 13);
-  assert.deepEqual(column(turned, 0).map(Math.round), [1048, 1048, 1000, 1000]);
+  assert.deepEqual(column(turned, 0).map(Math.round), [1050, 1050, 998, 998]);
   const m = gl.mark(); td.cast(9000, 9000, 20, 40, 0, 13); td.draw();
   assert.equal(gl.since(m, "drawElements").filter((c) => c.args[1] === 6).length, 0);
 });
