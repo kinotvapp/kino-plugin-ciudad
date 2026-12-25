@@ -225,7 +225,16 @@ test("no door can be reached: no wheel, and the press is nothing to it; one side
   assert.deepEqual([w.taking.can, w.taking.press()], [null, false]);
   shut = false; w.step();
   assert.equal(w.taking.can, w.thing);
-  assert.equal(world({ parked: true, taken: (x) => x > 400 }).taking.can.uid, 7, "by the other door");
+  const round = world({ parked: true, at: [410, 350], taken: (x, y) => x > 400 && y > 360 });
+  assert.ok(round.taking.press() && round.run(4000, () => round.driving.on) > 0, "from before it, by the other door");
+});
+
+test("a post at the door on his side: he gets in from beside it, never through the car", () => {
+  for (const [id, angle] of [["taxi", 0], ["motorbike", 0], ["taxi", Math.PI]]) for (const y of [380, 400, 412]) {
+    const w = world({ id, angle, at: [430, y], taken: (x, y) => x > 400 && Math.abs(y - 400) < 9 });
+    assert.ok(w.taking.press(), `${id} ${y}`);
+    assert.ok(w.run(1500, () => w.driving.on) > 0, `${id} ${angle} ${y}: never in`);
+  }
 });
 
 test("the nearest has no door free: the one further off that has is offered", () => {
