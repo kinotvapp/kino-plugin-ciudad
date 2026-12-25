@@ -203,7 +203,7 @@
     {
       "path": "game/faces.mjs",
       "bytes": 4196,
-      "sha256": "70565ae32bf06324cfce753b83f376e544469d7689b94d7b30fcaa4aa3e11a19"
+      "sha256": "36fb598505b48a24a834be1c899894db9d88618072a0d7df79a457c444682c48"
     },
     {
       "path": "game/fight-hud.mjs",
@@ -232,8 +232,8 @@
     },
     {
       "path": "game/goods.mjs",
-      "bytes": 3040,
-      "sha256": "2b699ac41952b31876ebf0d03fbf4a243dcbe2b5b9e641c974e1a6352df16b22"
+      "bytes": 2917,
+      "sha256": "76f56b2e633322f0a589622ea44b454f95ce3bd75f171404cadd16ad86bc8c01"
     },
     {
       "path": "game/ground.mjs",
@@ -647,13 +647,13 @@
     },
     {
       "path": "game/sprites/faces-dye.webp",
-      "bytes": 115096,
-      "sha256": "a7655ab71c6765fa47c9b6dac6ec1d7ca6d2f9e6556d20421c88aaaea26f5a92"
+      "bytes": 207034,
+      "sha256": "c2e4d769a43ef19c8d3d4d93cd60f173f4c36d4d40e990125ce9bdc63dc472be"
     },
     {
       "path": "game/sprites/faces.webp",
-      "bytes": 65634,
-      "sha256": "90a62babe4a6a2e34db0902ae9e8fb195c21f09b0d88c4f709e1dfc21b71bab1"
+      "bytes": 100814,
+      "sha256": "0385b71a34979f8e20384b6f13f33678b40faa41cf67d41ec461db4afafa6413"
     },
     {
       "path": "game/sprites/fist.png",
@@ -664,6 +664,11 @@
       "path": "game/sprites/getout.png",
       "bytes": 4777,
       "sha256": "d9aff994ac68b5386d53ff4575e72d71ea3d832a30b967288aa500ca060357b5"
+    },
+    {
+      "path": "game/sprites/goods.webp",
+      "bytes": 167140,
+      "sha256": "d6a387875658da98527914e77abcc06b52d32949c5f93e8870763d782b4dd073"
     },
     {
       "path": "game/sprites/ground-normal.webp",
