@@ -3075,6 +3075,7 @@ test("at the wheel of a taxi: somebody calls, gets in, is taken there on time an
   assert.deepEqual([__g.guide.to.x, __g.guide.to.y, __g.guide.to.name], [to.x, to.y, to.name], "not led to where they go");
   written.length = 0; step(30);
   assert.ok(__g.guide.route, "no way to where they go");
+  assert.ok(taxi.ride.total >= 15000 + __g.guide.route.length / 80 * 1000, "no time for the way there is");
   assert.ok(!inStreet(id), "in the taxi and in the street");
   assert.ok(written.includes(to.name.es) || written.includes(to.name.en), "no panel");
   city.carhits.bump(driving, driving.x, driving.y, 40); // any other car is dented by that

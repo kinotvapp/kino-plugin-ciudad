@@ -2,12 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND, POSE, createCitizens } from "../game/citizens.mjs";
 import { t } from "../game/kit/text.mjs";
-import { LINES, WORK, createTaxi, fareOf, stopsOf, timeOf } from "../game/taxi.mjs";
+import { LINES, WORK, atKerb, createTaxi, fareOf, stopsOf, timeOf } from "../game/taxi.mjs";
+import { buildLanes, busways, laneCells, laneRoad } from "../game/lanes.mjs";
+import { createPlaces } from "../game/places.mjs";
+import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
 const COLS = 160, ROWS = 16, SIZE = { x: 0, y: 0, w: COLS * 32, h: ROWS * 32 };
 const at = (c) => c * 32 + 16;
 // A street along rows 7 to 9, pavement on both sides.
 const kinds = () => Uint8Array.from({ length: COLS * ROWS }, (_, i) => { const r = Math.floor(i / COLS); return r >= 7 && r <= 9 ? KIND.ROAD : KIND.WALK; });
+const laneRows = (c, r) => r >= 7 && r <= 9;
 const stop = (c, key = `s${c}`) => ({ key, name: { es: `el ${key}`, en: `the ${key}` }, x: at(c), y: at(7) });
 
 // The cab at column 10, heading east; neighbour 40 on the pavement 5 cells ahead.
@@ -16,7 +20,7 @@ function street({ stops = [stop(70)], map = kinds(), who = [[40, 15, 6]], seed =
   for (const [id, c, r] of who) citizens.arrive(id, at(c), at(r));
   const cab = { x: at(10), y: at(7), hx: 1, hy: 0, speed: 0, vehicle: { width: 31, length: 57.5 } };
   const money = [], told = [], heard = [], input = { cab, working: true, calm: true, chased: false, view: SIZE };
-  const taxi = createTaxi({ citizens, stops, seed, fits, see, earn: (n) => money.push(n), tell: (what, p) => told.push([what, p.id]) });
+  const taxi = createTaxi({ citizens, stops, seed, fits, see, isLane: laneRows, earn: (n) => money.push(n), tell: (what, p) => told.push([what, p.id]) });
   const g = {
     citizens, cab, money, told, heard, input, taxi,
     person: (id = 40) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i); return null; },
@@ -57,10 +61,10 @@ test("lines: six of each at least, in both languages", () => {
   assert.equal(LINES.to({ es: "El Buen Sabor", en: "the Buen Sabor" })[0].es, "A El Buen Sabor, por favor");
 });
 
-test("stopsOf: named places with a road within 3 cells, and the road cell to stop in", () => {
-  const kindAt = (x, y) => (Math.floor(y / 32) === 7 ? KIND.ROAD : KIND.WALK);
+test("stopsOf: named places with a lane within 3 cells, and the lane cell to stop in", () => {
+  const isLane = (c, r) => r === 7;
   const place = (key, r, name = { es: key, en: key }) => ({ key, name, x: at(5), y: at(r) });
-  assert.deepEqual(stopsOf([place("near", 4), place("far", 3), place("home", 6, null)], kindAt), [{ key: "near", name: { es: "near", en: "near" }, x: at(5), y: at(7) }]);
+  assert.deepEqual(stopsOf([place("near", 4), place("far", 3), place("home", 6, null)], isLane), [{ key: "near", name: { es: "near", en: "near" }, x: at(5), y: at(7) }]);
 });
 
 test("put on, somebody hails within 1.5 to 4 s: held, facing the cab, arm out", () => {
@@ -149,7 +153,7 @@ test("driving down a long street with people about, they call: the first before 
   const citizens = createCitizens({ cols, rows: ROWS, kinds: map });
   const cab = { x: at(12), y: at(7), hx: 1, hy: 0, speed: 100, vehicle: { width: 31, length: 57.5 } };
   const view = { x: 0, y: 0, w: 640, h: ROWS * 32 }, area = { x: 0, y: 0, w: 1600, h: ROWS * 32 }, calls = [];
-  const taxi = createTaxi({ citizens, stops: [stop(70)], earn() {}, tell() {} }), input = { cab, working: true, calm: true, chased: false, view };
+  const taxi = createTaxi({ citizens, stops: [stop(70)], isLane: laneRows, earn() {}, tell() {} }), input = { cab, working: true, calm: true, chased: false, view };
   for (let t = 50; t <= 120000; t += 50) {
     cab.x += 5;
     view.x = cab.x - 320; area.x = cab.x - 800;
@@ -488,4 +492,72 @@ test("up to the right the arrow and its word keep off the minimap: who calls out
   g.pickUp();
   g.taxi.draw(ctx, cam(g.taxi.ride.to), 640, 360);
   assert.ok(spots.length === 1 && clear(spots[0]), `the ride's at ${spots}`);
+});
+
+test("on the real map every destination, and every cell one hails from, has a lane within 96 units", async () => {
+  const map = await loadMap(), kinds = walkKindsOf(map), { cols, rows } = map, lane = laneCells(buildLanes(cols, rows, laneRoad(map), busways(map)));
+  const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
+  const kindAt = (x, y) => kinds[Math.floor(y / 32) * cols + Math.floor(x / 32)];
+  const laneNear = ({ x, y }) => { for (let r = Math.floor(y / 32) - 3; r <= Math.floor(y / 32) + 3; r++) for (let c = Math.floor(x / 32) - 3; c <= Math.floor(x / 32) + 3; c++) if (isLane(c, r) && Math.hypot(at(c) - x, at(r) - y) <= 96) return true; return false; };
+  const stops = stopsOf(createPlaces(map, { kinds }).workplaces(), isLane);
+  assert.ok(stops.length >= 150, `${stops.length} stops`);
+  for (const s of stops) assert.ok(laneNear(s), s.key);
+  let from = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const p = { x: at(c), y: at(r) };
+    if (!atKerb(p, kindAt, isLane)) continue;
+    from++;
+    assert.ok(laneNear(p), `${c},${r}`);
+  }
+  assert.ok(from > 5000, `${from} cells to hail from`);
+});
+
+test("out by the pavement's door; with none on either, by the right one, not into the other lane", () => {
+  for (const [row, south] of [[7, false], [9, true], [8, true]]) { // eastwards: his left is north, his right south
+    const g = street();
+    g.pickUp();
+    g.goTo();
+    g.cab.y = at(row);
+    g.step();
+    assert.equal(g.person().y > g.cab.y, south, `row ${row}`);
+  }
+  const g = street({ map: new Uint8Array(COLS * ROWS).fill(KIND.WALK), who: [[40, 15, 6]] });
+  g.pickUp();
+  g.goTo();
+  g.step();
+  assert.ok(g.person().y > g.cab.y, "pavement on both sides");
+});
+
+test("the last client does not hail again until another has ridden or given up", () => {
+  const g = street({ who: [[40, 15, 6], [41, 75, 6]] });
+  g.pickUp();
+  g.goTo();
+  g.step();
+  g.cab.x = g.person().x - 5 * 32;
+  g.wait(30000);
+  assert.equal(g.taxi.state, "free");
+  g.citizens.arrive(42, g.person().x + 32, at(6));
+  g.until("hailing");
+  assert.equal(g.taxi.client.id, 42);
+  g.wait(20000); // 42 gives up: 40 may call again
+  g.citizens.dismiss(g.person(42), Infinity);
+  g.until("hailing");
+  assert.equal(g.taxi.client.id, 40);
+});
+
+test("the way found is long: the ride gets the time for it, once", () => {
+  const g = street();
+  g.taxi.reach(1e5); // no ride: nothing
+  g.pickUp();
+  g.wait(1000);
+  const { total, left } = g.taxi.ride;
+  g.taxi.reach(100);
+  assert.deepEqual([g.taxi.ride.total, g.taxi.ride.left], [total, left], "a short way takes nothing off");
+  const h = street();
+  h.pickUp();
+  h.wait(1000);
+  const was = { ...h.taxi.ride }, more = 15000 + 8000 / 80 * 1000 - was.total;
+  h.taxi.reach(8000);
+  h.taxi.reach(20000);
+  assert.deepEqual([h.taxi.ride.total, h.taxi.ride.left], [was.total + more, was.left + more]);
 });
