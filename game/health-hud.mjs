@@ -1,6 +1,8 @@
 // The corner of the #ui canvas: Kino's face with his health as a ring round it. Pure drawing.
 /** What the corner takes from the top left, his money and his stars included (purse.mjs, stars-hud.mjs): keep clear of it. */
 export const CORNER = { w: 150, h: 56 };
+/** What the minimap and its box take, top right (minimap.mjs). */
+export const MAP_CORNER = { w: 156, h: 192 };
 export const COLOURS = ['#4caf50', '#f5c518', '#e53935', '#ffffff']; // of a foe's bar (fight-hud.mjs)
 export const colourIndex = (frac, blink) => (blink ? 3 : frac > 0.5 ? 0 : frac > 0.25 ? 1 : 2);
 

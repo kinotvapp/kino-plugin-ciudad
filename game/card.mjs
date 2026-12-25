@@ -144,6 +144,8 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       px = viewX; py = viewY; head = headY; kx = kinoX; ky = kinoY; placed = true; dirty = true;
     },
     hide: close,
+    /** Is (x, y) on the card as it shows? What is over it gets the tap. */
+    covers: (x, y) => id !== -1 && placed && visible() && x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h,
     /** For the keys: the button under the lines, or null. */
     get act() { return able && placed && visible() ? { x: box.x, y: box.y, go: run } : null; },
     draw(ctx, viewW, viewH) {

@@ -4,6 +4,7 @@
 // createStory({ storage, missions, cast, onEvent, now }); now() in ms, only to space retries. onEvent({ type: "start" | "done", mission }), once each.
 //   read              whether what was saved is read; until then nothing is offered and nothing is written
 //   mission, step     the active mission (or null) and the index of its step
+//   offered           { id, name, who } of the mission offered, or null; who: their id
 //   isDone(id)
 //   target            { id, x, y, person } of who or where is next, or null; always the same object. id -1: a place
 //   goal, carrying    { es, en } of the active step and of what Kino carries, or null
@@ -67,6 +68,7 @@ export function createStory({ storage, missions = MISSIONS, cast = CAST, onEvent
     get read() { return !unread; },
     get mission() { return active; },
     get step() { return step; },
+    get offered() { return offered && { id: offered.id, name: offered.name, who: cast[offered.giver].id }; },
     isDone: (id) => done.includes(id),
     get target() {
       if (unread) return null;

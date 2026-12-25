@@ -1,6 +1,9 @@
 // The story's people and missions, data only; story.mjs says what the shapes mean.
-// CAST: who takes part, by their id in homes.json, and the map cell where each stands.
-export const CAST = { carlos: { id: 2416, c: 230, r: 66 }, esperanza: { id: 6257, c: 377, r: 129 } };
+// CAST: who takes part, by their id in homes.json, the map cell where each stands and how the maps call them.
+export const CAST = {
+  carlos: { id: 2416, c: 230, r: 66, name: { es: "Don Carlos", en: "Don Carlos" } },
+  esperanza: { id: 6257, c: 377, r: 129, name: { es: "Doña Esperanza", en: "Doña Esperanza" } },
+};
 
 // In the order they are offered. They are saved by id, so later ones can be put before these.
 export const MISSIONS = [{
