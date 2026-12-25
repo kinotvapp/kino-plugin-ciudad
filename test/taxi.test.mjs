@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND, POSE, createCitizens } from "../game/citizens.mjs";
-import { LINES, createTaxi, fareOf, stopsOf, timeOf } from "../game/taxi.mjs";
+import { t } from "../game/kit/text.mjs";
+import { LINES, WORK, createTaxi, fareOf, stopsOf, timeOf } from "../game/taxi.mjs";
 
 const COLS = 160, ROWS = 16, SIZE = { x: 0, y: 0, w: COLS * 32, h: ROWS * 32 };
 const at = (c) => c * 32 + 16;
@@ -40,6 +41,10 @@ test("fare and time", () => {
   assert.deepEqual([fareOf(40), timeOf(40), fareOf(100), timeOf(100)], [9000, 31000, 16000, 55000]);
 });
 
+test("the button says what he is doing", () => {
+  assert.deepEqual(WORK.map((w) => [t(w, "es"), t(w, "en")]), [["Trabajar", "Work"], ["Trabajando", "Working"]]);
+});
+
 test("lines: six of each at least, in both languages", () => {
   for (const list of [LINES.hail, LINES.to({ es: "el cine", en: "the cinema" }), LINES.paid, LINES.late, LINES.scared, LINES.police, LINES.left]) {
     assert.ok(list.length >= 6);
@@ -58,11 +63,11 @@ test("stopsOf: named places with a road within 3 cells, and the road cell to sto
   assert.deepEqual(stopsOf([place("near", 4), place("far", 3), place("home", 6, null)], kindAt), [{ key: "near", name: { es: "near", en: "near" }, x: at(5), y: at(7) }]);
 });
 
-test("somebody hails within 8 to 14 s: held, facing the cab, arm out", () => {
+test("put on, somebody hails within 1.5 to 4 s: held, facing the cab, arm out", () => {
   const g = street();
-  g.wait(7900);
+  g.wait(1500);
   assert.equal(g.taxi.state, "free");
-  g.until("hailing", 7000);
+  g.until("hailing", 2600);
   const p = g.person();
   assert.deepEqual([g.citizens.held(p), p.by, p.pose, p.blowMs, p.dir], [true, "taxi", POSE.PUNCH, -1, 6]);
   assert.equal(g.taxi.client.id, 40);
@@ -76,7 +81,7 @@ test("who may not hail", () => {
   no({ who: [[40, 12, 6]] }); // under 3 cells
   no({ who: [[40, 21, 6]] }); // over 9
   no({ who: [[40, 5, 6]] }, (g) => { g.cab.speed = 60; }); // behind him as he drives
-  no({ who: [[40, 15, 3]] }); // no road beside
+  no({ who: [[40, 15, 4]] }); // the road 3 cells off
   no({ fits: () => false });
   no({ see: () => false });
   no({}, (g) => (g.input.view = { x: 0, y: 0, w: 100, h: 100 }));
@@ -93,6 +98,66 @@ test("let go: 12 cells away, after 20 s, the police, no cab", () => {
     assert.deepEqual([g.taxi.client, g.citizens.held(p), p.pose], [null, false, POSE.NONE]);
     assert.ok(g.types().includes("gone"));
   }
+});
+
+test("after a ride, or after who gave up, the next one calls 3 to 6 s later", () => {
+  for (const end of [(g) => { g.pickUp(); g.goTo(); g.step(); }, (g) => { g.until("hailing"); g.wait(20000); }]) {
+    const g = street({ who: [[40, 15, 6], [41, 75, 6], [42, 16, 6]] });
+    end(g);
+    assert.equal(g.taxi.state, "free");
+    g.cab.x = at(10);
+    g.wait(2900);
+    assert.equal(g.taxi.state, "free");
+    g.until("hailing", 3200);
+  }
+});
+
+test("the road 2 cells off is near enough: they hail, walk to the door and get in", () => {
+  const g = street({ who: [[40, 15, 5]] });
+  g.until("hailing");
+  g.cab.x = g.person().x;
+  g.until("riding", 3000);
+});
+
+test("driven past and more than 6 cells away for 1.5 s: they give up; standing or coming back, they go on calling", () => {
+  for (const [speed, way, gone] of [[100, 1, true], [0, 1, false], [100, -1, false]]) {
+    const g = street({ who: [[40, 15, 6]] });
+    g.until("hailing");
+    g.cab.x = g.person().x + (way > 0 ? 6 * 32 : 11 * 32);
+    g.cab.speed = speed;
+    for (let t = 0; t < 1400; t += 50) { g.cab.x += way * speed / 20; g.step(); }
+    assert.equal(g.taxi.state, "hailing");
+    for (let t = 0; t < 300; t += 50) { g.cab.x += way * speed / 20; g.step(); }
+    assert.equal(g.taxi.state, gone ? "free" : "hailing", `${speed} ${way}`);
+  }
+});
+
+test("driving, the one ahead with room to brake is preferred; standing, the nearest", () => {
+  for (let seed = 1; seed < 8; seed++) {
+    for (const [speed, id] of [[60, 41], [0, 40]]) {
+      const g = street({ seed, who: [[40, 13, 6], [41, 16, 6], [42, 19, 6]] });
+      g.cab.speed = speed;
+      g.until("hailing");
+      if (speed) assert.notEqual(g.taxi.client.id, 40, `seed ${seed}`);
+      else assert.equal(g.taxi.client.id, id, `seed ${seed}`);
+    }
+  }
+});
+
+test("driving down a long street with people about, they call: the first before 6 s, 8 or more in 2 minutes", () => {
+  const cols = 448, map = Uint8Array.from({ length: cols * ROWS }, (_, i) => { const r = Math.floor(i / cols); return r >= 7 && r <= 9 ? KIND.ROAD : KIND.WALK; });
+  const citizens = createCitizens({ cols, rows: ROWS, kinds: map });
+  const cab = { x: at(12), y: at(7), hx: 1, hy: 0, speed: 100, vehicle: { width: 31, length: 57.5 } };
+  const view = { x: 0, y: 0, w: 640, h: ROWS * 32 }, area = { x: 0, y: 0, w: 1600, h: ROWS * 32 }, calls = [];
+  const taxi = createTaxi({ citizens, stops: [stop(70)], earn() {}, tell() {} }), input = { cab, working: true, calm: true, chased: false, view };
+  for (let t = 50; t <= 120000; t += 50) {
+    cab.x += 5;
+    view.x = cab.x - 320; area.x = cab.x - 800;
+    citizens.update(50, cab, area, view);
+    taxi.update(50, input);
+    for (let i = 0; i < taxi.count; i++) if (taxi.events[i].type === "hail") calls.push(t / 1000);
+  }
+  assert.ok(calls[0] < 6 && calls.length >= 8, `${calls.length} calls, first at ${calls[0]} s: ${calls}`);
 });
 
 test("standing still, anybody around may hail him, behind him too", () => {

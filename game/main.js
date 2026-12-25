@@ -122,7 +122,7 @@ import { createStoryCast } from "./story-cast.mjs";
 import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
 import { pesos, PRICES } from "./prices.mjs";
-import { createTaxi, stopsOf as cabStops } from "./taxi.mjs";
+import { WORK, createTaxi, stopsOf as cabStops } from "./taxi.mjs";
 
 // Kino's WebView always provides `kino`; a browser does not, and there browser.mjs stands in for it and for what the app does by itself.
 const pc = globalThis.kino ? null : createBrowser(window);
@@ -161,9 +161,11 @@ const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall b
 const NO_CREW = []; // out of a chase nobody fights him
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
-const WORK = { es: "Trabajar", en: "Work" }, FARE_MS = 2600, FARE_MOOD = { paid: "happy", late: "angry", left: "angry", scared: "scared" };
+const FARE_MS = 2600, FARE_MOOD = { paid: "happy", late: "angry", left: "angry", scared: "scared" };
 const SIREN = { es: "Sirena", en: "Siren" }, OWN_SIREN = "own", WAIL = { gain: 1, pan: 0, tone: "yelp" }; // of the patrol car he drives, at his ears
 const BUS_FARE = pesos(PRICES.transit.transmikino).replace(" ", ""); // as the station's panel writes it (ride.mjs)
+// What he says of the taxi under him: with "Trabajar" off, and on.
+const AT_CAB = [{ es: "Con este taxi podría trabajar un rato.", en: "I could work a while with this taxi." }, { es: "A ver quién necesita taxi.", en: "Let's see who needs a taxi." }];
 // What he says beside a TransmiKino in the street; the first time the first one, which says what to do.
 const BY_BUS = [
   ["Para subirme tengo que ir a una estación.", "I have to go to a station to get on."],
@@ -361,22 +363,24 @@ const play = (() => {
   }
 
   // Beside a TransmiKino in the street he says why he does not get on: once each time he comes up to one.
-  const byBus = { line: -1, come: true, wait: 0, ms: BUS_SHOWN_MS, w: 0 };
+  const byBus = { line: -1, come: true, wait: 0, ms: BUS_SHOWN_MS, w: 0, text: "", cab: false }; // cab: said at the wheel, so it stays up there
+  const cabSaid = [false, false]; // of AT_CAB, once each
+  function kinoSaysUp(words, cab) { byBus.text = t(words); byBus.cab = cab; byBus.ms = byBus.w = 0; kinoSays(byBus.text); }
   function busTalk(dt) {
     const { transit, driving, ride, movies, shopping, taking, fight, police, policeHud } = city;
     byBus.ms += dt; byBus.wait -= dt;
     let gap = Infinity;
     for (let i = 0; i < transit.buses.length; i++) if (transit.buses[i].placed) gap = Math.min(gap, gapTo(transit.buses[i], kinoState.x, kinoState.y));
     if (gap > BUS_GONE) byBus.come = true;
-    if (!canPunch() || driving.on || ride.busy || movies.busy || shopping.busy || taking.busy || fight.busy || fought() || card.id !== -1 || policeHud.on || police.state === "chase") { byBus.ms = BUS_SHOWN_MS; return; }
+    if (!canPunch() || driving.on || ride.busy || movies.busy || shopping.busy || taking.busy || fight.busy || fought() || card.id !== -1 || policeHud.on || police.state === "chase") { if (!(byBus.cab && driving.on)) byBus.ms = BUS_SHOWN_MS; return; }
     if (!byBus.come || byBus.wait > 0 || gap > BUS_NEAR || ride.platform) return;
-    byBus.come = false; byBus.wait = BUS_AGAIN_MS; byBus.ms = byBus.w = 0;
+    byBus.come = false; byBus.wait = BUS_AGAIN_MS;
     byBus.line = byBus.line < 0 ? 0 : (byBus.line + 1 + Math.floor(Math.random() * (BY_BUS.length - 1))) % BY_BUS.length; // never the last one again
-    kinoSays(t(BY_BUS[byBus.line]));
+    kinoSaysUp(BY_BUS[byBus.line], false);
   }
   function drawByBus() {
     if (byBus.ms >= BUS_SHOWN_MS) return;
-    const text = t(BY_BUS[byBus.line]);
+    const { text } = byBus;
     toView(kinoState.x, kinoState.y, cam, view.viewW, view.viewH, at2, KINO_SIZE / 2);
     ctx.save();
     ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.font = "bold 12px sans-serif";
@@ -426,7 +430,7 @@ const play = (() => {
   // At the wheel of a taxi, in the same place (it has no siren): whether he takes fares. Off each time he gets in.
   const workShown = () => canPunch() && !fadeIn && card.id === -1 && city.driving.on && city.driving.vehicle.id === "taxi";
   const toggleWork = () => { city.driving.working = !city.driving.working; };
-  const workButton = createCarButton({ pointers: P, onPress: toggleWork, visible: workShown, label: () => t(WORK), lit: () => !!city.driving.working });
+  const workButton = createCarButton({ pointers: P, onPress: toggleWork, visible: workShown, label: () => t(WORK[city.driving.working ? 1 : 0]), lit: () => !!city.driving.working });
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
   // What the round button is for: out of the car he drives, or his fists.
   const buttonNow = () => city.driving.on ? "getout" : "fist";
@@ -1420,6 +1424,8 @@ const play = (() => {
     const { state: law, offer } = city.police;
     shift.working = !!driving.working; shift.calm = law === "calm"; shift.chased = law === "chase" || law === "caught" && !offer?.fine; shift.view = seen;
     taxi.update(dt, shift);
+    const on = shift.working ? 1 : 0; // the button is up: he has a taxi under him, and nothing else going on
+    if (!cabSaid[on] && !shift.chased && workShown()) { cabSaid[on] = true; kinoSaysUp(AT_CAB[on], true); }
     if (fare.ms > 0) { fare.ms -= dt; fare.t += dt; }
     for (let i = 0; i < taxi.count; i++) {
       const e = taxi.events[i];

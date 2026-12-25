@@ -3044,17 +3044,20 @@ async function fare() {
   location.search = "?autostart";
   ({ me, citizens, grid, dip } = city);
   const { driving, taxi } = city;
-  step(2);
+  written.length = 0; step(2);
   assert.ok(workAt && !driving.working, "off when he gets in");
-  tapAt(workAt.x, workAt.y); step(2);
+  assert.ok(written.some((w) => /^(Con este taxi podría trabajar un rato\.|I could work a while with this taxi\.)$/.test(w)), "Kino says nothing of the taxi");
+  written.length = 0; tapAt(workAt.x, workAt.y); step(2);
+  assert.ok(written.some((w) => /^(A ver quién necesita taxi\.|Let's see who needs a taxi\.)$/.test(w)), "nothing said as he puts it on");
   assert.ok(driving.working, "the button does not put it on");
+  assert.ok(written.some((w) => /^(Trabajando|Working)$/.test(w)), "the button does not say he is at it");
   assert.ok(until(() => taxi.state === "hailing", 3600), `nobody calls: ${taxi.state}`);
   const p = taxi.client.p, id = taxi.client.id, seen = toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 });
   assert.ok(seen.x >= 40 && seen.x <= __g.view.viewW - 40 && seen.y >= 40 && seen.y <= __g.view.viewH - 40, `who calls is not in sight: ${seen.x},${seen.y} of ${__g.view.viewW}x${__g.view.viewH}`);
   written.length = 0; step(2);
   assert.ok(written.some((w) => /Taxi!/.test(w)), "no mark over who calls");
   // Stopped on the road beside them.
-  const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32), [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]].find(([x, y]) => citizens.kindAt((c + x + 0.5) * 32, (r + y + 0.5) * 32) === 1);
+  const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32), [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [2, 0], [-2, 0]].find(([x, y]) => citizens.kindAt((c + x + 0.5) * 32, (r + y + 0.5) * 32) === 1);
   driving.x = (c + dx + 0.5) * 32; driving.y = (r + dy + 0.5) * 32; driving.speed = 0;
   assert.ok(until(() => taxi.state === "riding", 600), `not in: ${taxi.state}`);
   return { driving, taxi, id };
