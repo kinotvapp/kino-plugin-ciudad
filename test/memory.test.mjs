@@ -11,7 +11,7 @@ function setup(o = {}) {
 }
 
 test("every event is remembered, newest first, and repeats merge", () => {
-  const { m, clock } = setup({ each: 20 });
+  const { m, clock } = setup({ each: EVENTS.length });
   for (const what of EVENTS) { clock.t += 1000; m.note(1, what, "El Centro"); }
   assert.deepEqual(m.of(1).map((e) => e.what), [...EVENTS].reverse());
   clock.t += 1000;
@@ -476,7 +476,7 @@ test("a pending forget retries the read, at most once every 5 s, and writes only
 
 test("arrested and bribed: saved last, light", () => {
   const { m } = setup();
-  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital", "pried"]);
+  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital", "pried", "good_ride", "bad_ride"]);
   m.note(1, "hit"); m.note(1, "arrested");
   assert.equal(m.feels(1), -1, "less angry than after the blow alone");
   m.note(2, "bribed");
@@ -542,7 +542,7 @@ test("a save from before", async () => {
 
 test("pried: saved last, against him for two days, once a day", () => {
   const { m, clock } = setup();
-  assert.equal(EVENTS.at(-1), "pried");
+  assert.equal(EVENTS[19], "pried");
   clock.t = 100 * DAY;
   m.note(1, "pried", "el parque"); m.note(1, "pried", "el parque");
   assert.deepEqual([m.of(1)[0].n, m.of(1)[0].where, m.feels(1)], [1, undefined, -1]);
@@ -589,4 +589,21 @@ test("over the 40 KB a friend who is the oldest stays, and who has only seen goe
   assert.equal(again.of(1)[0].n, 4);
   assert.equal(again.of(2).length, 1);
   assert.equal(again.of(10).length, 0, "the oldest who only saw");
+});
+
+test("a ride in his taxi: saved last, for him or against him for six days; a save from before goes on", async () => {
+  const { m, clock, disk, make } = setup();
+  assert.deepEqual(EVENTS.slice(20), ["good_ride", "bad_ride"]);
+  clock.t = 100 * DAY;
+  disk.set("ciudad.memory", '{"v":1,"p":[[7,[[9,5760000,6,null]]]]}');
+  await m.load();
+  assert.deepEqual(m.of(7).map((e) => e.what), ["talked"]);
+  m.note(1, "good_ride", "el parque"); m.note(2, "bad_ride", "el parque");
+  assert.deepEqual([m.feels(1), m.feels(2)], [2, -1]);
+  await m.save(true);
+  const again = make();
+  await again.load();
+  assert.deepEqual([1, 2].map((id) => again.of(id)[0].what), ["good_ride", "bad_ride"]);
+  clock.t += 6 * DAY;
+  assert.deepEqual([m.feels(1), m.feels(2)], [0, 0]);
 });
