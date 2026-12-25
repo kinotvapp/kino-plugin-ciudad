@@ -1553,6 +1553,33 @@ test("a car waiting at a light: Robar over it, the fist still a fist; its driver
   driving.leave();
 });
 
+test("a patrol car at the station: its alarm, off in it, four stars, its siren", async () => {
+  store.clear();
+  location.search = "?autostart";
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  city.cops.rival = () => null; // the officers of the station do not get between
+  const { police, standing, taking, driving } = city, { sfx } = __g, heard = [], { play } = sfx;
+  const p = standing.list.find((q) => q.parked && q.vehicle.id === "police"), stay = () => { health.heal(health.max); city.fight.reset(); };
+  const side = [1, -1].map((s) => ({ x: p.x - s * p.hy * (p.vehicle.width / 2 + 9), y: p.y + s * p.hx * (p.vehicle.width / 2 + 9) })).find((q) => !isSolidCell(grid, Math.floor(q.x / 32), Math.floor(q.y / 32)) && !standing.at(q.x, q.y));
+  sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  put(side.x, side.y);
+  assert.ok(until(() => { stay(); return taking.can === p && !!carWord(); }, 300), "not offered");
+  tapCar();
+  assert.ok(until(() => { stay(); return driving.on; }, 600), "not in");
+  sfx.play = play;
+  assert.ok(heard.includes("horn-car"), "no alarm");
+  assert.deepEqual([driving.uid, driving.vehicle.id, standing.list.includes(p)], [p.uid, "police", false]);
+  step(2);
+  assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  police.report = () => {};
+  assert.ok(sirenAt && !driving.siren, "off when he gets in");
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.siren);
+  store.clear();
+});
+
 // A patrol car of the chase whose officers have got out of it beside him; he takes it.
 async function intoPatrol() {
   store.clear();
