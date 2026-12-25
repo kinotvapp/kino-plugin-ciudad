@@ -116,3 +116,55 @@ export function door(ctx, cx, cy, size) {
   at(5, 12); to(16, 12);
   ctx.stroke();
 }
+
+// The panels where something is chosen (shopping.mjs, movies.mjs): a dimmed street, a box of dark glass, its head and its cards.
+export const BAD = "#ff8a8a", UP = "#7dff9b", OFF_TEXT = "#8c97b3";
+
+export function glass(ctx, x, y, w, h, r = 15) {
+  fillRound(ctx, x, y + 3, w, h, r, "rgba(0,0,0,0.3)"); // its shadow, without a blur
+  fillRound(ctx, x, y, w, h, r, gradient(ctx, y, y + h, 0, "rgba(20,26,43,0.96)", 1, PANEL_END));
+  ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.fillRect(x + r, y + 1, w - 2 * r, 1);
+}
+export function dimmed(ctx, viewW, viewH) { ctx.fillStyle = "rgba(5,8,15,0.55)"; ctx.fillRect(0, 0, viewW, viewH); }
+
+/** A round button of radius r with a sign in it (close, back): what a finger hits is the caller's. */
+export function roundButton(ctx, cx, cy, sign, r = 16) {
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fillStyle = "rgba(255,255,255,0.11)"; ctx.fill();
+  ctx.font = font(22); ctx.fillStyle = TEXT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(sign, cx, cy + 1);
+}
+
+/** A pill with words, its right end at `right`; returns its left end. */
+export function pill(ctx, right, cy, words, colour = GOLD) {
+  ctx.font = font(14, true);
+  const w = Math.ceil(ctx.measureText(words).width) + 24;
+  fillRound(ctx, right - w, cy - 14, w, 28, 14, "rgba(255,255,255,0.09)");
+  ctx.fillStyle = colour; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(words, right - w / 2, cy + 1);
+  return right - w;
+}
+
+export function itemCard(ctx, x, y, w, h) {
+  fillRound(ctx, x, y, w, h, 11, "rgba(255,255,255,0.07)");
+  ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 1; ctx.stroke();
+}
+
+/** A picture of side s from (x, y), in its soft light; faint when off. picture: a canvas, or null. */
+export function shownPicture(ctx, picture, x, y, s, off = false) {
+  if (!picture) return;
+  const g = ctx.createRadialGradient(x + s / 2, y + s / 2, 0, x + s / 2, y + s / 2, s * 0.8);
+  g.addColorStop(0, "rgba(255,255,255,0.13)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g; ctx.fillRect(x - s * 0.3, y, s * 1.6, s);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  if (off) ctx.globalAlpha *= 0.45;
+  ctx.drawImage(picture, x, y, s, s);
+  ctx.restore();
+}
+
+/** The button with a price in a card: gold, or grey when it cannot be had now. */
+export function priceButton(ctx, x, y, w, h, words, on = true) {
+  if (on) goldButton(ctx, x, y, w, h, 8); else fillRound(ctx, x, y, w, h, 8, "rgba(255,255,255,0.09)");
+  ctx.font = font(14, true); ctx.fillStyle = on ? INK : OFF_TEXT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(words, x + w / 2, y + h / 2 + 1);
+}
