@@ -301,11 +301,20 @@ def damaged(vid):
     art = {state: cell(DAMAGE, 6, 3, col, row) for row, state in enumerate(STATES)}
     if vid == "taxi":
         return art
-    paint, polys = (car_paint.grey_paint, (car_paint.SILVER_OPEN, car_paint.SILVER_DENTED)) if vid == "sedan" else (car_paint.black_paint, (car_paint.SUV_OPEN, car_paint.SUV_DENTED))
+    # dented: the door is shut, so without the seats and the door's inside, the last of the lists
+    if vid == "sedan":
+        paint = car_paint.grey_paint
+        opened = {"keep": car_paint.SILVER_OPEN, "whole": car_paint.SILVER_OPEN_LAMPS}
+        right = car_paint.SILVER_OPEN_LAMPS[1:]  # the left lamp is smashed
+        shut = {"keep": car_paint.SILVER_OPEN[1:-1], "whole": car_paint.SILVER_CRACKED + right}
+        both = {"keep": car_paint.SILVER_OPEN[1:], "whole": car_paint.SILVER_CRACKED + right}
+    else:
+        paint = car_paint.black_paint
+        opened, shut, both = {"keep": car_paint.SUV_OPEN}, {"keep": car_paint.SUV_DENTED[:-2]}, {"keep": car_paint.SUV_DENTED}
     door = art["open"].width - art["dented"].width
-    roof = paint(art["dented"], polys[1], door)[1]  # one light for the three: a car keeps its colour
-    return {"open": paint(art["open"], polys[0], 0, roof)[0], "dented": paint(art["dented"], polys[1], door, roof)[0],
-            "dentedOpen": paint(art["dentedOpen"], polys[1], 0, roof)[0]}
+    roof = paint(art["dented"], move=door, **shut)[1]  # one light for the three: a car keeps its colour
+    return {"open": paint(art["open"], roof=roof, **opened)[0], "dented": paint(art["dented"], move=door, roof=roof, **shut)[0],
+            "dentedOpen": paint(art["dentedOpen"], roof=roof, **both)[0]}
 
 
 def everyday(cars, vid, x0, x1, y0, y1):
@@ -318,9 +327,9 @@ def everyday(cars, vid, x0, x1, y0, y1):
     if vid == "motorbike":
         solid = car_paint.red_paint(solid)
     elif vid == "delivery-truck":
-        solid = car_paint.grey_paint(solid, car_paint.TRUCK, below=car_paint.BOX_AT[""])[0]
+        solid = car_paint.grey_paint(solid, car_paint.TRUCK, below=car_paint.BOX_AT[""], whole=car_paint.TRUCK_LAMPS)[0]
     else:
-        solid = (car_paint.grey_paint(solid, car_paint.SILVER) if vid == "sedan" else car_paint.black_paint(solid, car_paint.SUV))[0]
+        solid = (car_paint.grey_paint(solid, car_paint.SILVER, whole=car_paint.SILVER_LAMPS) if vid == "sedan" else car_paint.black_paint(solid, car_paint.SUV))[0]
     art.paste(solid, at[:2])
     return art
 
@@ -352,8 +361,8 @@ def lower_half(old):
         for state, art in ({s: patrol_damage(s) for s in STATES} if vid == "police" else damaged(vid)).items():
             g, w, dx = body_fit(art, *old[vid])
             out[f"{vid} {state}"] = g, {"width": w, "dx": dx}
-    for col, state, polys in ((2, "open", car_paint.TRUCK_OPEN), (3, "dented", car_paint.TRUCK_DENTED)):
-        art = car_paint.grey_paint(cell(EFFECT_ART, 4, 2, col, 0), polys, below=car_paint.BOX_AT[state])[0]
+    for col, state, keep, held in ((2, "open", car_paint.TRUCK_OPEN, car_paint.TRUCK_OPEN_LAMPS), (3, "dented", [], car_paint.TRUCK_CRACKED)):
+        art = car_paint.grey_paint(cell(EFFECT_ART, 4, 2, col, 0), keep, below=car_paint.BOX_AT[state], whole=held)[0]
         g, w, dx = body_fit(art, *old["delivery-truck"])
         out[f"delivery-truck {state}"] = g, {"width": w, "dx": dx}
     truck = TABLE[TRUCK_ROW]
