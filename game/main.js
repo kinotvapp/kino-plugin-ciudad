@@ -1081,6 +1081,7 @@ const play = (() => {
       if (health.update(dt) === "respawn") {
         sfx.play("wake");
         voices.hushAll();
+        city.police.slip(Infinity); // the faint was the price: he wakes with no stars
         // He wakes before the door of the nearest hospital or health post, looking at the street.
         const far = (w) => Math.hypot(w.x - me.x, w.y - me.y), ward = city.wards.length ? city.wards.reduce((a, b) => (far(b) < far(a) ? b : a)) : null, from = ward ?? { x: me.x + KINO_BOX / 2, y: me.y + KINO_BOX / 2 };
         const at = respawnCell(city.cols, city.rows, { c: Math.floor(from.x / TILE), r: Math.floor(from.y / TILE) }, city.isSidewalk, city.isLane, city.spawn);

@@ -595,8 +595,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     pullOver,
     /** Is an officer on foot, awake, within `cells` of that point? */
     officerNear: (at, cells) => crew.some((m) => inCells(m.p, at, cells)) || officers().some((o) => { const p = find(o.id); return !!p && awake(p) && inCells(p, at, cells); }),
-    /** He has been out of everybody's sight while the clock jumped by `ms` (a film): nobody is after him any more, and the stars are those that
-     *  so long leaves. */
+    /** He has been out of everybody's sight while the clock jumped by `ms` (a film; Infinity, out cold): nobody is after him any more, and the
+     *  stars are those that so long leaves. */
     slip(ms) {
       lose(); dropJob(); forgive();
       for (heatMs += ms; heat > 0 && heatMs >= HOUR_MS; heatMs -= HOUR_MS) heat--;
