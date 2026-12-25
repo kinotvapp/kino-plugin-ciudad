@@ -2,7 +2,7 @@
 // driving.mjs has him; a parked one is locked, and its alarm goes off meanwhile. One with its driver in he has them out of first, a police car its officers.
 import { gapTo } from "./hit.mjs";
 
-const REACH = 40, SIDE = 7, AT = 3, WALK_MS = 3000; // to its body; from its side to where he stands at the door; how near to that is there; the longest he walks
+const REACH = 40, SIDE = 7, AT = 3, WALK_MS = 1500, AFTER_MS = 500; // to its body; from its side to where he stands at the door; how near to that is there; the longest he runs for it; one that rolls on that long brakes where it is
 const LOCK_MS = 300, IN_MS = 150, HAUL_MS = 2000; // short, or the button seems not to have worked (owner); HAUL: the longest he waits at the door for the driver to be out
 const CRAWL = 60; // u/s: as fast as he walks: slower than that he can get out
 const PUSH = 0.3; // so much of the stick and he thinks better of it
@@ -14,7 +14,7 @@ const isPolice = (t) => t.vehicle.id === "police" || t.vehicle.id === "patrol";
 
 /** driving: driving.mjs; standing: standing.mjs; traffic, carhits, patrol: theirs; still(car): has a pushed one (shove.mjs) come to rest? me: Kino's box, moved when he gets out; free(x, y): can he stand there? */
 export function createTaking({ driving, standing, traffic, carhits, me, free, patrol = NOBODYS, still = () => false }) {
-  let phase = NONE, ms = 0, side = -1, leaving = false, shut = 0, robbing = false, raiding = false, halted = false; // robbing: its driver is still in it; raiding: its officers are; halted: this has told it to stand; side: of the vehicle, -1 left; shut: for how long he has been by a wreck
+  let phase = NONE, ms = 0, side = -1, leaving = false, shut = 0, robbing = false, raiding = false, halted = false, armed = false; // armed: the stick has been let go of since the touch; robbing: its driver is still in it; raiding: its officers are; halted: this has told it to stand; side: of the vehicle, -1 left; shut: for how long he has been by a wreck
   const driven = new Set(); // the uids of those he has driven
   const mx = () => me.x + me.w / 2, my = () => me.y + me.h / 2, at = { x: 0, y: 0 };
   // The point a ahead of the middle of a vehicle and b to its right.
@@ -62,7 +62,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, pa
       if (!traffic.halt(t)) return false;
       raiding = true; halted = told;
     } else if (!open(t)) { if (!carhits.rob(t)) return false; robbing = true; }
-    phase = TO_DOOR; ms = 0; api.can = t;
+    phase = TO_DOOR; ms = 0; api.can = t; armed = false;
     return true;
   }
   function toDoor(t) {
@@ -131,11 +131,13 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, pa
       }
       const t = api.can;
       ms += dt;
-      if (!ready || push > PUSH || !(raiding ? manned(t) : robbing ? carhits.robbable(t) : open(t)) || (phase === TO_DOOR && ms > WALK_MS)) { stop(); return null; }
+      if (push <= PUSH) armed = true; // a thumb still running him there says nothing yet
+      if (!ready || (armed && push > PUSH) || !(raiding ? manned(t) : robbing ? carhits.robbable(t) : open(t)) || (phase === TO_DOOR && ms > WALK_MS)) { stop(); return null; }
       if (phase === TO_DOOR) {
-        if (!toDoor(t)) return null;
+        if (!toDoor(t)) { if (ms > AFTER_MS && (robbing || raiding) && !t.halted) traffic.halt(t, true); return null; }
         api.dx = api.dy = ms = 0;
         phase = robbing || raiding ? HAUL : t.parked || t.locked ? LOCK : IN;
+        if (phase === HAUL && !t.halted) traffic.halt(t, true); // no looking for a place out of the way with him at its door
         if (phase !== LOCK) return null;
         carhits.alarm(t);
         return "locked";

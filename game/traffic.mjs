@@ -1094,7 +1094,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // It stands: from now on a parked thing. In a good place it gives back all it held; where it could not roll on it keeps its
   // way out, or whoever took it would shut it in there.
   function settle(car, i, ms) {
-    car.stuck = car.speed < 5 ? car.stuck + ms : 0;
+    car.stuck = car.speed < 5 || car.stuck >= GIVE_UP_MS ? car.stuck + ms : 0;
     if (car.speed > 0) return;
     car.clear = clearAt(car, 0);
     if (!car.clear && car.stuck < GIVE_UP_MS) return;
@@ -1401,9 +1401,11 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   /** The car brakes and stays (car.halted) until resume() or remove(); the others go round it as round one of setParked. In a
    * junction, on a crosswalk at a light, in a bend or out of its lane it first rolls on to where it is out of the way, unless it
    * gets nowhere for GIVE_UP_MS: then it stands there. Far from the camera it is not taken off: that is up to the caller.
+   * here: it brakes where it is, whatever it is in the way of: somebody has a hand on its door.
    * False if it is not on the street. Telling it again changes nothing. */
-  function halt(car) {
+  function halt(car, here = false) {
     if (car.placed && !car.halted && !car.halting) { car.halting = true; car.stuck = 0; }
+    if (here && car.halting) car.stuck = GIVE_UP_MS;
     if (car.halted && car.wake >= 0) { // it was about to drive on
       car.wake = -1; car.cruise = 0;
       if (car.clear) letGo(car, cars.indexOf(car));

@@ -12,7 +12,7 @@ const T = 32, DT = 1000 / 60, vehicle = (id) => VEHICLES.find((v) => v.id === id
 function world({ id = "taxi", angle = 0, empty = false, parked = false, driver = false, walls = () => false, at = [440, 400], room = () => true, taken = () => false, patrol = null } = {}) {
   const grid = solidGrid(40, 40, T, walls), me = { x: at[0] - 4, y: at[1] - 4, w: 8, h: 8 }, w = { log: [], me, broken: false, driver, said: [] };
   const thing = w.thing = { vehicle: vehicle(id), x: 400, y: 400, angle, hx: Math.sin(angle), hy: -Math.cos(angle), uid: 7, placed: true, halted: true, speed: 0, empty: empty || parked, parked };
-  const traffic = { cars: thing.empty ? [] : [thing], take: (t) => { w.log.push("traffic.take"); t.placed = false; t.x = t.y = -1e9; }, halt: () => { w.log.push("halt"); return true; }, resume: () => w.log.push("resume") };
+  const traffic = { cars: thing.empty ? [] : [thing], take: (t) => { w.log.push("traffic.take"); t.placed = false; t.x = t.y = -1e9; }, halt: (t, here) => { w.log.push(here ? "halt here" : "halt"); return true; }, resume: () => w.log.push("resume") };
   const standing = w.standing = { list: thing.empty ? [thing] : [], take: (t) => { w.log.push("standing.take"); standing.list = standing.list.filter((o) => o !== t); }, put: (v, x, y, a, uid) => { const t = { ...thing, vehicle: v, x, y, angle: a, hx: Math.sin(a), hy: -Math.cos(a), uid, empty: true, parked: false, placed: true }; standing.list.push(t); return t; } };
   // Who can be robbed is carhits.mjs's own answer; what becomes of the driver is w.how: "fled", "fights" or null.
   const { robbable } = createCarhits({ traffic, citizens: {} });
@@ -110,6 +110,26 @@ test("he thinks better of it: the stick; or it is not his to take any more: its 
     w.run(1500);
     assert.ok(!w.driving.on && !w.log.length);
   }
+});
+
+test("the thumb still on the stick as he touches Robar does not call it off; let go of and pushed again, it does", () => {
+  const w = world();
+  w.taking.press();
+  for (let t = 0; t < 2000 && !w.driving.on; t += DT) w.step(1);
+  assert.deepEqual([w.driving.on, w.said], [true, ["in"]]);
+  const v = world({ at: [445, 420] });
+  v.taking.press(); v.step(1); v.step(1); assert.ok(v.taking.busy);
+  v.step(0); assert.ok(v.taking.busy);
+  v.step(1); assert.ok(!v.taking.busy);
+});
+
+test("at the door of one that still rolls, it is told to brake right there", () => {
+  const w = world({ driver: true });
+  w.thing.halted = false; w.how = null;
+  w.taking.press(); w.run(1000);
+  assert.deepEqual([w.log, w.taking.busy], [["rob", "halt here"], true], "once, and not before the door");
+  w.how = "fled"; w.thing.halted = true; w.run(1000, () => w.driving.on);
+  assert.ok(w.driving.on);
 });
 
 test("out: it brakes first; beside it on the left; it stays there, open, under its name", () => {
@@ -242,9 +262,9 @@ test("one of the traffic with its officers in: offered as `rob` only nearly stan
   w.thing.speed = 0; w.thing.halted = false; w.step();
   assert.ok(w.taking.press() && w.taking.busy);
   w.run(1500);
-  assert.deepEqual([w.log, w.taking.busy], [["halt"], true], "not before it stands");
+  assert.deepEqual([w.log, w.taking.busy], [["halt", "halt here"], true], "not before it stands");
   w.thing.halted = true; w.step();
-  assert.deepEqual([w.said, w.log, w.driving.on, w.taking.busy], [["fight"], ["halt", "raid"], false, false]);
+  assert.deepEqual([w.said, w.log, w.driving.on, w.taking.busy], [["fight"], ["halt", "halt here", "raid"], false, false]);
 });
 
 test("no officers to get out of it: the touch is spent with a horn, and it drives on", () => {

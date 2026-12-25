@@ -93,7 +93,7 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
     if (e === "out") { m.gotOut++; last = standing.list.at(-1).uid; }
     if (e === "stays") { m.stays++; until = clock + 1500; }
     if (taking.can && !taking.busy && !driving.on && (taking.can.uid !== last || rnd() < 0.002)) taking.press();
-    if (driving.on) driver(); else if (taking.busy) moveBox(me, taking.dx * 60 * DT / 1000, taking.dy * 60 * DT / 1000, grid);
+    if (driving.on) driver(); else if (taking.busy) moveBox(me, taking.dx * 80 * DT / 1000, taking.dy * 80 * DT / 1000, grid);
     kino.x = me.x + 4; kino.y = me.y + 4;
     return driving.on || taking.busy;
   }
