@@ -316,7 +316,7 @@ test("main.js with it: at the panel he stands still, a lunch is paid and eaten a
   shopping.onBuy = (p, thing) => bought.push(p.kind, thing);
   button();
   stick.dx = 1; stick.strength = 1; step(5); stick.strength = 0;
-  assert.ok(shopping.busy && me.x === x && said("Hambre"), "he walks at the panel");
+  assert.ok(shopping.busy && me.x === x && said("Comida"), "he walks at the panel");
   back({ type: "down", key: "b" }); step(2);
   assert.ok(!shopping.busy, "the back key"); button();
   const lunch = said("$16.000"); tap(lunch.x, lunch.y); step(2);

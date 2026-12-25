@@ -85,7 +85,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     rested: t(both("Ya descansaste hoy", "Already rested today")), saved: t(both("Guardado", "Saved")), taken: t(both("Aquí tienes", "Here you are")),
     fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
     food: t(both("¡Que aproveche!", "Enjoy!")), wear: t(both("¡Te queda muy bien!", "Looks great on you!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
-  const BAR = { hunger: t(both("Hambre", "Hunger")), battery: t(both("Batería", "Battery")) };
+  const BAR = { hunger: t(both("Comida", "Food")), battery: t(both("Batería", "Battery")) };
   const money = (n) => pesos(n).replace(" ", "");
   const spots = [];
   for (const place of places.workplaces()) {
