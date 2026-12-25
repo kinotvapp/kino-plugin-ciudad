@@ -188,13 +188,15 @@ export function createHawkers({ places, citizens, clock, words, seed = 1, placer
       if (offer) {
         offer = null; s.offered = true;
         hold(s, s.count, Math.max(s.next, now + gap(1)));
-        show(p, pick("offer").replace("{price}", s.price), false);
+        show(p, s.said = pick("offer").replace("{price}", s.price), false);
       } else {
         s.spoke = ++turns;
         hold(s, s.count + 1, now + gap(s.count + 1));
         show(p, pick(s.place.sells), false);
       }
     },
+    /** What its seller has offered him, or "": the buying panel repeats it under the name. */
+    lineOf: (place) => byPlace.get(place)?.said ?? "",
     /** He has bought there (shopping.onBuy). */
     thank(place) {
       const s = byPlace.get(place), p = s && server(s);

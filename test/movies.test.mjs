@@ -27,7 +27,7 @@ async function play({ hour = 14.5, start = 100000, list = FILMS, at = centro, ma
   await films.load(); await settle();
   const clock = createClock({ storage, start: hour * 60 }), { wallet } = createMoney({ storage, now: () => clock.ms, start }), health = createHealth(), me = { x: 0, y: 0, w: 8, h: 8 };
   const movies = createMovies({ objects, films, wallet, clock, health, me, may }), written = [], events = [];
-  const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   let ready = true;
   const g = {
     films, clock, wallet, health, me, movies, events, set ready(v) { ready = v; },
@@ -36,7 +36,7 @@ async function play({ hour = 14.5, start = 100000, list = FILMS, at = centro, ma
     painted() { written.length = 0; movies.draw(ctx, W, H, 1); return written.map((q) => q.s); },
     tap(x, y) { g.painted(); const took = movies.down(x, y, 1); movies.up(1); return took; },
     press: () => g.tap(W - 46, H - 46 - 76),
-    on(s, n = 0) { g.painted(); const q = written.filter((o) => o.s.startsWith(s))[n]; assert.ok(q, `${s} is not there`); return g.tap(q.x, q.y); },
+    on(s, n = 0) { g.painted(); const q = written.filter((o) => o.s.startsWith(s)).reverse()[n]; assert.ok(q, `${s} is not there`); return g.tap(q.x, q.y); }, // the last: a card is painted after what he has
     open() { g.press(); g.step(); assert.ok(movies.busy); },
   };
   g.put(at.x, at.y);
@@ -68,10 +68,10 @@ test("both cinemas: their name, their films of the day in their order, their nei
     const seen = g.painted();
     assert.equal(seen[0], name);
     assert.deepEqual(seen.filter((s) => / pm$/.test(s)), ["3:00 pm", "6:00 pm", "9:00 pm"]);
-    for (const { film } of shows) assert.ok(seen.some((s) => s === film.title || (s.endsWith("…") && film.title.startsWith(s.slice(0, -1)))), film.title);
-    assert.ok(seen.includes(`Ticket · ${ticket}`) && seen.includes(`Popcorn · ${corn}`));
+    for (const { film } of shows) assert.ok(seen.some((s) => film.title.startsWith(s.replace(/…$/, "")) && s.length > 3), film.title);
+    assert.ok(seen.includes(ticket) && seen.includes(`Popcorn · ${corn}`));
     g.on("Popcorn"); g.step();
-    assert.ok(g.painted().includes(`With popcorn · ${both}`));
+    assert.ok(g.painted().includes(both));
   }
 });
 
@@ -80,15 +80,16 @@ test("titles are only text, whatever is in them; a long one is cut, a rating is 
   const g = await play({ list: [{ title: long, rating: 0 }, { title: odd, rating: 7.84 }, { title: "Tres" }] });
   g.open();
   const seen = g.painted(), titles = g.films.list.map((f) => f.title);
-  assert.ok(seen.includes(titles[1]) && titles[1].includes("$&"));
-  assert.ok(seen.some((s) => s.endsWith("…") && titles[0].startsWith(s.slice(0, -1))) && !seen.includes(titles[0]));
+  const told = seen.join(" ");
+  assert.ok(told.includes("Ñandú & Co.") && told.includes("100% $&") && titles[1].includes("$&"));
+  assert.ok(seen.some((s) => s.endsWith("…") && titles[0].includes(s.slice(0, -1))) && !told.includes(titles[0]));
   assert.deepEqual(seen.filter((s) => s.startsWith("★")), ["★ 7.8"]);
 });
 
 test("nothing is known: it says so, sells nothing and invents nothing; the films that come later are there at once", async () => {
   const g = await play({ list: [] });
   g.open();
-  assert.deepEqual(g.painted(), ["Cine Kino", "The listings are not available right now."]);
+  assert.deepEqual(g.painted(), ["Cine Kino", "×", "$100.000", "The listings are not available right now."]);
   for (let y = 0; y < H; y += 8) for (let x = 0; x < W; x += 40) { if (!g.movies.busy) g.open(); g.tap(x, y); g.step(); }
   assert.deepEqual([g.wallet.balance, g.movies.away], [100000, false]);
   const late = createFilms({ plugins: plugins(FILMS), storage, lang: "es" });
@@ -100,28 +101,28 @@ test("nothing is known: it says so, sells nothing and invents nothing; the films
 });
 
 test("on sale from an hour before until twenty minutes after the start, minute by minute with the panel open", async () => {
-  const sale = async (hour) => { const g = await play({ hour }); g.open(); return g.painted().filter((s) => s.startsWith("Ticket")); };
-  const none = ["Ticket · $15.000 · on sale from an hour before"], one = ["Ticket · $15.000"];
+  const sale = async (hour) => { const g = await play({ hour }); g.open(); const seen = g.painted(); return seen.some((s) => s.startsWith("Popcorn")) ? ["on sale"] : seen.filter((s) => s.startsWith("Ticket")); };
+  const none = ["Ticket · $15.000 · on sale from an hour before"], one = ["on sale"];
   for (const [minute, want] of [[13 * 60 + 58, none], [14 * 60, one], [15 * 60, one], [15 * 60 + 19, one], [15 * 60 + 20, none], [16 * 60 + 59 - 1, none], [17 * 60, one], [21 * 60 + 19, one], [21 * 60 + 21, none]]) assert.deepEqual(await sale(minute / 60), want, `${minute}`);
   const g = await play({ hour: 13 + 58 / 60 });
   g.open(); g.painted(); g.step();
   assert.equal(g.movies.dirty, false, "painted anew though nothing has changed");
   g.step(2000);
   assert.equal(g.movies.dirty, true);
-  assert.deepEqual(g.painted().filter((s) => s.startsWith("Ticket")), one);
+  assert.ok(g.painted().some((s) => s.startsWith("Popcorn")));
   // a row that is not on sale takes no money
-  g.on("6:00 pm"); g.tap(W / 2 + 270, H / 2 + 22); g.step();
+  g.on("6:00 pm"); g.step();
   assert.deepEqual([g.wallet.balance, g.movies.away], [100000, false]);
 });
 
 test("not enough money: it says so for two seconds and he stays outside", async () => {
   const g = await play({ start: 15000 });
-  g.open(); g.on("Popcorn"); g.step(); g.on("With popcorn"); g.step();
-  assert.equal(g.painted()[0], "Not enough money: $29.000");
+  g.open(); g.on("Popcorn"); g.step(); g.on("$29.000"); g.step();
+  assert.ok(g.painted().includes("Not enough money: $29.000"));
   assert.deepEqual([g.wallet.balance, g.movies.away, g.events], [15000, false, []]);
   g.step(2000);
-  assert.equal(g.painted()[0], "Cine Kino");
-  g.on("Popcorn"); g.step(); g.on("Ticket"); g.step();
+  assert.ok(!g.painted().some((s) => s.startsWith("Not enough")));
+  g.on("Popcorn"); g.step(); g.on("$15.000"); g.step();
   assert.deepEqual([g.wallet.balance, g.movies.away], [0, true]);
 });
 
@@ -131,7 +132,7 @@ test("a film: paid once, the clock at its end and never back, told quietly, and 
     g.health.hit(90);
     g.open();
     if (popcorn) { g.on("Popcorn"); g.step(); }
-    g.on(popcorn ? "With popcorn" : "Ticket"); g.tap(W / 2, H / 2); g.tap(W / 2, H / 2);
+    g.on(popcorn ? "$29.000" : "$15.000"); g.tap(W / 2, H / 2); g.tap(W / 2, H / 2);
     assert.deepEqual([g.movies.away, g.movies.watching, g.painted()], [true, false, []]);
     let last = g.clock.ms;
     while (!g.movies.watching) { g.step(); assert.ok(g.clock.ms >= last && g.movies.dark <= 1); last = g.clock.ms; }
@@ -152,13 +153,13 @@ test("a film: paid once, the clock at its end and never back, told quietly, and 
 test("a tap or the back key ends the film; the back key and the cross shut the panel; whole, he gets no more", async () => {
   for (const end of [(g) => g.tap(400, 100), (g) => assert.equal(g.movies.back(), true)]) {
     const g = await play();
-    g.open(); g.on("Ticket"); g.step(800 + 100);
+    g.open(); g.on("$15.000"); g.step(800 + 100);
     end(g); g.step();
     assert.deepEqual([g.events, g.movies.away, g.health.value], [["moved", "out"], false, 100]);
     assert.equal(g.movies.back(), false);
     g.open(); assert.equal(g.movies.back(), true); g.step();
     assert.equal(g.movies.busy, false);
-    g.open(); g.tap(W / 2 + 290 - 20, H / 2 - 2.5 * 44 + 22); g.step();
+    g.open(); g.on("×"); g.step();
     assert.equal(g.movies.busy, false, "the cross");
     g.open(); g.movies.close(); g.step();
     assert.equal(g.movies.busy, false);
@@ -167,7 +168,7 @@ test("a tap or the back key ends the film; the back key and the cross shut the p
 
 test("main.js with it: from the door into the film and out again, the city following", async () => {
   const game = new URL("../game/", import.meta.url), noop = () => {}, written = [], listeners = {}, store = new Map();
-  const two = () => new Proxy({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: (s) => ({ width: 7 * String(s).length }), fillText: (s, x, y) => written.push({ s, x, y }) },
+  const two = () => new Proxy({ createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: (s) => ({ width: 7 * String(s).length }), fillText: (s, x, y) => written.push({ s, x, y }) },
     { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
   const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null }, { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
   const element = () => { const c = two(); return { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? c : gl) }; };
@@ -206,7 +207,7 @@ test("main.js with it: from the door into the film and out again, the city follo
   tap(view.viewW - 46, view.viewH - 46 - 76); step(2);
   const { fill } = city.presence, fills = [];
   city.presence.fill = (...a) => { fills.push(clock.ms); fill(...a); };
-  const ticket = said("Boleta");
+  const ticket = said("$15.000");
   tap(ticket.x, ticket.y); written.length = 0;
   let obstacle, braked = 0;
   const { setObstacle } = city.traffic;
@@ -240,7 +241,7 @@ test("seen, neither the listings open nor is a ticket sold, and the button says 
   g.open();
   may = false; // they come up while he chooses
   const had = g.wallet.balance;
-  g.on(t({ es: "Boleta", en: "Ticket" })); g.step();
+  g.on("$15.000"); g.step();
   assert.deepEqual([g.movies.busy, g.movies.away, g.wallet.balance], [false, false, had]);
 });
 

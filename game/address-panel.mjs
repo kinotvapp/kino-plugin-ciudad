@@ -12,7 +12,8 @@ import { toView } from "./fight-hud.mjs";
 import { TURNED } from "./camera.mjs";
 import { postFoot } from "./houses.mjs";
 import { t } from "./kit/text.mjs";
-import { PANEL, YELLOW, plate, text } from "./ride.mjs";
+import { text } from "./ride.mjs";
+import { BRIGHT, GOLD, SOFT, round } from "./ui-look.mjs";
 
 export const NEAR = 64, LEAVE = 80, FADE_MS = 300; // NEAR, LEAVE: from the post's foot, world units
 export const REACH = 12 * 32;
@@ -73,7 +74,7 @@ export function createAddressPanel({ map, places }) {
     const { names, joined, zone, near } = info, most = WIDE - 2 * PAD, one = names.join(` ${joined}`);
     ctx.font = TITLE;
     const titles = names.length > 1 && ctx.measureText(one).width > most ? [names[0], joined + names[1]] : [one];
-    rows = [...titles.map((s) => [s, TITLE, "#fff"]), [zone, LINE, YELLOW], ...near.map((s) => [s, LINE, "#c9cedb"])];
+    rows = [...titles.map((s) => [s, TITLE, GOLD]), [zone, LINE, SOFT], ...near.map((s) => [s, LINE, BRIGHT])];
     w = 0;
     for (const row of rows) {
       ctx.font = row[1];
@@ -126,7 +127,7 @@ export function createAddressPanel({ map, places }) {
       ctx.save();
       ctx.globalAlpha = step / STEPS;
       ctx.textBaseline = "middle";
-      plate(ctx, px, py, w, h, 10, PANEL);
+      round(ctx, px, py, w, h, 10); ctx.fillStyle = "rgba(14,19,32,0.95)"; ctx.fill(); // the dark glass of the other boxes
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         ctx.font = row[1];

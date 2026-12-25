@@ -13,18 +13,20 @@
 import { cut } from "./card.mjs";
 import { cinemas } from "./cinema.mjs";
 import { MARGIN, R, digit, shrunk } from "./fight-hud.mjs";
+import { pictureOf, goods } from "./goods.mjs";
 import { SEEN as WATCHED } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { pesos, priceOf } from "./prices.mjs";
-import { BORDER, DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
+import { DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
+import { BAD, GOLD, OFF_TEXT, SOFT, TEXT, dimmed, font, glass, itemCard, pill, priceButton, roundButton, shownPicture, label as words, orb } from "./ui-look.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const REACH = 48, MINUTE = 1000; // REACH: from the middle of the step
 const EARLY = 60, LATE = 20, LENGTH = 110; // game minutes: how long before a showing they sell, how late one still gets in, a film
 const FADE_MS = 250, WATCH_MS = 4000, ARM_MS = 500, POOR_MS = 2000; // ARM_MS: a double tap on the ticket does not skip the film
 const REST = 30, SNACK = 30; // of his battery: for the film, and more for the popcorn
-const WIDTH = 580, ROW = 36, PINK = "#ff8a8a";
+const WIDTH = 620, LEAST_W = 420, CARD_W = 134, CARD_H = 128, GAP = 8, PAD = 16, PINK = "#ff8a8a", INK = "#10182a"; // of the panel and its cards; INK: cut into the reel
 const FACING = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 const GENRES = { action: "acción", adventure: "aventura", animation: "animación", comedy: "comedia", crime: "crimen", documentary: "documental", drama: "drama", family: "familiar", fantasy: "fantasía",
   history: "historia", horror: "terror", music: "música", mystery: "misterio", romance: "romance", "sci-fi": "ciencia ficción", thriller: "suspenso", war: "guerra", western: "western" };
@@ -40,12 +42,13 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
     const step = at(door, door, 16, 16), which = flagship ? 0 : 1, barrio = objects.find((o) => o.type === "barrio" && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)?.name;
     const ticket = priceOf("cine", "boleta", barrio), corn = priceOf("cine", "crispetas", barrio);
     return { x: step.x0, y: step.y0, which, name: films.showing(0)[which].cinema, dir: dirIndex(...FACING[face]), price: [ticket, ticket + corn],
-      buy: [t({ es: `Boleta · ${money(ticket)}`, en: `Ticket · ${money(ticket)}` }), t({ es: `Con crispetas · ${money(ticket + corn)}`, en: `With popcorn · ${money(ticket + corn)}` })],
+      buy: [money(ticket), money(ticket + corn)],
       corn: t({ es: `Crispetas · ${money(corn)}`, en: `Popcorn · ${money(corn)}` }),
       later: t({ es: `Boleta · ${money(ticket)} · se vende desde una hora antes`, en: `Ticket · ${money(ticket)} · on sale from an hour before` }),
       poor: [ticket, ticket + corn].map((n) => t({ es: `No te alcanza: ${money(n)}`, en: `Not enough money: ${money(n)}` })) };
   });
-  const seen = new Set(), shown = [], box = { x: 0, y: 0, w: 0, h: 0, row: 0, buy: 0 }; // buy: from where to the right a row sells
+  const seen = new Set(), shown = [];
+  const hits = [], cross = { x: 0, y: 0, s: 0 }, tick = { x: 0, y: 0, w: 0, h: 0 }; // of the panel, as last painted: a card for each showing, the cross, the popcorn's
   let can = false, spot = null, list = null, of = null, day = -1; // the door he is at; the day's rows while the panel is open, and the films and the day they are from
   let corn = 0, poor = 0, going = null, dark = 0, left = 0, dir = 0, dirty = true; // corn: 1 with popcorn; going: { film, end, corn } he has paid for; left: ms of the quiet screen
   let finger = null, held = false, W = 0, H = 0, warned = 0; // ms left of saying that he is seen
@@ -57,6 +60,7 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
     of = films.list; day = clock.day;
     list = films.showing(clock.ms)[spot.which].shows.filter((s) => s.film).map(({ minute, film }) => ({ film, at: day * DAY + minute * MINUTE, hour: hourOf(minute) }));
   }
+  function open() { hits.length = 0; cross.s = tick.w = 0; read(); } // nothing to tap until painted
   function refused() {
     if (may()) return false;
     list = null; warned = POOR_MS;
@@ -76,71 +80,91 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
 
   const mark = (i, v) => { if (shown[i] !== v) { shown[i] = v; dirty = true; } };
   function look() {
+    mark(10, list && wallet.balance); mark(11, list && goods.ready);
     mark(0, can && !going && spot); mark(1, list); mark(2, held); mark(3, poor > 0); mark(4, corn); mark(5, left > 0); mark(9, warned > 0);
     for (let i = 0; i < 3; i++) mark(6 + i, list?.[i] ? stage(list[i]) : -1);
   }
 
   const atX = () => W - MARGIN, atY = () => H - MARGIN - STEP; // over the fist, where on a platform the fast travel is
+  const inside = (x, y, q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h;
   function choose(x, y) {
-    const n = Math.floor((y - box.y) / box.row);
-    if (x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) return;
-    if (n === 0) { if (x >= box.x + box.w - Math.max(box.row, TOUCH)) list = null; }
-    else if (n <= list.length) { if (x >= box.buy && stage(list[n - 1]) === 1) buy(list[n - 1]); }
-    else if (list.length && sells()) corn = 1 - corn;
+    if (Math.abs(x - cross.x) <= cross.s / 2 && Math.abs(y - cross.y) <= cross.s / 2) return (list = null);
+    for (let i = 0; i < hits.length && i < list.length; i++) if (inside(x, y, hits[i])) { if (stage(list[i]) === 1) buy(list[i]); return; }
+    if (inside(x, y, tick)) corn = 1 - corn;
   }
 
   function button(ctx) {
-    const x = atX(), y = atY();
+    const x = atX(), y = atY() + (held ? 1.5 : 0);
     ctx.globalAlpha = held ? 1 : 0.85;
-    ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = held ? RED : DARK; ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+    orb(ctx, x, y, R, true);
     shrunk(ctx, x, y, () => reel(ctx, x, y));
+    words(ctx, x - R - 6, y, warned > 0 ? t(WATCHED) : LABEL, warned > 0 ? PINK : "#fff");
     ctx.globalAlpha = 1;
-    const label = warned > 0 ? t(WATCHED) : LABEL, w = ctx.measureText(label).width + 20, right = x - R - 6;
-    plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
-    text(ctx, label, right - 10, y + 1, warned > 0 ? PINK : "#fff", "right");
   }
   // a piece of film: its holes at both sides and two pictures
   function reel(ctx, x, y) {
-    plate(ctx, x - 17, y - 20, 34, 40, 4, "#000"); plate(ctx, x - 15, y - 18, 30, 36, 3, "#fff");
-    for (let k = 0; k < 4; k++) for (const u of [x - 13, x + 9]) plate(ctx, u, y - 15 + 8.5 * k, 4, 5, 1, "#000");
-    plate(ctx, x - 7, y - 15, 14, 14, 2, RED); plate(ctx, x - 7, y + 1, 14, 14, 2, YELLOW);
+    plate(ctx, x - 15, y - 18, 30, 36, 3, "#fff");
+    for (let k = 0; k < 4; k++) for (const u of [x - 13, x + 9]) plate(ctx, u, y - 15 + 8.5 * k, 4, 5, 1, INK);
+    plate(ctx, x - 7, y - 15, 14, 14, 2, INK); plate(ctx, x - 7, y + 1, 14, 14, 2, INK);
   }
 
+  // A title on two lines at most: broken at a space, what still does not fit cut.
+  function lines(ctx, words, wide) {
+    const all = words.split(" ");
+    let n = all.length;
+    while (n > 1 && ctx.measureText(all.slice(0, n).join(" ")).width > wide) n--;
+    const rest = all.slice(n).join(" ");
+    return rest ? [cut(ctx, all.slice(0, n).join(" "), wide), cut(ctx, rest, wide)] : [cut(ctx, words, wide)];
+  }
+  function showing(ctx, row, i, r) {
+    const { film, hour } = row, s = stage(row), { x, y, w, h } = r, mid = x + w / 2;
+    itemCard(ctx, x, y, w, h);
+    ctx.save();
+    if (s !== 1) ctx.globalAlpha = 0.5;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = font(15, true); ctx.fillStyle = s === 2 ? OFF_TEXT : GOLD; ctx.fillText(hour, mid, y + 16);
+    ctx.font = font(13, true); ctx.fillStyle = s === 2 ? OFF_TEXT : TEXT;
+    lines(ctx, film.title, w - 12).forEach((words, k) => ctx.fillText(words, mid, y + 37 + 16 * k));
+    const more = [seen.has(film.title) && SEEN, stars(film)].filter(Boolean).join(" · ");
+    if (more) { ctx.font = font(11); ctx.fillStyle = s === 2 ? OFF_TEXT : SOFT; ctx.fillText(more, mid, y + 75); }
+    if (s === 1) priceButton(ctx, x + 7, y + h - 37, w - 14, 30, spot.buy[corn]); // only what can be bought now has a button
+    ctx.restore();
+    digit(ctx, i + 1, x + 10, y + 10);
+  }
+  function popcorn(ctx, r) {
+    const { x, y, w, h } = r, mid = x + w / 2, img = 64;
+    itemCard(ctx, x, y, w, h);
+    shownPicture(ctx, pictureOf("crispetas"), mid - img / 2, y + 8, img);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = font(12, true); ctx.fillStyle = TEXT; ctx.fillText(cut(ctx, spot.corn, w - 6), mid, y + 85);
+    plate(ctx, mid - 12, y + h - 30, 24, 24, 6, corn ? GOLD : "rgba(255,255,255,0.16)");
+    if (corn) { ctx.beginPath(); ctx.moveTo(mid - 6, y + h - 18); ctx.lineTo(mid - 1, y + h - 13); ctx.lineTo(mid + 7, y + h - 23); ctx.strokeStyle = DARK; ctx.lineWidth = 3; ctx.stroke(); }
+  }
   function panel(ctx, css) {
-    const row = box.row = Math.max(TOUCH * css, ROW), mid = row / 2;
-    box.w = Math.min(WIDTH, W - 16); box.h = row * (list.length + 2); box.x = (W - box.w) / 2; box.y = (H - box.h) / 2;
-    const { x, y, w } = box, right = x + w, k = right - mid, top = y + mid;
-    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(0, 0, W, H);
-    plate(ctx, x, y, w, box.h, 10, PANEL);
-    ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
-    ctx.font = "bold 16px sans-serif"; text(ctx, poor > 0 ? spot.poor[corn] : spot.name, x + 16, top, poor > 0 ? PINK : YELLOW);
-    ctx.beginPath(); ctx.moveTo(k - 7, top - 7); ctx.lineTo(k + 7, top + 7); ctx.moveTo(k + 7, top - 7); ctx.lineTo(k - 7, top + 7);
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
-    ctx.font = FONT;
-    const label = spot.buy[corn], wide = ctx.measureText(label).width + 20;
-    box.buy = right - 8 - wide;
-    for (let i = 0; i < list.length; i++) {
-      const { film, hour } = list[i], s = stage(list[i]), at = y + row * (i + 1), ink = s === 2 ? GREY : "#fff";
-      ctx.fillStyle = BORDER; ctx.fillRect(x + 8, at, w - 16, 1);
-      ctx.font = FONT;
-      text(ctx, hour, x + 16, at + mid, s === 2 ? GREY : YELLOW);
-      digit(ctx, i + 1, x + 8, at + mid);
-      let end = right - 16;
-      if (s === 1) { plate(ctx, box.buy, at + 4, wide, row - 8, 6, RED); text(ctx, label, right - 18, at + mid, "#fff", "right"); end = box.buy - 10; }
-      const more = [seen.has(film.title) && SEEN, stars(film)].filter(Boolean).join(" · ");
-      if (more) { text(ctx, more, end, at + mid, s === 2 ? GREY : YELLOW, "right"); end -= ctx.measureText(more).width + 10; }
-      ctx.font = ROW_FONT;
-      text(ctx, cut(ctx, film.title, end - x - 96), x + 96, at + mid, ink);
+    const some = list.length > 0 && sells(), n = list.length + (some ? 1 : 0);
+    const headH = Math.max(46, 44 * css), most = Math.min(WIDTH, W - 16), cardW = n ? Math.min(CARD_W, Math.floor((most - 2 * PAD - (n - 1) * GAP) / n)) : 0;
+    const w = Math.min(most, Math.max(LEAST_W, n * cardW + (n - 1) * GAP + 2 * PAD)), foot = some && !(poor > 0) ? 0 : 18;
+    const body = n ? CARD_H : 40, h = 10 + headH + 7 + body + 7 + foot + 7, x = (W - w) / 2, y = (H - h) / 2, cy = y + 10 + headH / 2, top = y + 10 + headH + 7;
+    dimmed(ctx, W, H);
+    glass(ctx, x, y, w, h);
+    cross.x = x + w - PAD - 16; cross.y = cy; cross.s = Math.max(44 * css, 32);
+    const right = cross.x - 24 - 100; // what is left for the name
+    ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.font = font(18, true); ctx.fillStyle = GOLD; ctx.fillText(cut(ctx, spot.name, right - x - PAD), x + PAD, cy);
+    roundButton(ctx, cross.x, cy, "×");
+    pill(ctx, cross.x - 24, cy, money(wallet.balance));
+    hits.length = list.length; tick.w = 0;
+    const from = x + (w - n * cardW - (n - 1) * GAP) / 2;
+    for (let i = 0; i < n; i++) {
+      const r = i < list.length ? (hits[i] ??= {}) : tick;
+      r.x = from + i * (cardW + GAP); r.y = top; r.w = cardW; r.h = CARD_H;
+      if (i < list.length) showing(ctx, list[i], i, r); else popcorn(ctx, r);
     }
-    const last = y + box.h - row, low = last + mid;
-    ctx.fillStyle = BORDER; ctx.fillRect(x + 8, last, w - 16, 1);
-    ctx.font = ROW_FONT;
-    if (!list.length) return text(ctx, NONE, x + 16, low, "#fff");
-    if (!sells()) return text(ctx, spot.later, x + 16, low, GREY);
-    plate(ctx, x + 16, low - 9, 18, 18, 4, "#fff");
-    if (corn) { ctx.beginPath(); ctx.moveTo(x + 20, low); ctx.lineTo(x + 24, low + 5); ctx.lineTo(x + 31, low - 5); ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.stroke(); }
-    text(ctx, spot.corn, x + 44, low, "#fff");
+    const low = top + body + 7 + 9;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    if (!list.length) { ctx.font = ROW_FONT; ctx.fillStyle = TEXT; return ctx.fillText(NONE, x + w / 2, top + body / 2); }
+    ctx.font = font(12);
+    if (poor > 0) { ctx.fillStyle = BAD; ctx.fillText(spot.poor[corn], x + w / 2, low); }
+    else if (!some) { ctx.fillStyle = SOFT; ctx.fillText(spot.later, x + w / 2, low); }
   }
 
   // He from the front among the seats, the light of the film on his face; what he watches is only told.
@@ -194,7 +218,7 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
       if (list) { choose(x, y); return true; }
       if (!can || !spot || Math.hypot(x - atX(), y - atY()) > R) return false;
       finger = id; held = true; corn = 0; poor = 0;
-      if (!refused()) read();
+      if (!refused()) open();
       return true;
     },
     up(id) { if (id === finger) { finger = null; held = false; } },
@@ -207,7 +231,7 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
     get act() {
       if (going) return { x: -1, y: -1, go: () => api.down(0, 0, -1) };
       if (!can || !spot || list) return null;
-      return { x: atX(), y: atY(), go: () => { corn = 0; poor = 0; if (!refused()) read(); } };
+      return { x: atX(), y: atY(), go: () => { corn = 0; poor = 0; if (!refused()) open(); } };
     },
     option(i) { if (!list) return false; if (list[i] && stage(list[i]) === 1) buy(list[i]); return true; },
     /** The panel shut: he leaves for the title. A film paid for goes on when he is back. */

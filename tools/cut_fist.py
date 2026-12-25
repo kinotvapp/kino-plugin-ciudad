@@ -1,8 +1,10 @@
 """Cut the owner's fist button (tools/ui/fist-sheet.png: normal left, pressed right) into game/sprites/fist.png,
 two 192x192 cells.
 And the rob sheet (tools/ui/rob-sheet.png, 2x2: button, pressed, bundle of notes, coin) into game/sprites/rob.png, four
-cells. And the wheel and the way out (tools/ui/drive-sheet.png, 2x2: wheel, pressed, way out, Kino on the bike) into
+cells; the fourth holds Kino's face for the corner of the screen instead of the coin (health-hud.mjs): the head and shoulders
+of his large drawing, as make_web_icons.py, in its marker colours. And the wheel and the way out (tools/ui/drive-sheet.png, 2x2: wheel, pressed, way out, Kino on the bike) into
 game/sprites/wheel.png and getout.png, two cells each. Everything outside each circle (loose specks, ragged rim) is dropped under a clean round mask.
+Of the buttons only the white drawing is kept (and the green notes): the game draws the disc under it (ui-look.mjs orb).
 
 Usage: python tools/cut_fist.py [--check]   (--check compares in memory and never writes)
 """
@@ -20,6 +22,7 @@ ROB_OUT = ROOT / "game" / "sprites" / "rob.png"
 DRIVE_SRC = ROOT / "tools" / "ui" / "drive-sheet.png"
 WHEEL_OUT, GETOUT_OUT = ROOT / "game" / "sprites" / "wheel.png", ROOT / "game" / "sprites" / "getout.png"
 CELL, SS = 192, 4  # cell size, supersample of the mask edge
+FACE_SRC, FACE_BOX = ROOT / "tools" / "kino" / "alto" / "kino-stand.png", (128, 52, 272, 196)  # FACE_BOX: as make_web_icons.py
 
 
 def circle(a):
@@ -63,13 +66,23 @@ def cell(half):
     return g
 
 
+def bare(g):
+    """A button without its disc, its black lines and its ring."""
+    a = np.array(g).astype(float)
+    y, x = np.mgrid[0:CELL, 0:CELL] + 0.5 - CELL / 2
+    inside = np.clip(CELL * 0.45 - np.hypot(x, y), 0, 1)  # the ring is beyond
+    a[:, :, 3] *= np.clip((a[:, :, :3].max(axis=2) - 60) / 100, 0, 1) * inside
+    a[a[:, :, 3] == 0] = 0
+    return Image.fromarray(a.astype(np.uint8))
+
+
 def build():
     """The PNG file's bytes."""
     src = Image.open(SRC).convert("RGBA")
     w = src.width // 2
     out = Image.new("RGBA", (CELL * 2, CELL), (0, 0, 0, 0))
     for i in range(2):
-        out.paste(cell(src.crop((i * w, 0, (i + 1) * w, src.height))), (i * CELL, 0))
+        out.paste(bare(cell(src.crop((i * w, 0, (i + 1) * w, src.height)))), (i * CELL, 0))
     png = io.BytesIO()
     out.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(png, "PNG", optimize=True)
     return png.getvalue()
@@ -100,7 +113,9 @@ def build_rob():
             a = np.array(q)
             a[a[:, :, 3] < 200] = 0
             q = Image.fromarray(a)
-        out.paste((cell if i < 2 else thing)(q), (i * CELL, 0))
+        if i < 3:
+            out.paste(bare(cell(q)) if i < 2 else thing(q), (i * CELL, 0))
+    out.paste(Image.open(FACE_SRC).convert("RGBA").crop(FACE_BOX), (3 * CELL, 0))  # as large as it is drawn: 144 px
     png = io.BytesIO()
     out.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(png, "PNG", optimize=True)
     return png.getvalue()
@@ -127,7 +142,7 @@ def build_drive():
     for pair in (cells[:2], (cells[2], pressed(cells[2]))):
         out = Image.new("RGBA", (CELL * 2, CELL), (0, 0, 0, 0))
         for i, c in enumerate(pair):
-            out.paste(c, (i * CELL, 0))
+            out.paste(bare(c), (i * CELL, 0))
         png = io.BytesIO()
         out.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(png, "PNG", optimize=True)
         pngs.append(png.getvalue())

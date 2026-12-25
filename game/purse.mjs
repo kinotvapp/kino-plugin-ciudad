@@ -2,13 +2,15 @@
 // taken by itself when he passes (no DOM but billsPicture's canvas).
 import { KIND, POSE } from "./citizens.mjs";
 import { pesos } from "./prices.mjs";
+import { CORNER } from "./health-hud.mjs";
+import { capsule, font } from "./ui-look.mjs";
 
 const REACH = 26, SEEN_MS = 900, FLY_MS = 220, FLOAT_MS = 1000, HOP_MS = 350;
 // Whoever falls slides (to the kerb, too): the bills come out once they lie still, or after MOST_MS anyway.
 const FALL_MS = 350, STILL_MS = 150, MOST_MS = 3000;
 const AWAY = 18, HALF_W = 7, HALF_H = 5; // from their middle; half of what the bundle covers
 const SIDES = [90, 35, 145, 0, 180, -35, -145, -90].map((a) => [Math.cos(a * Math.PI / 180) * AWAY, Math.sin(a * Math.PI / 180) * AWAY]); // below them first
-const X = 100, Y = 16; // beside the health meter (health-hud.mjs)
+const X = 56, Y = 18.5, H = 21, TEXT_X = X + 22, MOST = CORNER.w - TEXT_X - 6; // beside the face (health-hud.mjs); MOST: of the figures
 const CELL = 192; // one drawing in sprites/rob.png: button, pressed, notes, coin
 
 // The bills and their glint, stamped on a free corner of the sprite sheet (gl.stamp) at (0, 320).
@@ -39,7 +41,7 @@ export function createPurse({ people, citizens, kino, clock, untouchable = () =>
   const down = new Map(); // id of the unconscious -> { at they went down, x, y and since: where and since when they lie still, bill, taken, seen }
   const flying = []; // bills on their way to him: { x, y, at }
   const since = (at) => Math.abs(clock.ms - at);
-  let frame = 0, lying = 0;
+  let frame = 0, lying = 0, shown = null, written = "…"; // written: of shown, made once
 
   const out = (p) => p.pose === POSE.DOWN && p.energy === 0 && p.sink === 0 && p.out > 0; // not whoever is being carried
 
@@ -74,7 +76,10 @@ export function createPurse({ people, citizens, kino, clock, untouchable = () =>
     get count() { return lying + flying.length; },
     get moving() { return change() !== null; },
     /** What is painted: "…" until the saved money has been read. */
-    get balance() { return money.read ? pesos(money.wallet.balance) : "…"; },
+    get balance() {
+      if (money.read && money.wallet.balance !== shown) written = pesos(shown = money.wallet.balance);
+      return written;
+    },
     /** Every frame; able: he is on foot and can act. The pesos he has just picked up, else 0. */
     update(able) {
       let got = 0;
@@ -120,23 +125,26 @@ export function createPurse({ people, citizens, kino, clock, untouchable = () =>
         put(f.x + (kino.x - f.x) * t * t, f.y + (kino.y - f.y) * t * t - 14 * Math.sin(Math.PI * t), 17 * k, 12.75 * k, BILLS);
       }
     },
-    /** A coin, "$ 20.000", and under it what came in or went out, rising for a second. sheet: sprites/rob.png. */
-    draw(ctx, sheet) {
+    /** A capsule with a gold coin and "$ 20.000", and under it what came in or went out, rising for a second. sheet:
+     *  sprites/rob.png; below: the stars are there (stars-hud.mjs). */
+    draw(ctx, sheet, below = false) {
       const n = change();
       ctx.save();
-      if (sheet) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(sheet, 3 * CELL, 0, CELL, CELL, X - 1, Y - 8, 16, 16); }
-      else {
-        ctx.beginPath(); ctx.arc(X + 7, Y, 7, 0, 2 * Math.PI);
-        ctx.fillStyle = "#f5c518"; ctx.fill();
-        ctx.strokeStyle = "#8a6500"; ctx.lineWidth = 2; ctx.stroke();
-      }
-      ctx.font = "bold 13px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.strokeStyle = "rgba(0,0,0,0.8)"; ctx.lineWidth = 3;
-      say(ctx, this.balance, X + 18, Y, "#ffffff");
+      ctx.font = font(12, true);
+      const figures = Math.min(MOST, ctx.measureText(this.balance).width);
+      capsule(ctx, X, Y - H / 2, TEXT_X - X + figures + 6, H);
+      const coin = ctx.createRadialGradient(X + 9, Y - 3, 1, X + 11, Y, 8);
+      coin.addColorStop(0, "#ffe88f"); coin.addColorStop(0.6, "#ffc21f"); coin.addColorStop(1, "#d18e00");
+      ctx.beginPath(); ctx.arc(X + 11, Y, 8, 0, 2 * Math.PI); ctx.fillStyle = coin; ctx.fill();
+      ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.font = font(11, true); ctx.fillStyle = "#6b4700";
+      ctx.fillText("$", X + 11, Y + 0.5);
+      ctx.font = font(12, true); ctx.textAlign = "left"; ctx.fillStyle = "#ffffff";
+      ctx.fillText(this.balance, TEXT_X, Y + 0.5, MOST);
       if (n !== null) {
-        const age = since(money.wallet.last.at) / FLOAT_MS;
-        if (sheet) ctx.drawImage(sheet, 2 * CELL, 0, CELL, CELL, X - 2, Y + 15 - 8 * age, 18, 18);
-        say(ctx, `${n > 0 ? "+" : "-"}${pesos(Math.abs(n))}`, X + 18, Y + 24 - 8 * age, n > 0 ? "#8ee66b" : "#ff6b6b");
+        const age = since(money.wallet.last.at) / FLOAT_MS, y = (below ? 66 : 46) - 8 * age;
+        if (sheet) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(sheet, 2 * CELL, 0, CELL, CELL, X + 2, y - 9, 18, 18); }
+        ctx.strokeStyle = "rgba(0,0,0,0.8)"; ctx.lineWidth = 3;
+        say(ctx, `${n > 0 ? "+" : "-"}${pesos(Math.abs(n))}`, TEXT_X, y, n > 0 ? "#8ee66b" : "#ff6b6b");
       }
       ctx.restore();
     },
