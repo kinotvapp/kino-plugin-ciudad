@@ -87,7 +87,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
     // footsteps: a foot lands on walk frames 1 and 5; running is faster and quieter. By half of the cycle, so a slow
     // frame that jumps over one still sounds.
     const stride = walk.moving ? Math.ceil(walk.frame / 4) : 0;
-    if (stride && stride !== prevStride) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.055 : 0.075, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
+    if (stride && stride !== prevStride) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.08 : 0.105, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
     prevStride = stride;
     // ambience follows how many cars are near, eased over about a second
     const target = AMB_MIN + (1 - AMB_MIN) * Math.min(1, near / AMB_FULL);
