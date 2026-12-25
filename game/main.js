@@ -121,6 +121,7 @@ import { createStoryCast } from "./story-cast.mjs";
 import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
 import { pesos } from "./prices.mjs";
+import { createTaxi, stopsOf as cabStops } from "./taxi.mjs";
 
 // Kino's WebView always provides `kino`; a browser does not, and there browser.mjs stands in for it and for what the app does by itself.
 const pc = globalThis.kino ? null : createBrowser(window);
@@ -159,6 +160,7 @@ const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall b
 const NO_CREW = []; // out of a chase nobody fights him
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
+const WORK = { es: "Trabajar", en: "Work" }, FARE_MS = 2600, FARE_MOOD = { paid: "happy", late: "angry", scared: "scared" };
 const SIREN = { es: "Sirena", en: "Siren" }, OWN_SIREN = "own", WAIL = { gain: 1, pan: 0, tone: "yelp" }; // of the patrol car he drives, at his ears
 const ROB = { es: "Robar", en: "Steal" }, GET_IN = { es: "Subir", en: "Get in" }; // over a vehicle he can take; the second, one he has driven
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
@@ -310,7 +312,9 @@ const play = (() => {
   const late = []; // those of them drawn after Kino, so over him
   const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0, size: 1 })); // where blows landed
   let nextSpark = 0;
-  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES); // one for the shouts of fights and goals, the sellers' cries and what people say to each other: none over another
+  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES + 1); // one for the shouts of fights and goals, the sellers' cries, what people say to each other and who takes his taxi: none over another
+  const fare = { text: "", id: -1, x: 0, y: 0, w: 0, ms: 0, t: 0 }; // what who takes his taxi is saying
+  const shift = { cab: null, working: false, calm: true, view: null }; // taxi.update's
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false, crew: false }; // partsOf's
   const dressed = newParts(); // partsOf's
@@ -383,7 +387,11 @@ const play = (() => {
   const sirenShown = () => canPunch() && !fadeIn && city.driving.on && (city.driving.vehicle.id === "police" || city.driving.vehicle === PATROL);
   const toggleSiren = () => { if (!(city.driving.siren = !city.driving.siren)) sfx.siren.stop(OWN_SIREN); };
   const sirenButton = createCarButton({ pointers: P, onPress: toggleSiren, visible: sirenShown, label: () => t(SIREN), lit: () => !!city.driving.siren });
-  const placeSirenButton = () => sirenButton.place(view.viewW - MARGIN, view.viewH - MARGIN - R - 34, view.viewW, view.viewH); // 34: room for its key between the two
+  const placeOver = (button) => button.place(view.viewW - MARGIN, view.viewH - MARGIN - R - 34, view.viewW, view.viewH); // 34: room for its key between the two
+  // At the wheel of a taxi, in the same place (it has no siren): whether he takes fares. Off each time he gets in.
+  const workShown = () => canPunch() && !fadeIn && city.driving.on && city.driving.vehicle.id === "taxi";
+  const toggleWork = () => { city.driving.working = !city.driving.working; };
+  const workButton = createCarButton({ pointers: P, onPress: toggleWork, visible: workShown, label: () => t(WORK), lit: () => !!city.driving.working });
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
   // What the round button is for: out of the car he drives, or his fists.
   const buttonNow = () => city.driving.on ? "getout" : "fist";
@@ -391,7 +399,7 @@ const play = (() => {
   fist.layout(view.viewW, view.viewH);
   let pesosShown = null;
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
-  let sirenDrawn = 0; // the same of the siren's button, and whether it was on
+  let sirenDrawn = 0; // the same of the siren's button or the taxi's, and whether it was on
   // A tap shows who somebody is. After the buttons, which claim their fingers, and before the stick, which claims the left half.
   const at2 = { x: 0, y: 0 };
   function personAt(vx, vy) {
@@ -433,7 +441,7 @@ const play = (() => {
   pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); uiDirty = true; stillAt = -Infinity; }); // fingers or keys: only the UI
   // E is for the other button: the round one by the corner has Space, and is E's too only when there is no other.
   const other = () => city.ride.act ?? city.movies.act ?? city.shopping.act ?? card.act;
-  const moment = () => other() ?? (sirenShown() ? { go: toggleSiren } : canPunch() && city.driving.on ? { go: press } : carShown() ? { go: take } : null);
+  const moment = () => other() ?? (sirenShown() ? { go: toggleSiren } : workShown() ? { go: toggleWork } : canPunch() && city.driving.on ? { go: press } : carShown() ? { go: take } : null);
 
   let started = false, wanted = Number(PREVIEW.get("police")) || 0, fined = PREVIEW.get("fine"); // preview only: ?fine=red (or wrong_way, pavement, bus_lane): told to pull over for it
   const held = PREVIEW.get("go")?.split(",").map(Number); // preview only: ?go=1,0 holds the stick
@@ -643,7 +651,7 @@ const play = (() => {
     const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(what === "hit" && nursing(p.id) ? "medic" : OFFENCE[what], p); // medic: the police know no such word, and take it as grave
       if (what === "lost_to_kino" && by === "kino" && police?.untouchable(p.id)) offence("felled", p); };
     const untouchable = (id) => !!police?.untouchable(id);
-    const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id) && !inWard(id) && !city?.ambulance.busy(id); };
+    const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id) && !inWard(id) && !city?.ambulance.busy(id) && city?.taxi?.client?.id !== id; };
     await go.pause();
     const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
     const carhits = createCarhits({ traffic, still: (c) => city.shove.still(c), vehicles, street: lit, citizens, tell, clock, fetched: inWard, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of, struck: (c) => { if (c.vehicle?.id === "police" || c.vehicle === PATROL) offence("vehicle", { id: -1, x: c.x, y: c.y }); } });
@@ -736,6 +744,8 @@ const play = (() => {
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
+    city.taxi = createTaxi({ citizens, stops: cabStops(places.workplaces(), citizens.kindAt), see, seed: Date.now(), earn: (n) => people.money.wallet.earn(n, "taxi"), tell,
+      fits: (p) => !untouchable(p.id) && !story.isCast(p.id) && !isNeeded(p.id) && !busy(p) && card.id !== p.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) });
     // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together. Its dice, as those of the habits, are always the same: they move people.
     city.company = createCompany({ citizens, placer, words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
       hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, homely: (p) => !BUSY_ZONES.has(places.zoneAt(p.x, p.y)?.key), spare: presence.spare, visible: (p) => inView(p, cam, 0),
@@ -868,7 +878,7 @@ const play = (() => {
       const went = ride.update(dt, canAct() && !driving.on && !talking.on && !city.cops.rival(kinoState.x, kinoState.y)), handsFree = canAct() && !driving.on && !talking.on && !ride.busy && !taking.busy && !fought() && !fight.busy, film = movies.update(dt, handsFree && !shopping.busy), did = shopping.update(dt, handsFree && !movies.busy), inside = city.indoors = indoors(movies, shopping, city.police), away = ride.away || inside || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (film) { knockLeft = 0; state.dir = movies.dir; fadeIn = FADE_IN_MS + dt; }
-      if (film === "moved") { city.police.slip(clock.ms - wound); city.patrol.clear(); } // lost for good while the film ran; nobody waits at the door
+      if (film === "moved") { city.taxi.end(); city.police.slip(clock.ms - wound); city.patrol.clear(); } // lost for good while the film ran; nobody waits at the door
       if (went === "moved" || film === "moved" || did === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !fought() && !fight.busy && knockLeft <= 0, pc?.push()?.strength ?? stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
@@ -972,7 +982,7 @@ const play = (() => {
       flashLeft -= dt; hitLeft -= dt; shake.update(dt);
       const offBefore = offT;
       offT = health.phase === "off" ? offT + dt : 0;
-      if (!offBefore && offT) fight.reset(); // switched off just now, by a car, a blow or the lake
+      if (!offBefore && offT) { fight.reset(); city.taxi.end(); } // switched off just now, by a car, a blow or the lake
       if (offBefore < OFF_MS / 2 && offT >= OFF_MS / 2) sfx.play("fall"); // as the black closes in
       fadeIn = Math.max(0, fadeIn - dt);
       const hpBefore = health.value;
@@ -1046,6 +1056,7 @@ const play = (() => {
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
       policing(dt);
+      working(dt); // after the driving and the police, who have their say in the ride
       city.ambulance.update(dt, city.rescue);
       city.standing.update(dt);
       if ((sinceTidy += dt) >= 500) { city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY), sinceTidy); sinceTidy = 0; }
@@ -1053,7 +1064,7 @@ const play = (() => {
       if (talking.on) state.dir = talking.dir;
       const quiet = canAct() && !ride.busy && !movies.busy && !city.shopping.busy && !talking.on && !fight.bar && card.id === -1;
       city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !inside && !fight.foe && !city.policeHud.on);
-      city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on); // it would say the same
+      city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on && !city.taxi.ride); // it would say the same; the ride's panel is where it goes
       const filled = refill || jumped; jumped = false;
       if (refill) { refill = false; city.presence.fill(area, seen); city.yards.fill(clock.ms, area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       city.stalls.update(dt, { citizens: city.citizens, sells: serves, minute: clock.minuteOfDay, me: driving.on ? boxOf(driving) : me, view: seen, jump: filled });
@@ -1199,7 +1210,7 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && p.id !== city.taxi.client?.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || city.walled(p) || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.foot?.(p.x, p.y + feet);
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
@@ -1232,15 +1243,16 @@ const play = (() => {
       placeCard();
       const carUp = carShown(); // it follows its vehicle: repainted while up, and once more when gone
       if (carUp) placeCarButton();
-      const sirenNow = sirenShown() ? (city.driving.siren ? 3 : 1) + (sirenButton.held ? 1 : 0) : 0;
+      const sirenNow = sirenShown() ? (city.driving.siren ? 3 : 1) + (sirenButton.held ? 1 : 0) : workShown() ? (city.driving.working ? 7 : 5) + (workButton.held ? 1 : 0) : 0;
+      const fareUp = !!city.taxi.client || fare.ms > 0; // it follows them: repainted while up, and once more when gone
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
       if (city.pill.dirty || city.address.dirty) uiDirty = true;
       const storyNow = storyOn() ? storyHud.key(tellStory()) : -1;
-      if (show || carUp || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || sirenNow !== sirenDrawn || card.dirty || talking.dirty || city.policeHud.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
+      if (show || carUp || fareUp || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || sirenNow !== sirenDrawn || card.dirty || talking.dirty || city.policeHud.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow; sirenDrawn = sirenNow; storyShown = storyNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
-        uiDirty = show || carUp; lastKey = key;
+        uiDirty = show || carUp || fareUp; lastKey = key;
         if (foe) {
           // Over their head, or under their feet when they are below him: there it would cover his face.
           toView(foe.x, foe.y, cam, view.viewW, view.viewH, barAt, foe.y > y ? -size / 2 - 2 : size / 2 + 6);
@@ -1253,8 +1265,9 @@ const play = (() => {
         if (stick.active && !talking.on && pc?.kind !== "keys") stick.draw(ctx); // no thumb to show where it pushes
         carButton.draw(ctx);
         fist.draw(ctx);
-        if (sirenNow) placeSirenButton();
+        if (sirenNow) { placeOver(sirenButton); placeOver(workButton); }
         sirenButton.draw(ctx);
+        workButton.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         city.purse.draw(ctx, assets.images.rob);
         drawStars(ctx, starsShown = stars);
@@ -1262,11 +1275,14 @@ const play = (() => {
         city.pill.draw(ctx, view.viewW);
         city.address.draw(ctx);
         if (storyNow !== -1) storyHud.draw(ctx, told, view.viewW, view.viewH);
+        const ride = !off && storyOn(); // nothing of it in a talk, a panel or the dark
+        if (ride) city.taxi.draw(ctx, cam, view.viewW, view.viewH);
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
         city.shopping.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.hawkers.draw(ctx, cam, view.viewW, view.viewH); // over the buying panel: the thanks come while it is open
         city.company.draw(ctx, cam, view.viewW, view.viewH);
+        if (ride) drawFare();
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.movies.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (pc) drawKeys(telling);
@@ -1354,6 +1370,37 @@ const play = (() => {
     if (police.state === "caught") arrest();
     if (policeHud.update(dt) === "shout") { const cop = policeHud.nearest(k.x, k.y); if (cop) speak(t(police.say), cop.id, AS_CALL, "angry"); }
   }
+  // The taxi he works (taxi.mjs): what happens in the ride is heard, and what they say is over their head.
+  function working(dt) {
+    const { taxi, driving } = city;
+    if (!driving.on) driving.working = false;
+    shift.cab = driving.on && driving.vehicle.id === "taxi" ? driving : null;
+    shift.working = !!driving.working; shift.calm = city.police.state === "calm"; shift.view = seen;
+    taxi.update(dt, shift);
+    if (fare.ms > 0) { fare.ms -= dt; fare.t += dt; }
+    for (let i = 0; i < taxi.count; i++) {
+      const e = taxi.events[i];
+      if (e.type === "door") playAt(FIGHT_SOUND.door, e.x, e.y);
+      if (e.type === "paid" || e.type === "late") sfx.play("cash");
+      if (e.type === "gone" && fare.id === e.id) fare.ms = 0;
+      if (!e.say) continue;
+      fare.text = t(e.say); fare.id = e.id; fare.x = e.x; fare.y = e.y; fare.w = fare.t = 0; fare.ms = FARE_MS;
+      speak(fare.text, e.id, AS_CALL, FARE_MOOD[e.type] ?? "calm");
+    }
+  }
+  // Over them; over the car while they are in it; over the gold mark while they call.
+  function drawFare() {
+    if (fare.ms <= 0) return;
+    const calls = city.taxi.state === "hailing" && city.taxi.client?.id === fare.id, on = city.people.find(fare.id) ?? (city.driving.on ? city.driving : fare);
+    toView(on.x, on.y, cam, view.viewW, view.viewH, at2, calls ? 26 * BODY : KINO_SIZE / 2);
+    if (at2.x < 0 || at2.x > view.viewW || at2.y < 0 || at2.y > view.viewH) return;
+    ctx.save();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+    ctx.font = "bold 12px sans-serif";
+    fare.w ||= ctx.measureText(fare.text).width + 14;
+    placer.draw(ctx, fare.text, fare.w, at2.x, at2.y - (calls ? 32 : 0), view.viewW, fare.t);
+    ctx.restore();
+  }
   // Caught: whatever he was at is over, and the box asks.
   function arrest() {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
@@ -1361,7 +1408,7 @@ const play = (() => {
     buzz.feel("down");
     fight.reset(); city.cops.reset(); offT = 0; dropSparks(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
-    city.driving.siren = false;
+    city.driving.siren = false; city.taxi.end();
   }
   function answered(choice) {
     const out = city.police.answer(choice);
@@ -1394,6 +1441,7 @@ const play = (() => {
   function sinkCar() {
     const { x, y, hx, hy, angle, vehicle, uid, speed } = city.driving;
     sunk = { x, y, hx, hy, angle, vehicle, uid, speed, fade: 0 };
+    city.taxi.end();
     city.driving.leave();
   }
   // A patrol car has rammed his (patrol.mjs): his takes it, and is pushed. One touch is one bump, whichever of the two felt it first.
@@ -1403,6 +1451,7 @@ const play = (() => {
     bumpedAt = city.clock;
     const { driving } = city, { x, y, nx, ny } = c, { vx, vy, spin } = impulse(driving, { x, y, nx, ny, blow }, MASS.car, pushed);
     city.carhits.crash(driving, Math.min(blow, 1.5 * RAM[Math.max(2, city.police.heat)]), x, y); // what wears it: harder with each star, however fast they meet
+    city.taxi.knock(blow);
     driving.shove(vx, vy, spin);
     playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[city.driving.vehicle.kind]);
     buzz.feel("crash", blow / 150);
@@ -1431,6 +1480,7 @@ const play = (() => {
       if (theirs) bumpedAt = city.clock;
     } else blow *= 0.7; // walls are softer: a thumb runs into many
     carhits.crash(driving, blow, x, y);
+    city.taxi.knock(blow);
     playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[driving.vehicle.kind]);
     buzz.feel("crash", blow / 150);
     shake.shake(Math.min(6, blow / 30), 150);
@@ -1463,7 +1513,7 @@ const play = (() => {
       shake.shake(4, 160);
     }
   }
-  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); city?.company.clear(); }
+  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); city?.company.clear(); fare.ms = 0; }
   // One of the people, thrown along the way they face while they hit or are hit, in parts.
   // An animal's drawing (PET_PARTS), in a square PET_SIZE of a person's with its paws on their line, over a soft shadow as
   // long and wide as the drawing lies on the ground: along it, which seen from in front or behind is up and down. Walking,
@@ -1596,6 +1646,7 @@ const play = (() => {
     const at = other();
     if (at && at.x >= 0 && !(card.act && at.x === card.act.x && at.y === card.act.y)) pc.tag(ctx, at.x, at.y, "E"); // the card's is no round button
     if (!at && sirenShown()) pc.tag(ctx, sirenButton.at.x, sirenButton.at.y + 15 - R, "E");
+    if (!at && workShown()) pc.tag(ctx, workButton.at.x, workButton.at.y + 15 - R, "E");
     if (!at && carShown()) pc.tag(ctx, carButton.at.x, carButton.at.y + 15 - R, "E"); // tag() writes under a round button: here, under the pill
     if (telling && !talking.on && city.police.state !== "caught" && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
   }

@@ -26,6 +26,7 @@ const written = []; // every text painted; "getout", "fist": the round button
 const CAR_WORDS = ["Robar", "Steal", "Subir", "Get in"]; // the button over a vehicle
 let sirenAt = null; // where the word of the button of a patrol car was last painted
 let carAt = null; // where its word was last painted
+let workAt = null; // where the word of the taxi's button was last painted
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
@@ -36,7 +37,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 const ctx2d = () => new Proxy({
   createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (s === "Sirena" || s === "Siren") sirenAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (s === "Sirena" || s === "Siren") sirenAt = { x, y }; if (s === "Trabajar" || s === "Work") workAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -2932,6 +2933,61 @@ function atTitle(back) {
   assert.ok(shell.enter.parent && shell.intro.up === false, "not at the title");
   assert.ok(shell.el("go"), "no button");
 }
+
+// At the wheel of a taxi with "Trabajar" put on, standing on a long road until somebody calls and has got in.
+async function fare() {
+  store.clear();
+  location.search = "?autostart&drive=taxi";
+  ({ city, health, stick, clock, memory, card } = await open());
+  location.search = "?autostart";
+  ({ me, citizens, grid, dip } = city);
+  const { driving, taxi } = city;
+  step(2);
+  assert.ok(workAt && !driving.working, "off when he gets in");
+  tapAt(workAt.x, workAt.y); step(2);
+  assert.ok(driving.working, "the button does not put it on");
+  assert.ok(until(() => taxi.state === "hailing", 3600), `nobody calls: ${taxi.state}`);
+  const p = taxi.client.p, id = taxi.client.id;
+  written.length = 0; step(2);
+  assert.ok(written.some((w) => /Taxi!/.test(w)), "no mark over who calls");
+  // Stopped on the road beside them.
+  const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32), [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]].find(([x, y]) => citizens.kindAt((c + x + 0.5) * 32, (r + y + 0.5) * 32) === 1);
+  driving.x = (c + dx + 0.5) * 32; driving.y = (r + dy + 0.5) * 32; driving.speed = 0;
+  assert.ok(until(() => taxi.state === "riding", 600), `not in: ${taxi.state}`);
+  return { driving, taxi, id };
+}
+
+const inStreet = (id) => Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id).includes(id);
+
+test("at the wheel of a taxi: somebody calls, gets in, is taken there on time and pays; the taxi takes twice the knocks", async () => {
+  const { driving, taxi, id } = await fare(), { wallet } = city.people.money, { to, fare: meter } = taxi.ride;
+  written.length = 0; step(30);
+  assert.ok(!inStreet(id), "in the taxi and in the street");
+  assert.ok(written.includes(to.name.es) || written.includes(to.name.en), "no panel");
+  city.carhits.bump(driving, driving.x, driving.y, 40); // any other car is dented by that
+  assert.equal(city.carhits.look(driving).dents, 0);
+  const { update } = driving;
+  driving.update = (...a) => { update(...a); driving.hit = 120; };
+  step();
+  driving.update = update;
+  assert.equal(taxi.ride.knocks, 1, "a knock of his is not told to the ride");
+  const had = wallet.balance;
+  driving.x = to.x; driving.y = to.y; driving.speed = 0;
+  assert.ok(until(() => !taxi.client, 60), "not there");
+  assert.equal(wallet.balance - had, meter + Math.round(meter / 4 / 500) * 500 - meter / 10);
+  assert.ok(inStreet(id), "not out into the street");
+  driving.leave(); step(2);
+  driving.enter(VEHICLES.find((v) => v.id === "taxi"), driving.x, driving.y, 0, "again"); step(2);
+  assert.ok(!driving.working, "still on after getting in again");
+  store.clear();
+});
+
+test("the police come: they get out and do not pay", async () => {
+  const { taxi, id } = await fare(), { wallet } = city.people.money, had = wallet.balance;
+  city.police.alarm(2, centre()); step(3);
+  assert.deepEqual([taxi.client, wallet.balance - had, inStreet(id)], [null, 0, true]);
+  store.clear();
+});
 
 test("inside Kino back leaves from the title, and its plugins are Kino's own", async () => {
   const own = { call: async () => { throw new Error("none here"); } }, { exit } = kino.app;

@@ -758,3 +758,13 @@ test("stole_car is told once, when he drives off", () => {
   w.hits.take(car); w.traffic.take(car); w.run(100);
   assert.deepEqual([w.told.filter(([what]) => what === "stole_car"), w.hits.onFoot(SHY[0])], [[["stole_car", SHY[0], "kino"]], true]);
 });
+
+test("the taxi he drives takes half: blows and bumps; another car of his, and a taxi he has left, take it all", () => {
+  const w = world(), taxi = his(300, 300, { vehicle: vehicle("taxi") }), other = his(500, 300, { uid: "other" }), left = his(700, 300, { uid: "left", vehicle: vehicle("taxi"), on: false, empty: true });
+  for (const c of [taxi, other, left]) w.hits.bump(c, c.x, c.y, 40); // 80 (whole), 60 (dented), 60
+  assert.deepEqual([w.hits.look(taxi).dents, w.hits.look(other).dents, w.hits.look(left).dents], [0, 1, 1]);
+  w.hits.crash(taxi, 140, 300, 300); // 30 of a crash: 15
+  assert.equal(w.hits.look(taxi).dents, 1); // 65
+  for (let k = 0; k < 4; k++) w.hits.bump(taxi, 300, 300, 30);
+  assert.ok(!w.hits.broken(taxi)); // 5
+});
