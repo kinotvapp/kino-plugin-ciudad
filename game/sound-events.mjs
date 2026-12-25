@@ -7,7 +7,7 @@
 const PASS_NEAR = 3, PASS_LOOK = 10, PASS_REARM = 11, PASS_LEAD = 1.5, PASS_MIN_SPEED = 30, PAN_SPAN = 3; // tiles; s (clip peak); u/s; tiles
 const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3000, KINO_HORN_MS = 700, KINO_REPEAT_MS = 3000;
 const BRAKE_HARD = 350, BRAKE_CALM = 100, BRAKE_MIN_SPEED = 60, BRAKE_NEAR = 4, BRAKE_GAP_MS = 3000; // u/s^2, u/s, tiles
-const AMB_NEAR = 8, AMB_FULL = 5, AMB_MIN = 0.4; // tiles; cars for full level; level with no car near
+const AMB_NEAR = 8, AMB_FULL = 5, AMB_MIN = 0.18, AMB_MAX = 0.45; // tiles; cars for full level; level with no car near, and with them all: under his steps and the voices (owner)
 const PASS = { heavy: "passby-bus", moto: "passby-car", car: "passby-car" }, HIGHER = 1.45; // the bike is the car, played higher
 export const HORN = { heavy: "horn-bus", moto: "horn-moto", car: "horn-car" };
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -52,7 +52,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
         const up = kind === "moto" ? HIGHER : 1, lead = PASS_LEAD / up; // played faster, the clip peaks sooner
         if (tc >= 0 && tc <= lead && miss <= PASS_NEAR * tile) {
           armed[i] = 0;
-          emit(PASS[kind] || PASS.car, clamp(dx / span, -1, 1), clamp((dx + vx * 2 * lead) / span, -1, 1), 0.6 * (1 - 0.5 * miss / (PASS_NEAR * tile)), 1.05 * up, 0.95 * up);
+          emit(PASS[kind] || PASS.car, clamp(dx / span, -1, 1), clamp((dx + vx * 2 * lead) / span, -1, 1), 0.4 * (1 - 0.5 * miss / (PASS_NEAR * tile)), 1.05 * up, 0.95 * up);
         }
       }
       // horns: a car pushing against Kino (once per contact spell), or one stuck waiting nearby (once per wait)
@@ -90,7 +90,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
     if (stride && stride !== prevStride) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.08 : 0.105, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
     prevStride = stride;
     // ambience follows how many cars are near, eased over about a second
-    const target = AMB_MIN + (1 - AMB_MIN) * Math.min(1, near / AMB_FULL);
+    const target = AMB_MIN + (AMB_MAX - AMB_MIN) * Math.min(1, near / AMB_FULL);
     api.level += (target - api.level) * Math.min(1, s);
     return api;
   };
