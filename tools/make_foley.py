@@ -1,4 +1,4 @@
-# Builds the sounds made of noise and arithmetic (game/sounds): the punch and the kick, his steps on paving, grass and
+# Builds the sounds made of noise and arithmetic (tools/sounds/made): the punch and the kick, his steps on paving, grass and
 # earth, and the three birds of the parks, each as the owner chose it by ear. Needs numpy, and ffmpeg on PATH. Run before
 # make_sounds.mjs, which lists them in the manifest (the paving step also mixes in its street step, so that one must be there).
 # Usage: python tools/make_foley.py
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'game' / 'sounds'
+OUT = ROOT / 'tools' / 'sounds' / 'made'
 R = 22050
 RB = 44100  # the blows are made at 44.1 kHz, as he heard them
 N = int(.32 * R)  # a step
@@ -162,6 +162,7 @@ def step(x):
 
 
 if __name__ == '__main__':
+    OUT.mkdir(parents=True, exist_ok=True)
     for i, seed in enumerate((10, 13, 16), 1):
         encode(blow(seed), RB, OUT / f'punch-{i}.mp3', 1.0, peak)
     for i, seed in enumerate((10, 13), 1):
@@ -173,3 +174,4 @@ if __name__ == '__main__':
             encode(x, R, OUT / f'step-{name}-{i}.mp3', level, rms)
     for kind in (1, 2, 3):
         encode(bird(kind), R, OUT / f'bird-{kind}.mp3')
+    print('now run: node tools/make_sounds.mjs (manifest and game/sounds/pack.bin)')

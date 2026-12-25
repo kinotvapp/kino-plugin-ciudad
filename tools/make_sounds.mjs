@@ -1,11 +1,12 @@
-// Builds the shipped sounds (game/sounds) from the originals in tools/sounds. Needs ffmpeg + ffprobe on PATH.
+// Builds the sounds (tools/sounds/made, then packed into game/sounds/pack.bin) from the originals in tools/sounds. Needs ffmpeg + ffprobe on PATH.
 // Usage: node tools/make_sounds.mjs (after tools/make_foley.py, whose sounds it only lists)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
+import { writePack } from './pack_sounds.mjs';
 
 const SRC = new URL('./sounds/', import.meta.url);
-const OUT = new URL('../game/sounds/', import.meta.url);
+const OUT = new URL('./sounds/made/', import.meta.url);
 const R = 22050;
 const FADE = 0.015;
 mkdirSync(OUT, { recursive: true });
@@ -122,3 +123,4 @@ for (const name of ['passby-car', 'passby-bus', 'horn-car', 'horn-bus', 'horn-mo
 writeFileSync(new URL('manifest.json', OUT), JSON.stringify(manifest, null, 2) + '\n');
 console.log(report.join('\n'));
 console.log('total bytes', manifest.reduce((t, m) => t + m.bytes, 0));
+writePack();

@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mp3Info } from './mp3-info.mjs';
-import { MADE, AMB_CONTENT } from '../game/sfx.mjs';
+import { MADE, AMB_CONTENT, unpack } from '../game/sfx.mjs';
+import { packSounds } from '../tools/pack_sounds.mjs';
 
-const dir = new URL('../game/sounds/', import.meta.url);
+const dir = new URL('../tools/sounds/made/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
 
 // [name, min s, max s]
@@ -69,4 +70,16 @@ test('what make_foley.py makes is small, and comes out at the levels the gains c
   for (const m of of(/^bird-/)) assert.ok(m.bytes < 6 * 1024, `${m.name} ${m.bytes}`);
   for (const m of of(/^(punch|kick)-/)) assert.ok(Math.abs(m.peakDb) <= 0.3, `${m.name} peak ${m.peakDb}`);
   for (const [name, rms] of [['tile', -24.4], ['grass', -26], ['earth', -25.2]]) for (const m of of(new RegExp(`^step-${name}-`))) assert.ok(Math.abs(m.rmsDb - rms) <= 0.3, `${m.name} rms ${m.rmsDb}`);
+});
+
+test('the shipped pack holds exactly the made files, byte for byte, and is the only file of game/sounds', async () => {
+  const pack = readFileSync(new URL('../game/sounds/pack.bin', import.meta.url));
+  assert.ok(pack.equals(packSounds()), 'stale: node tools/pack_sounds.mjs');
+  assert.deepEqual(readdirSync(new URL('../game/sounds/', import.meta.url)), ['pack.bin']);
+  const n = pack.readUInt32LE(0), head = JSON.parse(pack.subarray(4, 4 + n));
+  assert.deepEqual(Object.keys(head), manifest.map((m) => m.name));
+  assert.equal(pack.length, 4 + n + manifest.reduce((s, m) => s + m.bytes, 0));
+  assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith('.mp3')).sort(), manifest.map((m) => m.file).sort());
+  const get = unpack(async () => new Uint8Array(pack).buffer, 'sounds/');
+  for (const m of manifest) assert.ok(Buffer.from(await get(`sounds/${m.file}`)).equals(readFileSync(new URL(m.file, dir))), m.name);
 });
