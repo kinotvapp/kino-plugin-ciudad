@@ -17,12 +17,13 @@ ROOF = 150  # w of a well lit flat roof
 # lamps, seats, the door's inside, rails, plate. The damaged ones are those of the drawing with the door open; "dented" is them
 # moved left by what the open door adds.
 SILVER = [[(29, 73), (50, 64), (70, 62), (95, 64), (117, 75), (111, 105), (90, 101), (50, 101), (34, 106)],
-          [(37, 194), (70, 197), (108, 194), (118, 232), (95, 240), (48, 240), (28, 232)],
-          [(20, 30), (24, 16), (36, 10), (30, 20), (24, 32)], [(122, 30), (118, 16), (106, 10), (112, 20), (118, 32)]]
+          [(37, 194), (70, 197), (108, 194), (118, 232), (95, 240), (48, 240), (28, 232)]]
+SILVER_LAMPS = [[(20, 30), (24, 16), (36, 10), (30, 20), (24, 32)], [(122, 30), (118, 16), (106, 10), (112, 20), (118, 32)]]
 SILVER_OPEN = [[(57, 59), (72, 52), (95, 49), (117, 52), (130, 61), (124, 84), (95, 79), (68, 81)],
-               [(72, 152), (130, 152), (137, 182), (115, 188), (85, 188), (66, 182)],
+               [(72, 152), (127, 153), (134, 182), (115, 188), (85, 188), (66, 182)],
                [(40, 100), (62, 100), (68, 112), (68, 150), (40, 140)]]
-SILVER_DENTED = [[(57, 58), (80, 50), (100, 49), (120, 52), (132, 62), (128, 88), (95, 84), (66, 88)], *SILVER_OPEN[1:]]
+SILVER_OPEN_LAMPS = [[(50, 24), (55, 13), (67, 7), (61, 18), (54, 29)], [(138, 24), (133, 13), (121, 7), (127, 18), (134, 29)]]
+SILVER_CRACKED = [[(57, 58), (80, 50), (100, 49), (120, 52), (132, 62), (128, 88), (95, 84), (66, 88)]]
 SUV = [[(28, 74), (50, 62), (85, 58), (120, 62), (144, 74), (134, 108), (115, 103), (85, 100), (55, 103), (41, 110)],
        [(38, 243), (60, 248), (85, 250), (110, 248), (134, 243), (146, 273), (120, 280), (85, 283), (50, 280), (26, 273)],
        [(23, 102), (31, 112), (37, 140), (36, 232), (27, 250), (23, 240), (22, 115)],
@@ -39,12 +40,12 @@ SUV_OPEN = [[(57, 60), (75, 49), (100, 46), (125, 49), (146, 60), (142, 84), (12
             [(40, 76), (58, 72), (64, 95), (64, 155), (40, 150)],  # seats
             [(4, 119), (12, 108), (38, 88), (52, 82), (52, 96), (30, 120), (16, 144), (8, 132)]]  # the door's inside
 SUV_DENTED = [[(58, 70), (75, 63), (100, 59), (125, 62), (152, 70), (143, 101), (120, 98), (90, 96), (65, 100)], *SUV_OPEN[1:]]
-TRUCK = [[(22, 52), (40, 42), (80, 37), (110, 42), (134, 53), (130, 71), (100, 66), (60, 66), (25, 72)],
-         [(22, 22), (26, 12), (40, 6), (36, 16), (28, 24)], [(134, 22), (130, 12), (116, 6), (120, 16), (128, 24)]]
+TRUCK = [[(22, 52), (40, 42), (80, 37), (110, 42), (134, 53), (130, 71), (100, 66), (60, 66), (25, 72)]]
+TRUCK_LAMPS = [[(22, 22), (26, 12), (40, 6), (36, 16), (28, 24)], [(134, 22), (130, 12), (116, 6), (120, 16), (128, 24)]]
 TRUCK_OPEN = [[(63, 56), (80, 47), (120, 42), (160, 47), (184, 58), (179, 77), (140, 72), (100, 72), (66, 78)],
-              [(62, 22), (68, 12), (80, 6), (76, 14), (68, 24)], [(188, 22), (182, 12), (168, 6), (174, 14), (182, 24)],
               [(8, 48), (48, 68), (60, 90), (58, 112), (40, 115), (12, 95)]]
-TRUCK_DENTED = [[(30, 78), (50, 72), (80, 67), (110, 70), (142, 82), (146, 112), (25, 112)]]
+TRUCK_OPEN_LAMPS = [[(62, 22), (68, 12), (80, 6), (76, 14), (68, 24)], [(188, 22), (182, 12), (168, 6), (174, 14), (182, 24)]]
+TRUCK_CRACKED = [[(30, 78), (50, 72), (80, 67), (110, 70), (142, 82), (146, 112), (25, 112)]]
 # The truck's box, which stays white, starts here (row of the drawing).
 BOX_AT = {"": 99, "open": 108, "dented": 107}
 
@@ -77,11 +78,20 @@ def green(art, w, s, p):
     return Image.fromarray(a.round().astype(np.uint8), "RGBA")
 
 
-def grey_paint(art, keep, move=0, roof=None, below=None):
-    """A silver or white car's paint, from its light. below: from this row down nothing is. Returns the drawing and its roof's light."""
+def grey_paint(art, keep, move=0, roof=None, below=None, whole=()):
+    """A silver or white car's paint, from its light. below: from this row down nothing is. whole: kept however light it is (lamps,
+    cracked glass). Returns the drawing and its roof's light."""
     a = np.asarray(art).astype(float)
     lum = luma(a)
-    p = np.clip((lum - 55) / 30, 0, 1) * np.clip((48 - chroma(a)) / 16, 0, 1) * (1 - inside(art.size, keep, move))
+    # the polygons are drawn loosely: light pixels that run on from the body into them are body, a reflection behind the
+    # glass's dark rim is not
+    held = inside(art.size, keep, move)
+    bright = (lum > 100) & (chroma(a) < 48) & (a[..., 3] > 0)
+    body = bright & (held < 0.5)
+    for _ in range(12):
+        body |= morph(body, 1) & bright
+    kept = np.maximum(np.where(morph(body, 1), 0, held), inside(art.size, whole, move))
+    p = np.clip((lum - 55) / 30, 0, 1) * np.clip((48 - chroma(a)) / 16, 0, 1) * (1 - kept)
     if below:
         p[below:] = 0
     roof = roof or np.percentile(lum[(p > 0.9) & (a[..., 3] > 200)], 75)
