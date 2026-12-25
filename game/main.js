@@ -117,8 +117,8 @@ import { createStory } from "./story.mjs";
 import { createStoryCast } from "./story-cast.mjs";
 import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
-import { createGuide, createPaths } from "./guide.mjs";
-import { sitesOf, signPictures } from "./map-marks.mjs";
+import { createGuide, createPaths, wayMarks } from "./guide.mjs";
+import { ARROW, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
 import { createMinimap, metres } from "./minimap.mjs";
 import { CAST } from "./story-data.mjs";
 import { pesos } from "./prices.mjs";
@@ -269,6 +269,7 @@ const play = (() => {
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
   // The way to where he wants to go (guide.mjs), what the maps mark (map-marks.mjs) and the minimap top right. What it is told, reused.
   let guide = null, sites = [], signs = null, arrived = 0; // arrived: ms left of saying he is there
+  const arrows = Array.from({ length: 14 }, () => ({ x: 0, y: 0, angle: 0 })); // of the way on the ground (wayMarks)
   const mini = createMinimap({ canvas: document.getElementById("mini"), lang: kino.device.lang });
   const going = { x: 0, y: 0, angle: 0, driving: false, away: false }, sought = { id: "", x: 0, y: 0, name: null };
   let soughtOf = null, soughtStep = -1;
@@ -675,6 +676,7 @@ const play = (() => {
     const robbed = Object.create(people, { rob: { value: (p, his) => { const amount = people.rob(p, his); if (amount > 0 && his) offence("robbed", p); return amount; } } });
     const purse = createPurse({ people: robbed, untouchable, citizens, kino: kinoState, clock });
     gl.stamp?.(billsPicture(document.createElement("canvas")), PICTURE.x, PICTURE.y);
+    gl.stamp?.(arrowPicture(document.createElement("canvas")), ARROW.x, ARROW.y);
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
     await go.step("duty");
     const officers = new Set(places.officers()), onDuty = (id) => officers.has(id) && routines.onDuty(id, clock.ms);
@@ -1113,7 +1115,16 @@ const play = (() => {
         if (inView(b, cam, BIRD_MARGIN)) gl.quad(b.x, b.y, 2, s, s, BALL.u0, BALL.v0, BALL.u1, BALL.v1, b.angle);
       }
       city.doors.under(gl);
-      city.purse.ground(gl, hour >= 18 || hour < 6 ? 1.5 : 1);
+      const glow = hour >= 18 || hour < 6 ? 1.5 : 1; // what is brighter than the hour leaves it
+      city.purse.ground(gl, glow);
+      const wide = city.driving.on ? 22 : 13;
+      // z 1.25: under the bars of the lights (1.5), over the contact shadows (1)
+      for (let i = 0, n = wayMarks(guide, city.driving.on, arrows); i < n && room > 0; i++) {
+        const m = arrows[i];
+        if (!inView(m, cam, BIRD_MARGIN)) continue;
+        gl.quad(m.x, m.y, 1.25, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, glow);
+        room--;
+      }
       const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
       const turns = (m, z, w, h, u, left) => {

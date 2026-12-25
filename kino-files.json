@@ -447,13 +447,13 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 129916,
-      "sha256": "60e5ce564a3ac514c67219075484febbe55c9cf7d1aa5836be3647aa360b4181"
+      "bytes": 130691,
+      "sha256": "278dab1fefe1be3d1c8b39c5058bd6447c66cd8385984428ec56d929302f3e9d"
     },
     {
       "path": "game/map-marks.mjs",
-      "bytes": 11143,
-      "sha256": "05a30cad46615def13884f252f4f4f9c7d914453d45b1878c3654b0b2ef1310b"
+      "bytes": 11903,
+      "sha256": "0c9ec5454075a21a9d1c6065ab1e1a5a89d738dde18545821291f69c30f659bc"
     },
     {
       "path": "game/memory.mjs",

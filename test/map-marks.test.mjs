@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FILTERS, drawMe, drawMission, drawPin, drawSign, drawWay, signPictures, sitesOf, spread } from "../game/map-marks.mjs";
+import { ARROW, FILTERS, drawMe, drawMission, drawPin, drawSign, drawWay, signPictures, sitesOf, spread } from "../game/map-marks.mjs";
 import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { paintAtlas } from "../game/city-art.mjs";
@@ -10,6 +10,8 @@ import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createWays, lawnOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 import { fakeCtx } from "./fake-2d.mjs";
+import { PICTURE } from "../game/purse.mjs";
+import { readPng } from "./png.mjs";
 
 const map = await loadMap(), kinds = walkKindsOf(map), e = entrancesOf(map, kinds);
 const places = createPlaces({ ...map, objects: e.objects }, { kinds, entrances: e.at });
@@ -143,4 +145,11 @@ test("every place can be reached", (t) => {
     if (cells(end.x, end.y) > 12) far.push(`${s.name.es} ${cells(end.x, end.y)}`);
   }
   t.diagnostic(`further than 12 cells from any lane: ${far.join(", ")}`);
+});
+
+test("the arrow's place in the sheet is free, and clear of the bills", () => {
+  assert.deepEqual(ARROW, { x: 192, y: 320, w: 64, h: 64 });
+  const sheet = readPng(new URL("../tools/sheets/sheet.png", import.meta.url));
+  for (let y = ARROW.y; y < ARROW.y + ARROW.h; y++) for (let x = ARROW.x; x < ARROW.x + ARROW.w; x++) assert.equal(sheet.px(x, y) & 0xff, 0, `${x},${y}`);
+  assert.ok(ARROW.x >= PICTURE.x + PICTURE.w || PICTURE.x >= ARROW.x + ARROW.w || ARROW.y >= PICTURE.y + PICTURE.h || PICTURE.y >= ARROW.y + ARROW.h);
 });

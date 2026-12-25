@@ -8,6 +8,7 @@
 // drawSign(ctx, picture, x, y, s), drawMission(ctx, x, y, s, main), drawPin(ctx, x, y, s) (its point at x, y)
 // drawMe(ctx, x, y, s, angle)   angle as driving.mjs has it: 0 is up, clockwise
 // drawWay(ctx, route, from, toMap, w)   route: { points: [{ x, y, s }] }; from: units gone along it; toMap(x, y, out)
+// ARROW, arrowPicture(canvas) -> ImageData: the arrow of the way on the ground, pointing up, and its free place of the sheet
 import { GOLD, INK, round } from "./ui-look.mjs";
 
 const filter = (id, es, en, sign, kinds) => ({ id, name: { es, en }, sign, kinds });
@@ -113,6 +114,19 @@ export function signPictures({ canvas, atlas, make }) {
     out.set(kind, picture);
   }
   return out;
+}
+
+// Stamped on the sprite sheet (gl.stamp). What gl.quad draws is not blended: hard edges, and a margin against the mipmaps.
+export const ARROW = { x: 192, y: 320, w: 64, h: 64 };
+export function arrowPicture(canvas) {
+  canvas.width = ARROW.w; canvas.height = ARROW.h;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.beginPath();
+  for (const [x, y] of [[32, 13], [56, 37], [46, 51], [32, 37], [18, 51], [8, 37]]) g.lineTo(x, y);
+  g.closePath();
+  g.lineJoin = "round"; g.lineWidth = 8; g.strokeStyle = "#3c2600"; g.stroke();
+  g.fillStyle = GOLD; g.fill();
+  return g.getImageData(0, 0, ARROW.w, ARROW.h);
 }
 
 export function drawSign(ctx, picture, x, y, s) {

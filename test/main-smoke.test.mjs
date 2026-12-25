@@ -18,6 +18,7 @@ import { isOpen, pesos } from "../game/prices.mjs";
 import { attendant } from "../game/shopping.mjs";
 import { dirIndex } from "../game/walker.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
+import { ARROW } from "../game/map-marks.mjs";
 import { open as introPage } from "./intro-page.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
@@ -2564,6 +2565,27 @@ test("the minimap: the arrow to don Carlos from the start, the way once the erra
   assert.equal(__g.guide.to?.mission, true);
   assert.ok(__g.guide.route, "no way");
   assert.ok(written.some((w) => /^(Lleve el mercado|Take the groceries)/.test(w)), "the box does not say the goal");
+  // The arrows on the ground: how many of a frame's are queued before its first shadow, and how many in all.
+  const arrows = () => {
+    const { gl } = __g, { quad, shadow } = gl;
+    let under = 0, all = 0, shaded = false;
+    gl.quad = (...q) => { if (q[5] === ARROW.x / 1024 && q[6] === ARROW.y / 1024) { all++; if (!shaded) under++; } quad(...q); };
+    gl.shadow = (...q) => { shaded = true; shadow(...q); };
+    step();
+    Object.assign(gl, { quad, shadow });
+    return [under, all];
+  };
+  const [under, all] = arrows();
+  assert.ok(under >= 1 && under <= 14 && all === under, `${under} of ${all} arrows under the people`);
+  for (const [who, key] of [[city.ride, "away"], [city.movies, "away"]]) { // travelling, indoors
+    const own = Object.getOwnPropertyDescriptor(who, key);
+    Object.defineProperty(who, key, { get: () => true, configurable: true });
+    step();
+    assert.deepEqual(arrows(), [0, 0]);
+    Object.defineProperty(who, key, own);
+  }
+  step(90);
+  assert.ok(arrows()[0] > 0, "the arrows do not come back");
   const at = city.transit.stops.find((s) => s.name === "Calle 16");
   put(at.x, at.y);
   step(3);
