@@ -412,12 +412,12 @@ test("shadow: ellipse quad at z 1, uv 0..1, negative shade", () => {
   assert.deepEqual(column(d, 5), [-1, -1, -1, -1]);
 });
 
-test("192 people quads and 96 shadows fit, the rest are dropped", () => {
+test("192 people quads and 192 shadows fit, the rest are dropped", () => {
   const { gl, td } = peopleSetup();
   for (let i = 0; i < 200; i++) { td.person(1024, 1024, 2, 32, 0, 0); td.shadow(1024, 1024, 20, 10); }
   const m = gl.mark();
   td.draw();
-  assert.deepEqual(gl.since(m, "drawElements").slice(4).map((c) => c.args[1]), [96 * 6, 192 * 6]);
+  assert.deepEqual(gl.since(m, "drawElements").slice(4).map((c) => c.args[1]), [192 * 6, 192 * 6]);
 });
 
 test("people texture: LINEAR and clamped without mipmaps, rebuilt after a context loss, freed by destroy", () => {
@@ -1003,9 +1003,24 @@ test("shadows: he and the people are laid down from their feet, out along the su
   }
   assert.deepEqual(shift.slice(0, 2), [sun.dx, sun.dy]);
   assert.ok(Math.abs(shift[0] * shift[2] + shift[1] * shift[3]) < 1e-9 && Math.abs(Math.hypot(shift[2], shift[3]) - 1) < 1e-9);
-  // The car: from its outline, out to its height; only the sides that look away from the sun.
-  for (const v of [...quad(0), ...quad(1)]) assert.ok(Math.abs(Math.abs(v[0] - 1060) - 12) < 1e-6 && Math.abs(Math.abs(v[1] - 1000) - 24) < 1e-6 && [0, 13].includes(v[2]) && v[3] < 0);
-  assert.ok(quad(0).every((v) => v[0] === 1072) && quad(1).every((v) => v[1] === 1024), "to the right and down in the afternoon");
+  // The car: from its outline, out to its height; only the sides that look away from the sun. Its foot is as high as the map
+  // needs to read a shadow (SOLE), and lands on the outline: no strip of sun between the two.
+  const lands = (v) => (v[2] === 3 ? [v[0] + 3 * sun.dx, v[1] + 3 * sun.dy] : [v[0], v[1]]);
+  for (const v of [...quad(0), ...quad(1)]) { const [x, y] = lands(v); assert.ok(Math.abs(Math.abs(x - 1060) - 12) < 1e-3 && Math.abs(Math.abs(y - 1000) - 24) < 1e-3 && [3, 13].includes(v[2]) && v[3] < 0); }
+  assert.ok(quad(0).every((v) => Math.abs(lands(v)[0] - 1072) < 1e-3) && quad(1).every((v) => Math.abs(lands(v)[1] - 1024) < 1e-3), "to the right and down in the afternoon");
+});
+test("a car has its soft dark under it, all round it and turned with it, whatever the light; none far from the view", () => {
+  const { gl, td } = peopleSetup();
+  td.draw(); // from here on it knows what is in view
+  const under = (...a) => queuedData(gl, td, () => td.cast(...a));
+  const d = under(1024, 1024, 20, 40, 0, 13);
+  assert.deepEqual([column(d, 0).map(Math.round), column(d, 1).map(Math.round)], [[1010, 1038, 1038, 1010], [1000, 1000, 1048, 1048]]);
+  assert.deepEqual([column(d, 3), column(d, 4)], [[-1, -2, -2, -1], [0, 0, 1, 1]]);
+  assert.ok(column(d, 5).every((k) => k < 0 && k > -1), "read as a shadow");
+  const turned = under(1024, 1024, 20, 40, Math.PI / 2, 13);
+  assert.deepEqual(column(turned, 0).map(Math.round), [1048, 1048, 1000, 1000]);
+  const m = gl.mark(); td.cast(9000, 9000, 20, 40, 0, 13); td.draw();
+  assert.equal(gl.since(m, "drawElements").filter((c) => c.args[1] === 6).length, 0);
 });
 test("shadows: who sways casts it with the head aside and the feet where they were", () => {
   const { gl, td } = sunny(), cast = (...more) => { td.person(1000, 1000, 4, 32, 1, 1, false, 12, 0, ...more); const m = gl.mark(); td.draw(); return [...gl.since(m, "bufferSubData").map((c) => c.args[2]).find((d) => d.length === 24)]; };
