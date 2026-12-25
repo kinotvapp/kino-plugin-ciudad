@@ -107,3 +107,11 @@ report({ what: "patrol_car", p })   // he has driven off in one: MOST of 4 stars
 
 - [ ] Tests first, one per rule, in each file's own way; in the smoke: "a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more"; "its siren: on and off by the button, silent once he is out of it".
 - [ ] Commit: `feat: patrol cars can be stolen`
+
+### Task 4: Why he cannot get on a TransmiKino in the street (asked for by the owner, 2026-12-24)
+
+**Depends on 3 being merged (both change `main.js`).** **Files:** `game/main.js`, `test/main-smoke.test.mjs`; `game/ride.mjs` or `game/company.mjs` only if the bubble needs it. No new file.
+
+- On foot, with his hands free, within 40 u of the body of a TransmiKino bus and not on a station's platform: Kino says it himself, in his voice (`kinoSays`) and in a bubble over his head: es "Para subirme tengo que ir a una estación.", en "I have to go to a station to get on."
+- Once for each time he comes up to one (again after he has been 120 u from all of them), and never twice in 20 s. Not in a chase, a fight, a talk, a panel, at the wheel or on a bus.
+- [ ] Smoke: "beside a TransmiKino in the street he says that he has to go to a station; once; on a platform, not". Commit: `feat: Kino says where a TransmiKino is boarded`
