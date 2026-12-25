@@ -9,6 +9,10 @@ const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3
 const BRAKE_HARD = 350, BRAKE_CALM = 100, BRAKE_MIN_SPEED = 60, BRAKE_NEAR = 4, BRAKE_GAP_MS = 3000; // u/s^2, u/s, tiles
 const AMB_NEAR = 8, AMB_FULL = 5, AMB_MIN = 0.18, AMB_MAX = 0.45; // tiles; cars for full level; level with no car near, and with them all: under his steps and the voices (owner)
 const PASS = { heavy: "passby-bus", moto: "passby-car", car: "passby-car" }, HIGHER = 1.45; // the bike is the car, played higher
+// His footsteps by what is under his feet (ground.mjs footingOf): the two sounds and how loud he walks; running, RUN_SOFT of
+// that. STEP_RATE: a little higher or lower from one step to the next.
+const STEPS = { road: [["step-1", "step-2"], 0.1], tile: [["step-tile-1", "step-tile-2"], 0.105], grass: [["step-grass-1", "step-grass-2"], 0.125], earth: [["step-earth-1", "step-earth-2"], 0.115] };
+const RUN_SOFT = 0.76, STEP_RATE = [1, 0.95, 1.04, 0.98];
 export const HORN = { heavy: "horn-bus", moto: "horn-moto", car: "horn-car" };
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -31,8 +35,9 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
   };
   /** Marks car slot i as touching Kino without hurting him this frame (call before update). */
   api.touch = (i) => { if (i < cap) touching[i] = 1; };
-  /** dt ms; kx, ky: Kino's centre; walk: walker state { moving, running, frame }. */
-  api.update = (dt, muted, alive, kx, ky, cars, walk) => {
+  /** dt ms; kx, ky: Kino's centre; walk: walker state { moving, running, frame };
+   *  ground: what is under his feet. */
+  api.update = (dt, muted, alive, kx, ky, cars, walk, ground = "road") => {
     if (cars.length > cap) grow(cars.length);
     api.count = 0; quiet = muted || !alive;
     hornCool -= dt; brakeCool -= dt;
@@ -87,7 +92,10 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
     // footsteps: a foot lands on walk frames 1 and 5; running is faster and quieter. By half of the cycle, so a slow
     // frame that jumps over one still sounds.
     const stride = walk.moving ? Math.ceil(walk.frame / 4) : 0;
-    if (stride && stride !== prevStride) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.08 : 0.105, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
+    if (stride && stride !== prevStride) {
+      const [names, gain] = STEPS[ground], rate = (walk.running ? 1.2 : 1) * STEP_RATE[stepN % 4];
+      emit(names[stepN++ % 2], 0, 0, walk.running ? gain * RUN_SOFT : gain, rate, rate);
+    }
     prevStride = stride;
     // ambience follows how many cars are near, eased over about a second
     const target = AMB_MIN + (AMB_MAX - AMB_MIN) * Math.min(1, near / AMB_FULL);

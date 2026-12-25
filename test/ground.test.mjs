@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readPng } from "./png.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { MARKS, groundScene, groundShade, mark, paintLine } from "../game/ground.mjs";
+import { MARKS, footingOf, groundScene, groundShade, mark, paintLine } from "../game/ground.mjs";
 
 const T = 32;
 // A map of text: # building, 1 pavement, 0 road, 3 crosswalk, 2 grass.
@@ -173,3 +173,18 @@ test("no light is baked in: on every surface, what faces up-left is no brighter 
     }
   }
 });
+
+test("what is underfoot: the ground, and what is laid over it", () => {
+  const ids = [0, 1, 2, 3, 5, 6, 7], cols = 40, rows = 40;
+  // the first row has one of each ground
+  const at = (x, y, w, h, type, properties = {}) => ({ type, x: x * 32, y: y * 32, w: w * 32, h: h * 32, properties });
+  const f = footingOf({ cols, rows, tile: 32, idAt: (c, r) => (r === 0 ? ids[c] ?? 1 : 1),
+    objects: [at(0, 2, 1, 1, "cover", { surface: "slab" }), at(1, 2, 1, 1, "cover", { surface: "cobble" }), at(2, 2, 1, 1, "cover", { surface: "soil" }), at(3, 2, 1, 1, "cover", { surface: "grass" }),
+      at(4, 2, 1, 1, "cover", { surface: "asphalt" }), at(5, 2, 1, 1, "court"), at(6, 2, 1, 1, "court", { dirt: true }), at(7, 2, 1, 1, "cover", { surface: "stairs" }),
+      { type: "path", x: 16, y: 4 * 32 + 16, properties: { width: 32 }, polyline: [{ x: 0, y: 0 }, { x: 160, y: 0 }] }] });
+  const on = (c, r) => f.at(c * 32 + 5, r * 32 + 27);
+  assert.deepEqual(ids.map((_, c) => on(c, 0)), ["road", "tile", "grass", "road", "tile", "grass", "earth"]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((c) => on(c, 2)), ["tile", "tile", "earth", "grass", "road", "grass", "earth", "tile"]);
+  assert.deepEqual([on(0, 4), on(5, 4), on(7, 4), on(0, 5)], ["earth", "earth", "tile", "tile"]);
+});
+

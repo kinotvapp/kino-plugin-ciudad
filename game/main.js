@@ -18,7 +18,7 @@ import { BODY } from "./stance.mjs";
 import { easeTo, clampCamera, groundRect, boxRound } from "./kit/td-math.mjs";
 import { paintAtlas, paintNormals } from "./city-art.mjs";
 import { createLoading } from "./loading.mjs";
-import { groundSteps, groundShade } from "./ground.mjs";
+import { groundSteps, groundShade, footingOf } from "./ground.mjs";
 import { cityKinds, createCitizens, POSE, DOORWAY, walkStep } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, frontSigns, pumpCells } from "./shops.mjs";
@@ -135,8 +135,8 @@ const PERSON = 0.9, DOOR_OVER = 1.12, HOUSE_DOOR = 0.72, TOWN_DOOR = 0.58, UPPER
 const LEAN = 12 * BODY, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
-const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", fell: "fall", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
-  metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
+const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", fell: "fall", splash: "splash", block: "bump", down: "kick", hurt: "hurt", blow: "punch", guard: "bump", over: "kick",
+  metal: "thud", glass: "splash", breakdown: "thud", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
 const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26, BUS_WIDE = 1.1; // for their shadows
 const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower.
@@ -447,6 +447,7 @@ const play = (() => {
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
     const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp";
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
+    const footing = footingOf({ cols: map.cols, rows: map.rows, tile: TILE, idAt, objects: shown }); // what his feet sound like
     await go.step("posts");
     // The street names' posts last: they keep clear of whatever else would hide them.
     await go.run(postSteps({ objects: shown, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -671,6 +672,7 @@ const play = (() => {
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may, there: stalls.there });
     const covered = createCovered(floorsAt, TILE);
     city = { doors, covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, yards, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night, stalls, canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city.footing = footing;
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -923,7 +925,7 @@ const play = (() => {
         fight.reset();
         dropSparks();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
-      sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
+      sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state, city.footing.at(me.x + KINO_BOX / 2, me.y + KINO_BOX / 2));
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
       sfx.ambienceLevel(movies.watching ? 0 : sounds.level);
       // People: Kino stands still for them while knocked back or switched off.
@@ -1010,7 +1012,7 @@ const play = (() => {
       city.doors.update(dt, city.citizens, shopping.inside);
       city.hawkers.update(dt, kinoState, cam, shopping.at, canAct() && !talking.on && !driving.on && !ride.busy && !movies.busy && !movies.watching && !taking.busy && !fight.foe && !fight.busy && !fight.bar && city.police.state !== "chase", shopping.busy, talking.id);
       city.company.update(dt, kinoState, canAct() && !talking.on && !movies.busy && !movies.watching && !shopping.busy, !fight.foe && !fight.busy && !fightTalk.showing && !football.showing && !city.hawkers.showing);
-      if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
+      if (football.kick) playAt("thud", football.kickX, football.kickY, football.kick, 1.3);
     },
     draw() {
       const now = performance.now(), elapsed = lastDraw ? now - lastDraw : 0;

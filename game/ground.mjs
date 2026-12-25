@@ -73,6 +73,33 @@ const without = (from, to, gaps) => {
   return left;
 };
 
+// What the ground of each id sounds like underfoot, and each surface laid over it (patios and covers).
+const UNDERFOOT = ["road", "tile", "grass", "road", "grass", "tile", "grass", "earth"];
+const LAID = { asphalt: "road", sidewalk: "tile", slab: "tile", cement: "tile", cobble: "tile", stairs: "tile", tile: "tile", grass: "grass", soil: "earth", earth: "earth" };
+
+/** Made once with the city: at(x, y) is what is under a foot there, "tile", "road", "grass" or "earth". */
+export function footingOf({ cols, rows, tile, idAt, objects }) {
+  const under = Array.from({ length: cols * rows }, (_, k) => UNDERFOOT[idAt(k % cols, k / cols | 0)] ?? "road");
+  // the cells whose middle the piece covers; has(x, y): is that middle in it
+  const lay = (x0, y0, x1, y1, what, has) => {
+    for (let r = Math.max(0, Math.floor(y0 / tile)); r < rows && r * tile < y1; r++) for (let c = Math.max(0, Math.floor(x0 / tile)); c < cols && c * tile < x1; c++) if (has((c + 0.5) * tile, (r + 0.5) * tile)) under[r * cols + c] = what;
+  };
+  for (const { type, x, y, w, h, properties: p = {}, polyline } of objects) {
+    const what = type === "cover" || type === "patio" ? LAID[p.surface] : type === "court" ? (p.dirt ? "earth" : "grass") : type === "jetty" || type === "bridge" ? "tile" : type === "path" ? "earth" : null;
+    if (!what) continue;
+    if (type !== "path") { lay(x, y, x + w, y + h, what, (cx, cy) => cx >= x && cx < x + w && cy >= y && cy < y + h); continue; }
+    for (let i = 1; i < polyline.length; i++) {
+      const ax = x + polyline[i - 1].x, ay = y + polyline[i - 1].y, dx = x + polyline[i].x - ax, dy = y + polyline[i].y - ay, half = p.width / 2;
+      lay(Math.min(ax, ax + dx) - half, Math.min(ay, ay + dy) - half, Math.max(ax, ax + dx) + half, Math.max(ay, ay + dy) + half, what, (cx, cy) => {
+        const at = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(cx - ax - at * dx, cy - ay - at * dy) <= half;
+      });
+    }
+  }
+  const cell = (x, y) => Math.max(0, Math.min(rows - 1, Math.floor(y / tile))) * cols + Math.max(0, Math.min(cols - 1, Math.floor(x / tile)));
+  return { at: (x, y) => under[cell(x, y)] };
+}
+
 /** idAt(c, r): of the ground, undefined off the map; builtAt(c, r): is there a building. objects: loadTiled's. stops: { c, r, dir } of the lane cells where cars
  *  wait at a light (dir: 0 up, 1 right, 2 down, 3 left). Returns the marks as decals. */
 export const groundScene = (input) => drain(groundSteps(input));

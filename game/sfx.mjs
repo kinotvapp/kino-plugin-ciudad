@@ -5,10 +5,14 @@
 import { sound } from "./kit/engine.mjs";
 import { createSiren } from "./siren.mjs";
 
-export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
-const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
+export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~3.5 MB in memory
+const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience",
+  "punch-1", "punch-2", "punch-3", "kick-1", "kick-2", "step-tile-1", "step-tile-2", "step-grass-1", "step-grass-2", "step-earth-1", "step-earth-2"];
+// A blow to a body is one of these files, at its full peak; BESIDE: how loud each is when it lands beside him (the owner: a
+// punch 0.38 over the street, a kick a tenth over it, one he takes a sixth, and lower). Until they are in, the made ones.
+const TAKES = { punch: ["punch-1", "punch-2", "punch-3"], kick: ["kick-1", "kick-2"] }, BESIDE = { punch: 0.38, kick: 0.42, hurt: 0.437 }, HURT_RATE = 0.85;
 /** The sounds made in code and their lengths in seconds. */
-export const MADE = { faint: 0.9, fall: 0.4, wake: 0.4, hurt: 0.25, blip: 0.12, cash: 0.35, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
+export const MADE = { faint: 0.9, fall: 0.4, wake: 0.4, hurt: 0.25, blip: 0.12, cash: 0.35, swing: 0.12, punch: 0.14, kick: 0.2, thud: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3, HUSH = 0.06; // s; master gain while another app ducks us; s
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -124,13 +128,29 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     diag.started++;
     return v;
   };
+  const last = { punch: -1, kick: -1 }, shot = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
+  // one of the takes of a blow, never the same twice running, each time a little higher or lower; false while they are not in
+  const blow = (name, o) => {
+    const set = name === "hurt" ? "punch" : name, takes = TAKES[set];
+    if (!takes || !takes.every((n) => bank.buffers[n])) return false;
+    const n = takes.length, k = last[set] = last[set] < 0 ? Math.random() * n | 0 : (last[set] + 1 + (Math.random() * (n - 1) | 0)) % n;
+    const rate = (0.94 + 0.12 * Math.random()) * (name === "hurt" ? HURT_RATE : 1);
+    shot.pan0 = o.pan0 ?? 0; shot.pan1 = o.pan1 ?? shot.pan0; shot.gain = (o.gain ?? 1) * BESIDE[name];
+    shot.rate0 = (o.rate0 ?? 1) * rate; shot.rate1 = (o.rate1 ?? o.rate0 ?? 1) * rate;
+    start(bank.buffers[takes[k]], shot, false);
+    return true;
+  };
   const siren = createSiren(ac, bank.sfx || ac.destination, () => bank.muted || focusLost);
   const api = {
     bank, buffers: bank.buffers,
     get muted() { return bank.muted; },
     get voices() { return voices.length; },
     /** o: { pan0, pan1 (pan swept over the clip), gain, rate0, rate1 (playback rate ramped over the clip), delay (s until it starts) }. */
-    play(name, o = FLAT) { const b = bank.buffers[name]; if (b) start(b, o, false); },
+    play(name, o = FLAT) {
+      if (blow(name, o)) return;
+      const b = bank.buffers[name] || (name.startsWith("step-") ? bank.buffers["step-" + name.slice(-1)] : null); // a ground whose file is missing: the street's
+      if (b) start(b, o, false);
+    },
     /** Samples made on the spot (22.05 kHz mono; copied), as play(): the people's babble (voice.mjs), which gives way to every other sound.
      *  Gives { stop() }, which fades it out at once, or null when nothing started. */
     playSamples(d, o = FLAT) {
@@ -223,8 +243,8 @@ function madeSound(ac, name, secs) {
       lp += (x - lp) * (0.08 + 0.45 * arc);
       lo += (lp - lo) * 0.06;
       v = 0.7 * (lp - lo) * arc;
-    } else if (name === "punch" || name === "kick") { // a thud: a falling sine plus a short slap of noise; the kick is lower and longer
-      const low = name === "kick";
+    } else if (name === "punch" || name === "kick" || name === "thud") { // a thud: a falling sine plus a short slap of noise; the kick is lower and longer
+      const low = name !== "punch"; // thud: the kick, under its own name for metal and the ball
       ph += 2 * Math.PI * (low ? 110 : 190) * Math.pow(0.35, p) / SR;
       lp += (noise() - lp) * (low ? 0.15 : 0.35);
       v = (0.7 * Math.sin(ph) + 0.6 * lp * Math.exp(-ts / 0.012)) * Math.min(1, ts / 0.002) * (1 - p) * (1 - p);

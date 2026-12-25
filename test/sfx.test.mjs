@@ -45,7 +45,8 @@ test.after(() => { globalThis.Audio = savedAudio; assert.equal(audioElements, 0,
 test("decodes every effect file and the ambience", async () => {
   const { ac, sfx } = make();
   await sfx.ready;
-  assert.deepEqual(ac.decoded.sort(), ["ambience", "brake", "horn-bus", "horn-car", "horn-moto", "passby-bus", "passby-car", "step-1", "step-2"].map((n) => `sounds/${n}.mp3`));
+  assert.deepEqual(ac.decoded.sort(), ["ambience", "brake", "horn-bus", "horn-car", "horn-moto", "kick-1", "kick-2", "passby-bus", "passby-car", "punch-1", "punch-2", "punch-3", "step-1", "step-2",
+    "step-earth-1", "step-earth-2", "step-grass-1", "step-grass-2", "step-tile-1", "step-tile-2"].map((n) => `sounds/${n}.mp3`));
 });
 
 test("code-made sounds have the right lengths and are not silent or clipped", () => {
@@ -57,7 +58,7 @@ test("code-made sounds have the right lengths and are not silent or clipped", ()
     let peak = 0; for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
     assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
   }
-  assert.deepEqual(Object.keys(MADE).sort(), ["bark", "blip", "bump", "cash", "crash", "faint", "fall", "flap", "hurt", "kick", "punch", "splash", "swing", "wake"]);
+  assert.deepEqual(Object.keys(MADE).sort(), ["bark", "blip", "bump", "cash", "crash", "faint", "fall", "flap", "hurt", "kick", "punch", "splash", "swing", "thud", "wake"]);
 });
 
 test("the fight sounds: their lengths, within +-1, the same on every load, starting and ending near 0", () => {
@@ -361,3 +362,36 @@ test("the engine: two oscillators and no buffer, one pair however many frames; g
   for (const off of [() => sfx.stopAll(), () => { sfx.setMuted(true); sfx.engine(e); }, () => { sfx.setMuted(false); sfx.engine(e); kino.focus({ focus: "loss" }); sfx.engine(e); }]) { if (!sfx.muted) sfx.engine(e); off(); assert.equal(on(), 0, String(off)); }
 });
 test("no oscillators: he drives without an engine, and nothing breaks", async () => { const { sfx } = make(); await sfx.ready; sfx.engine({ hz: 60, cut: 600, gain: 0.05 }); sfx.engine(null); sfx.stopAll(); });
+
+const played = (ac) => { const s = ac.sources.at(-1); return { url: s.buffer.url, rate: s.playbackRate.value, gain: (s.connected[0].pan ? s.connected[0].connected[0] : s.connected[0]).gain.value }; };
+
+test("a blow to a body is one of its takes, never the same twice running, a little higher or lower; one he takes is lower and louder", async () => {
+  const { ac, sfx } = make();
+  await sfx.ready;
+  for (const [name, set, gain, rate, takes] of [["punch", "punch", 0.38, 1, 3], ["kick", "kick", 0.42, 1, 2], ["hurt", "punch", 0.437, 0.85, 3]]) {
+    let last = "";
+    const heard = new Set();
+    for (let i = 0; i < 60; i++) {
+      sfx.play(name);
+      const p = played(ac);
+      assert.match(p.url, new RegExp(`^sounds/${set}-\\d\\.mp3$`));
+      assert.notEqual(p.url, last, `${name}: the same twice`);
+      assert.ok(Math.abs(p.gain - gain) < 1e-9 && p.rate >= 0.94 * rate - 1e-9 && p.rate <= 1.06 * rate + 1e-9, `${name} ${p.gain} ${p.rate}`);
+      heard.add(last = p.url);
+    }
+    assert.equal(heard.size, takes, name);
+  }
+  sfx.play("punch", { pan0: 0.5, gain: 0.5 });
+  assert.ok(Math.abs(played(ac).gain - 0.19) < 1e-9, "by where it lands, as the made one was");
+});
+
+test("while a take is missing the made blow is heard; a ground whose step is missing sounds as the street; metal keeps the old thud", async () => {
+  const ac = fakeContext();
+  const sfx = createSfx({ kino: fakeKino(), audio: ac, fetchBytes: async (url) => { if (/punch-2|kick|step-grass/.test(url)) throw new Error("HTTP 404"); return { url }; } });
+  await sfx.ready.catch(() => {});
+  await new Promise((r) => setTimeout(r, 0));
+  for (const name of ["punch", "kick", "hurt", "thud"]) { sfx.play(name); assert.equal(ac.sources.at(-1).buffer, sfx.buffers[name], name); assert.equal(played(ac).gain, 1, name); }
+  sfx.play("step-grass-2");
+  assert.equal(played(ac).url, "sounds/step-2.mp3");
+  assert.deepEqual(sfx.buffers.thud.getChannelData(0), sfx.buffers.kick.getChannelData(0));
+});

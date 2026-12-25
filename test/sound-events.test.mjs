@@ -166,3 +166,15 @@ test("update reuses its event records", () => {
   assert.equal(ev.count, 1);
   assert.equal(ev.events[0], rec);
 });
+
+test("each ground has its two steps and its loudness, softer running, and each step a little higher or lower", () => {
+  for (const [ground, names, gain] of [["road", ["step-1", "step-2"], 0.1], ["tile", ["step-tile-1", "step-tile-2"], 0.105], ["grass", ["step-grass-1", "step-grass-2"], 0.125], ["earth", ["step-earth-1", "step-earth-2"], 0.115]]) {
+    for (const running of [false, true]) {
+      const ev = createSoundEvents(), walk = { moving: true, running, frame: 1 }, out = [];
+      for (let f = 0; f < 48; f++) { walk.frame = 1 + (Math.floor(f / 3) % 8); ev.update(DT, false, true, 0, 0, [], walk, ground); for (let k = 0; k < ev.count; k++) out.push({ ...ev.events[k] }); }
+      assert.deepEqual(out.map((e) => e.name), [...names, ...names]);
+      assert.ok(out.every((e) => Math.abs(e.gain - gain * (running ? 0.76 : 1)) < 1e-9), ground);
+      assert.deepEqual(out.map((e) => +(e.rate0 / (running ? 1.2 : 1)).toFixed(3)), [1, 0.95, 1.04, 0.98]);
+    }
+  }
+});
