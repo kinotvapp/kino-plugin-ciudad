@@ -1309,7 +1309,8 @@ test("beside a TransmiKino in the street he says that he has to go to a station;
   const { transit, ride } = city, { voices } = __g, { say } = voices, said = [];
   voices.say = (text, ...a) => { if (/station|\$ ?3\.500/.test(text)) said.push(text); return say.call(voices, text, ...a); };
   step(150);
-  const bus = transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
+  const far = () => transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
+  let bus = far();
   assert.ok(bus, "every bus is at a station");
   // So far from its side, wherever it goes.
   const beside = (far, frames) => { for (let i = 0; i < frames; i++) { health.heal(health.max); put(bus.x - bus.hy * (bus.vehicle.width / 2 + far), bus.y + bus.hx * (bus.vehicle.width / 2 + far)); step(); } };
@@ -1321,7 +1322,7 @@ test("beside a TransmiKino in the street he says that he has to go to a station;
   assert.ok(written.includes(said[0]), "no bubble over his head");
   beside(20, 1500);
   assert.equal(said.length, 1, "again without having gone away");
-  beside(200, 3); beside(20, 3);
+  beside(200, 3); bus = bus.placed ? bus : far(); beside(20, 3); // it may have ended its way meanwhile
   assert.equal(said.length, 2);
   assert.notEqual(said[1], said[0]);
   beside(200, 3); beside(20, 60);
