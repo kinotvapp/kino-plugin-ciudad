@@ -3,7 +3,7 @@
 import { gapTo } from "./hit.mjs";
 
 const REACH = 40, SIDE = 7, AT = 3, WALK_MS = 3000; // to its body; from its side to where he stands at the door; how near to that is there; the longest he walks
-const LOCK_MS = 1500, IN_MS = 400, HAUL_MS = 2000; // the longest he waits at the door for the driver to be out
+const LOCK_MS = 300, IN_MS = 150, HAUL_MS = 2000; // short, or the button seems not to have worked (owner); HAUL: the longest he waits at the door for the driver to be out
 const CRAWL = 60; // u/s: as fast as he walks: slower than that he can get out
 const PUSH = 0.3; // so much of the stick and he thinks better of it
 const WAY = 24, STRIDE = 8, SHUT_MS = 3000; // he can get away if he can walk so many strides; so long shut in by a wreck and it is gone

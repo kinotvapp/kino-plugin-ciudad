@@ -1467,7 +1467,7 @@ test("a car whose driver is out: Robar over it, in, off with its dents, out agai
   tapCar(); step(); nobodyNear();
   assert.ok(taking.busy);
   assert.ok(until(() => { nobodyNear(); return driving.on; }, 300), "not in");
-  assert.ok(!car.placed && driving.uid === uid && driving.vehicle === vehicle && carhits.look(driving).dents === 1 && !carhits.look(driving).door);
+  assert.ok((!car.placed || car.uid !== uid) && driving.uid === uid && driving.vehicle === vehicle && carhits.look(driving).dents === 1 && !carhits.look(driving).door);
   assert.ok(carhits.inCar(id) === undefined && Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((p) => p.id === id), "its driver is not in the street");
   assert.equal(button(), "getout");
   const from = { x: driving.x, y: driving.y };
@@ -1492,9 +1492,10 @@ test("a car whose driver is out: Robar over it, in, off with its dents, out agai
   buzzes.length = 0;
   hold(other.hx, other.hy);
   assert.ok(until(() => { other.speed = 0; return driving.crashes.count; }, 200), "he drives through it");
+  const { blow } = driving.crashes[0];
   step(5);
   assert.ok(buzzes.length === 1 && buzzes[0][0] > 35, `the crash: ${JSON.stringify(buzzes)}`); hold(0, 0); gl.quad = quad;
-  assert.ok(driving.speed < 30 && stars > 0 && carhits.driver(other) >= 0, `${driving.speed} ${stars}`);
+  assert.ok(driving.speed < blow / 2 && stars > 0 && carhits.driver(other) >= 0, `${driving.speed} of ${blow}, ${stars}`);
   const gap = (other.x - driving.x) * other.hx + (other.y - driving.y) * other.hy;
   assert.ok(gap > (other.vehicle.length + vehicle.length) / 2 - 4, `${gap} apart`);
   const pushed = (other.x - was.x) * was.hx + (other.y - was.y) * was.hy;
@@ -1510,7 +1511,7 @@ test("a car whose driver is out: Robar over it, in, off with its dents, out agai
   let frames = 0;
   assert.ok(until(() => { nobodyNear(); frames++; return driving.on; }, 400), "locked for good");
   sfx.play = play;
-  assert.ok(frames > 110 && heard.some(([name, rate]) => name === "horn-car" && rate > 1), `${frames} frames, ${heard}`);
+  assert.ok(frames > 20 && frames < 90 && heard.some(([name, rate]) => name === "horn-car" && rate > 1), `${frames} frames, ${heard}`);
   assert.deepEqual([driving.uid, standing.list.includes(p), standing.at(p.x, p.y)], [p.uid, false, null]);
 });
 
@@ -1548,7 +1549,7 @@ test("a car waiting at a light: Robar over it, the fist still a fist; its driver
   city.movies.update = update;
   assert.ok(until(() => carWord(), 120), "it does not come back");
   tapCar(); step();
-  assert.ok(taking.busy && !carWord(), "on his way to the door there is no button");
+  assert.ok(taking.busy && !carWord() && written.some((s) => /^(Robando…|Stealing…)$/.test(s)), "on his way to the door it says so");
   assert.ok(until(() => { nobodyNear(); return driving.on; }, 600), "not off with it");
   assert.equal(driving.uid, uid);
   driving.leave();
