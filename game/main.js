@@ -85,10 +85,11 @@ import { createPresence } from "./presence.mjs";
 import { createRoutines } from "./routines.mjs";
 import { createBerths, createBusetas, fleetOf } from "./buseta.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
-import { createCard } from "./card.mjs";
+import { createCard, GREET, TALK } from "./card.mjs";
+import { createFaces } from "./faces.mjs";
 import { drawStars, starsKey } from "./stars-hud.mjs";
 import { PICTURE, billsPicture, createPurse } from "./purse.mjs";
-import { createTalking, HELLO } from "./talking.mjs";
+import { createTalking } from "./talking.mjs";
 import { KINO, createVoices } from "./voice.mjs";
 import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
 import { createFilms } from "./films.mjs";
@@ -344,8 +345,14 @@ const play = (() => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
+  // Who is on the card, in the talk or in the police's box, as they are seen in the street.
+  const faces = createFaces();
+  function faceOf(id) {
+    const p = city?.people.find(id);
+    return p ? faces.faceOf(p.look, p.variant ?? 0, { uniform: city.onDuty(id) ? "police" : city.ambulance.crewOnDuty(id) ? "crew" : null }) : null;
+  }
   // The fist button claims its finger before the joystick sees it.
-  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking, named: story.isCast,
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, speaking: voices.talking, named: story.isCast, face: faceOf,
     onSay: (text, id) => { if (id === "kino") kinoSays(text); else speak(text, id, AFTER_KINO, toneOf(id), placeNear); },
     onHush: (id) => { voices.hush(id); voices.hush(KINO.id); } });
   let lift = 0;
@@ -373,8 +380,8 @@ const play = (() => {
     }
     return best;
   }
-  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), image: assets.images.sheet,
-    action: { label: t(HELLO), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
+  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), face: faceOf,
+    action: { label: (c) => t(c.hearts ? TALK : GREET), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;
@@ -677,7 +684,7 @@ const play = (() => {
     police = createPolice({ officers: onBeat, summon: presence.summon, citizens, see, money: people.money, station, tell: (what, p, by) => people.tell(what, p, by), patrolSees: (at) => city.patrol.sees(at),
       stop: (p) => { if (fight.foe === p) fight.reset(); brawls.stop(p); }, tile: TILE });
     storage.get(HEAT).then((v) => { if (!police.heat) { police.restore(Number(v)); keptHeat = police.heat; } }, () => {});
-    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false, indoors: false, spotted: false, patrolled: false, expected: false }, clock, view: seen, area, cars: traffic.cars };
+    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays, face: faceOf, cash: () => city.purse.balance }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false, indoors: false, spotted: false, patrolled: false, expected: false }, clock, view: seen, area, cars: traffic.cars };
     const emergency = createEmergency({ traffic, lanes, signals, isCross: (c, r) => idAt(c, r) === 3, clear: createClear({ lanes, signals, isCross: (c, r) => idAt(c, r) === 3, buses: transit.buses,
       people: { get count() { return citizens.count + (kinoState.alive ? 1 : 0); }, at: (i) => (i < citizens.count ? citizens.at(i) : kinoState) } }) }); // he is on the crosswalks too
     const ambulance = createAmbulance({ citizens, emergency, traffic, car: traffic.cars.find((c) => c.vehicle === AMBULANCE), places, people, cast: story.isCast, hourOf: () => clock.hour, tile: TILE,
@@ -738,6 +745,7 @@ const play = (() => {
     await go.pause();
     go.end();
     city = made; jumped = true; readyAt = performance.now();
+    faces.load().then(() => { uiDirty = true; }); // behind the walk: until then a silhouette
     // The normal maps come when they come, like the shine: until then all is flat.
     // Decoded off the main thread where it can be, painted a step at a time and uploaded a step a frame (topdown-gl.mjs),
     // or they freeze the game as they arrive.
@@ -1178,13 +1186,13 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.moving || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
       if (city.pill.dirty || city.address.dirty) uiDirty = true;
       const storyNow = storyOn() ? storyHud.key(tellStory()) : -1;
-      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || card.dirty || talking.dirty || city.policeHud.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow; storyShown = storyNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
@@ -1517,7 +1525,7 @@ const play = (() => {
     if (canPunch()) pc.tag(ctx, view.viewW - MARGIN, view.viewH - MARGIN, "Space");
     const at = other();
     if (at && at.x >= 0 && !(card.act && at.x === card.act.x && at.y === card.act.y)) pc.tag(ctx, at.x, at.y, "E"); // the card's is no round button
-    if (telling && !talking.on && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
+    if (telling && !talking.on && city.police.state !== "caught" && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
   }
   function drawHud() {
     meter.draw(ctx, 4, 28);

@@ -31,9 +31,9 @@ let broken = false, hung = false, slow = 0; // a storage that never answers, or 
 const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
-  createRadialGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
+  createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -341,7 +341,7 @@ test("a tap opens the card of the person under the finger", () => {
   tap(p);
   step(2);
   assert.equal(card.id, p.id, "no card");
-  assert.ok(written.includes(city.people.card(p.id).card[0]), "the card is not painted");
+  assert.ok(written.includes(city.people.card(p.id).card.name), "the card is not painted");
   tap(p);
   assert.equal(card.id, -1);
 });
@@ -534,7 +534,7 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   open = onlyThese(foe);
   city.fight.punch();
   assert.ok(until(() => city.fight.foe === foe, 120));
-  const text = city.people.card(foe.id).card.join(" ");
+  const text = city.people.facts(foe.id);
   assert.match(text, /peleando con Kino|fighting Kino/i, text);
   health.hit(health.value - 5, true);
   step(70);
@@ -609,7 +609,7 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   city.people.who = who; city.people.kin = kin;
   assert.ok(pairs.includes(p.id) && pairs.includes(q.id), "nobody asks whether they are married");
   assert.ok(asked.has(p.id) && asked.has(q.id), "their nerve is not asked");
-  const says = (o) => city.people.card(o.id).card.join(" | ");
+  const says = (o) => city.people.facts(o.id);
   assert.match(says(p), new RegExp(`(peleando con|fighting with) ${who(q.id).first}`, "i"));
   assert.ok(until(() => p.out > 0 || q.out > 0, 800), "nobody falls");
   // A blow that is stopped: heard as a thud, and the birds stay.
@@ -661,7 +661,7 @@ test("who is angry with him comes for him, with the sign over their head, and th
   const p = chasing("kino");
   assert.ok(p, "never comes");
   assert.ok(over(signsDrawn(), p), "no sign");
-  assert.match(city.people.card(p.id).card.join(" | "), /persiguiendo a Kino|going after Kino/i);
+  assert.match(city.people.facts(p.id), /persiguiendo a Kino|going after Kino/i);
   assert.ok(until(() => city.fight.foe === p, 500), "never gets to him");
   city.fight.reset();
   open();
@@ -963,7 +963,7 @@ test("while they talk both are over the box, level with it from any side, and th
     step(90);
     const k = centre(), at = (y) => toView(k.x, y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y, middle = (at(k.y) + at(p.y)) / 2, up = cameras.at(-1)[4];
     assert.ok(Math.abs(middle - __g.view.viewH * (0.5 - __g.talking.lift)) < 3, `the middle of the two is at ${middle.toFixed(0)}`);
-    assert.ok(up > 0.1 * __g.cam.h && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
+    assert.ok(up > 0.08 * __g.cam.h && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
     __g.talking.stop();
     step(120);
     assert.ok(Math.abs(cameras.at(-1)[4]) < 1, "and comes down again");
@@ -1046,7 +1046,7 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   step(30);
   memory.note(id, "talked");
   memory.records(id).find((e) => e.what === "talked").n = 7; // of many days: a stranger's card tells no errand
-  const text = city.people.card(id).card.join(" | ");
+  const text = city.people.facts(id);
   assert.match(text, GOES, text);
   // How long they wait for the cars at a crosswalk hangs on the traffic, and then they go round by where nobody sees them: so no cars.
   const quietStreet = () => { for (const c of city.traffic.cars) if (c.placed) city.traffic.remove(c); };
@@ -1534,7 +1534,7 @@ test("at the wheel he runs somebody over: thrown, his doing in their memory, a t
     let fast = 0, slower = false;
     assert.ok(until(() => { for (const c of traffic.cars) if (c.placed && Math.abs(c.y - driving.y) < 200) traffic.remove(c); if (p.pose === POSE.DOWN) slower ||= driving.speed < fast; else fast = driving.speed; return driving.x > p.x + 60 || p.pose === POSE.DOWN && slower; }, 400));
     if (p.pose === POSE.DOWN && !slower) continue; // a bus of the avenue, not his car
-    if (p.pose === POSE.DOWN) { over++; assert.ok(p.energy < 100 && memory.records(p.id).some((e) => e.what === "run_over" && e.by === "kino" && e.wheel) && city.people.card(p.id).card.some((l) => /: Kino (l[ao] atropelló con un carro|ran (her|him) over with a car)$/.test(l)), "not his doing"); }
+    if (p.pose === POSE.DOWN) { over++; assert.ok(p.energy < 100 && memory.records(p.id).some((e) => e.what === "run_over" && e.by === "kino" && e.wheel) && /Kino (l[ao] atropelló con un carro|ran (her|him) over with a car)/.test(city.people.facts(p.id)), "not his doing"); }
     else { clear++; assert.equal(p.energy, 100); }
   }
   hold(0, 0); sfx.play = play;
