@@ -1500,7 +1500,20 @@ test("a car waiting at a light: Robar over it, the fist still a fist; its driver
   tapAt(view.viewW - 46, view.viewH - 46);
   assert.ok(until(() => fight.busy, 5) && !taking.busy, "the fist does not punch");
   assert.ok(until(() => !fight.busy && taking.can === car, 120), "not offered after the blow");
-  step(2); tapCar(); step();
+  const { rival } = city.cops, { press } = taking, { update } = city.movies;
+  city.cops.rival = () => ({ id: -2, x: car.x, y: car.y }); step(2);
+  assert.ok(!carWord(), "with an officer at him");
+  city.cops.rival = rival; step(2);
+  taking.press = () => false; tapCar(); step(2);
+  assert.ok(!fight.busy, "a press that comes to nothing is no punch");
+  taking.press = press;
+  let back = true; // as when a film is over: the picture comes back from black
+  city.movies.update = (...a) => { const did = update(...a); if (!back) return did; back = false; return true; };
+  step(2);
+  assert.ok(!carWord() && taking.can === car, "over the black");
+  city.movies.update = update;
+  assert.ok(until(() => carWord(), 120), "it does not come back");
+  tapCar(); step();
   assert.ok(taking.busy && !carWord(), "on his way to the door there is no button");
   assert.ok(until(() => { nobodyNear(); return driving.on; }, 600), "not off with it");
   assert.equal(driving.uid, uid);

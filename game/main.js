@@ -375,7 +375,7 @@ const play = (() => {
   P.onDown((q) => { if (!q.claimed && (city?.ride.down(q.x, q.y, q.id) || city?.movies.down(q.x, q.y, q.id) || city?.shopping.down(q.x, q.y, q.id))) q.claimed = true; }); // the cinema, boarding and fast travel, before the fist: the panel covers it
   P.onUp((q) => { city?.ride.up(q.id); city?.movies.up(q.id); city?.shopping.up(q.id); });
   // Over the car or motorbike he can take; at the wheel the way out is the round button's.
-  const carShown = () => canPunch() && !city.driving.on && !!city.taking.can && !city.taking.busy && !fought() && card.id === -1 && !city.ride.busy && !city.movies.busy && !city.shopping.busy;
+  const carShown = () => canPunch() && !fadeIn && !city.driving.on && !!city.taking.can && !city.taking.busy && !fought() && card.id === -1 && !city.ride.busy && !city.movies.busy && !city.shopping.busy;
   const take = () => city.taking.press(); // false, nobody to have out of it: it honks, and the touch is spent
   const carButton = createCarButton({ pointers: P, onPress: take, visible: carShown, label: () => t(city.taking.kind === "own" ? GET_IN : ROB) });
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
