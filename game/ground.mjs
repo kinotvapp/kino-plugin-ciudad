@@ -76,7 +76,7 @@ const without = (from, to, gaps) => {
 // What the ground of each id sounds like underfoot, and each surface laid over it (patios and covers).
 const UNDERFOOT = ["road", "tile", "grass", "road", "grass", "tile", "grass", "earth"];
 const LAID = { asphalt: "road", sidewalk: "tile", slab: "tile", cement: "tile", cobble: "tile", stairs: "tile", tile: "tile", grass: "grass", soil: "earth", earth: "earth" };
-const PARK_REACH = 4, PARK_FROM = 0.45, PARK_FULL = 0.8; // cells round him; the share of green where a park begins and where it is one
+const PARK_REACH = 4, PARK_FROM = 0.38, PARK_FULL = 0.62; // cells round him; the share of green where a park begins and where it is one
 
 /** Made once with the city: at(x, y) is what is under a foot there, "tile", "road", "grass" or "earth"; park(x, y), 0..1, how much
  *  of a park is round it, by the share of open green. */

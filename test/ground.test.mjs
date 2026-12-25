@@ -189,7 +189,7 @@ test("what is underfoot: the ground, what is laid over it, and how much of a par
   const share = (c, r) => f.park(c * 32 + 16, r * 32 + 16);
   assert.equal(share(15, 25), 1, "the middle of a lawn");
   assert.equal(share(15, 5), 0, "paving, with a little green near");
-  assert.ok(share(15, 11) > 0.2 && share(15, 11) < 0.9, `its edge ${share(15, 11)}`);
+  assert.ok(share(15, 10) > 0.2 && share(15, 10) < 0.9, `its edge ${share(15, 10)}`);
   assert.equal(share(35, 25), 0, "built over");
   assert.equal(f.park(-50, 9999), f.park(0, 39 * 32), "off the map");
 });

@@ -368,7 +368,7 @@ const played = (ac) => { const s = ac.sources.at(-1); return { url: s.buffer.url
 test("a blow to a body is one of its takes, never the same twice running, a little higher or lower; one he takes is lower and louder", async () => {
   const { ac, sfx } = make();
   await sfx.ready;
-  for (const [name, set, gain, rate, takes] of [["punch", "punch", 0.38, 1, 3], ["kick", "kick", 0.42, 1, 2], ["hurt", "punch", 0.437, 0.85, 3]]) {
+  for (const [name, set, gain, rate, takes] of [["punch", "punch", 0.38, 1, 3], ["kick", "kick", 0.42, 1, 2], ["hit", "punch", 0.437, 0.85, 3]]) {
     let last = "";
     const heard = new Set();
     for (let i = 0; i < 60; i++) {
@@ -390,7 +390,7 @@ test("while a take is missing the made blow is heard; a ground whose step is mis
   const sfx = createSfx({ kino: fakeKino(), audio: ac, fetchBytes: async (url) => { if (/punch-2|kick|step-grass/.test(url)) throw new Error("HTTP 404"); return { url }; } });
   await sfx.ready.catch(() => {});
   await new Promise((r) => setTimeout(r, 0));
-  for (const name of ["punch", "kick", "hurt", "thud"]) { sfx.play(name); assert.equal(ac.sources.at(-1).buffer, sfx.buffers[name], name); assert.equal(played(ac).gain, 1, name); }
+  for (const name of ["punch", "kick", "hurt", "hit", "thud"]) { sfx.play(name); assert.equal(ac.sources.at(-1).buffer, sfx.buffers[name === "hit" ? "hurt" : name], name); assert.equal(played(ac).gain, 1, name); }
   sfx.play("step-grass-2");
   assert.equal(played(ac).url, "sounds/step-2.mp3");
   assert.deepEqual(sfx.buffers.thud.getChannelData(0), sfx.buffers.kick.getChannelData(0));

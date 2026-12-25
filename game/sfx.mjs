@@ -11,7 +11,7 @@ const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", 
   "punch-1", "punch-2", "punch-3", "kick-1", "kick-2", "step-tile-1", "step-tile-2", "step-grass-1", "step-grass-2", "step-earth-1", "step-earth-2", "bird-1", "bird-2", "bird-3"];
 // A blow to a body is one of these files, at its full peak; BESIDE: how loud each is when it lands beside him (the owner: a
 // punch 0.38 over the street, a kick a tenth over it, one he takes a sixth, and lower). Until they are in, the made ones.
-const TAKES = { punch: ["punch-1", "punch-2", "punch-3"], kick: ["kick-1", "kick-2"] }, BESIDE = { punch: 0.38, kick: 0.42, hurt: 0.437 }, HURT_RATE = 0.85;
+const TAKES = { punch: ["punch-1", "punch-2", "punch-3"], kick: ["kick-1", "kick-2"] }, BESIDE = { punch: 0.38, kick: 0.42, hit: 0.437 }, HIT_RATE = 0.85;
 const OPEN = 11000, FAR = 700, FAR_LEVEL = 0.7; // the city's low-pass in the street and in the middle of a park, Hz; its level there
 /** The sounds made in code and their lengths in seconds. */
 export const MADE = { faint: 0.9, fall: 0.4, wake: 0.4, hurt: 0.25, blip: 0.12, cash: 0.35, swing: 0.12, punch: 0.14, kick: 0.2, thud: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
@@ -140,10 +140,10 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   const last = { punch: -1, kick: -1 }, shot = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
   // one of the takes of a blow, never the same twice running, each time a little higher or lower; false while they are not in
   const blow = (name, o) => {
-    const set = name === "hurt" ? "punch" : name, takes = TAKES[set];
+    const set = name === "hit" ? "punch" : name, takes = TAKES[set];
     if (!takes || !takes.every((n) => bank.buffers[n])) return false;
     const n = takes.length, k = last[set] = last[set] < 0 ? Math.random() * n | 0 : (last[set] + 1 + (Math.random() * (n - 1) | 0)) % n;
-    const rate = (0.94 + 0.12 * Math.random()) * (name === "hurt" ? HURT_RATE : 1);
+    const rate = (0.94 + 0.12 * Math.random()) * (name === "hit" ? HIT_RATE : 1);
     shot.pan0 = o.pan0 ?? 0; shot.pan1 = o.pan1 ?? shot.pan0; shot.gain = (o.gain ?? 1) * BESIDE[name];
     shot.rate0 = (o.rate0 ?? 1) * rate; shot.rate1 = (o.rate1 ?? o.rate0 ?? 1) * rate;
     start(bank.buffers[takes[k]], shot, false);
@@ -157,7 +157,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     /** o: { pan0, pan1 (pan swept over the clip), gain, rate0, rate1 (playback rate ramped over the clip), delay (s until it starts) }. */
     play(name, o = FLAT) {
       if (blow(name, o)) return;
-      const b = bank.buffers[name] || (name.startsWith("step-") ? bank.buffers["step-" + name.slice(-1)] : null); // a ground whose file is missing: the street's
+      const b = bank.buffers[name] || (name === "hit" ? bank.buffers.hurt : name.startsWith("step-") ? bank.buffers["step-" + name.slice(-1)] : null); // a ground whose file is missing: the street's
       if (b) start(b, o, false);
     },
     /** Samples made on the spot (22.05 kHz mono; copied), as play(): the people's babble (voice.mjs), which gives way to every other sound.
