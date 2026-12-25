@@ -86,11 +86,16 @@ const see = (w, to) => {
   return true;
 };
 
-// The fight without cops.mjs: once somebody has had `fights` for 400 ms he is on the ground; true once they have caught him, and he is himself again.
+// The fight without cops.mjs: once somebody has had `fights` for 400 ms he is on the ground; true once they have caught him, and he is himself
+// again. It fails if they have him without that (the 10 s of standing still).
 function beaten(w) {
   let since = null;
   return () => {
-    if (w.police.state === "caught") { w.kino.alive = true; return true; }
+    if (w.police.state === "caught") {
+      assert.ok(!w.kino.alive, "caught without a fight");
+      w.kino.alive = true;
+      return true;
+    }
     if (w.police.crew.some((m) => m.fights)) since ??= w.clock.ms;
     if (since !== null && w.clock.ms - since >= 400) w.kino.alive = false;
     return false;
@@ -513,7 +518,7 @@ test("an officer somebody else holds is left to them", () => {
 
 test("no chase goes on for ever: after 90 s they give up though they see him", () => {
   const w = seen();
-  w.kino.hurt = true; // never caught
+  w.kino.wet = true; // nobody fights him there
   fought(w, w.victim);
   w.run(89000);
   assert.equal(w.police.state, "chase");
@@ -1889,4 +1894,78 @@ test("in a car that stands: drags, once; still in it 2 s later, caught; if he dr
   off.kino.rolling = false;
   assert.notEqual(off.run(10000, () => off.police.drags), Infinity, "it starts over");
   assert.equal(off.police.state, "chase");
+});
+
+test("the first one knocked out leaves a place empty, though the star it costs would give one more", () => {
+  const w = four(), down = () => {
+    const [m] = fighting(w);
+    w.hit(m.p);
+    w.citizens.knockOut(m.p);
+    w.police.report({ what: "felled", p: m.p });
+  };
+  w.hit(w.cop);
+  w.run(8000);
+  assert.deepEqual([w.police.heat, fighting(w).length], [3, 2]);
+  down();
+  assert.equal(w.police.heat, 4);
+  w.run(100);
+  w.run(5000, () => {
+    assert.equal(fighting(w).length, 1);
+    for (const m of w.police.crew) assert.ok(m.fights || away(w, m) >= 43.5, `${m.id} at ${away(w, m)}`);
+    return false;
+  });
+  down();
+  w.run(100);
+  w.run(9500, () => (assert.equal(fighting(w).length, 0), false));
+  w.run(12000);
+  assert.equal(w.police.lull, 0);
+  assert.ok(fighting(w).length && fighting(w).length === Math.min(FIGHTERS[w.police.heat], w.police.crew.length), `${fighting(w).length} of ${w.police.crew.length}`);
+});
+
+test("nobody gives up in the middle of the fight; once it is over the 90 s count again", () => {
+  const w = seen();
+  fought(w, w.victim);
+  w.run(120000);
+  assert.equal(w.police.state, "chase");
+  assert.ok(fighting(w).length);
+  w.kino.wet = true;
+  w.run(5000);
+  assert.equal(w.police.state, "calm");
+});
+
+test("in the water nobody fights him; run over, they do", () => {
+  const w = seen();
+  fought(w, w.victim);
+  w.kino.wet = true;
+  w.run(8000, () => (assert.equal(fighting(w).length, 0), false));
+  assert.equal(w.police.state, "chase");
+  Object.assign(w.kino, { wet: false, hurt: true });
+  w.run(1000);
+  assert.ok(fighting(w).length);
+});
+
+test("when they get to him in his car what they had waited is forgotten: out of it he is not caught on the spot", () => {
+  // The officer is kept a few units off, where only the 10 s of standing still have him.
+  const stuck = () => {
+    const w = seen();
+    w.officers = [1];
+    fought(w, w.victim);
+    w.run(100);
+    Object.assign(w.kino, { car: true, rolling: false });
+    w.pin = () => { w.cop.x = w.kino.x; w.cop.y = w.kino.y + 45; return false; };
+    w.pin();
+    assert.notEqual(w.run(15000, () => (w.pin(), w.police.drags)), Infinity);
+    return w;
+  };
+  const out = stuck();
+  out.kino.car = false;
+  out.pin();
+  out.run(1000, out.pin);
+  assert.equal(out.police.state, "chase");
+
+  const held = stuck();
+  held.run(1900, held.pin);
+  assert.equal(held.police.state, "chase");
+  held.run(200, held.pin);
+  assert.equal(held.police.state, "caught");
 });
