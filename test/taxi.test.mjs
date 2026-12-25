@@ -453,3 +453,24 @@ test("one knock and on time is still a good ride", () => {
   g.goTo(); g.step();
   assert.deepEqual(g.told, [["good_ride", 40]]);
 });
+
+test("in a ride: a way on the ground hides the edge arrow, the destination in view is ringed and pinned, the panel keeps off the minimap", () => {
+  const g = street();
+  g.pickUp();
+  const turns = [], tips = [], rings = [], boxes = [];
+  const ctx = new Proxy({ rotate: (a) => turns.push(a), moveTo: (x, y) => tips.push([x, y]), arc: (x, y, r) => rings.push([x, y, r]), arcTo: (x, y) => boxes.push([x, y]), createLinearGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: s.length * 7 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  const to = g.taxi.ride.to, away = { x: to.x - 2000, y: to.y, w: 640, h: 360 }, there = { x: to.x, y: to.y, w: 640, h: 360 };
+  g.taxi.draw(ctx, away, 640, 360, false);
+  assert.equal(turns.length, 1, "no way yet: the arrow");
+  g.taxi.draw(ctx, away, 640, 360, true);
+  assert.equal(turns.length, 1, "a way on the ground: no arrow");
+  tips.length = rings.length = 0;
+  g.taxi.draw(ctx, there, 640, 360, true);
+  assert.ok(rings.some(([x, y, r]) => x === 320 && y === 180 && r === 16), "no ring");
+  assert.ok(tips.some(([x, y]) => x === 320 && y < 180 - 16), "no pin over the ring");
+  for (const [w, h] of [[640, 360], [844, 390]]) {
+    boxes.length = 0;
+    g.taxi.draw(ctx, { ...there, w, h }, w, h, true);
+    assert.ok(boxes.length && boxes.every(([x]) => x <= w - 156), `${w}x${h}: under the minimap`);
+  }
+});

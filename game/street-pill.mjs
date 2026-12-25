@@ -11,7 +11,7 @@ import { GOLD, capsule } from "./ui-look.mjs";
 
 export const SETTLE_MS = 800, SHOW_MS = 2500, FADE_MS = 400, AGAIN_MS = 20000;
 const LOOK_MS = 100, STEPS = 8; // STEPS: of the fade, each one a repaint
-const GOAL = 206, UNDER = 69, LEAST = 120, PAD = 28; // GOAL: the width of what is top right, the mission; UNDER: below it, where between it and the purse there is less than LEAST
+const GOAL = 156, UNDER = 69, LEAST = 120, PAD = 28; // GOAL: the width of what is top right, the minimap; UNDER: below it, where between it and the purse there is less than LEAST
 const SMALL = "bold 11px sans-serif";
 
 export function createStreetPill({ places }) {

@@ -19,7 +19,7 @@ export const NEAR = 64, LEAVE = 80, FADE_MS = 300; // NEAR, LEAVE: from the post
 export const REACH = 12 * 32;
 const STEPS = 8, MOST = 3, M = 3 / 32; // STEPS: of the fade; MOST: places told; 32 units = 3 m
 const WIDE = 270, PAD = 10, ROW = 18, TITLE = "bold 15px sans-serif", LINE = "13px sans-serif";
-const TOP = 64, EDGE = 8, BUTTONS = 92, GAP = 6; // kept clear: the health, money and mission above, the round buttons on the right
+const TOP = 64, EDGE = 8, BUTTONS = 156, GAP = 6; // kept clear: the health and money above; on the right the minimap with its box (minimap.mjs) and the round buttons
 const UP = 36, SIDE = 6; // of the post's art from its foot: up to its head, half its width
 const TOLD = new Set(["panaderia", "tienda", "drogueria", "corrientazo", "banco", "taller", "market", "park", "hospital", "health-post", "gasolinera", "super", "iglesia"]);
 const ARROWS = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"]; // on the screen, from east, clockwise

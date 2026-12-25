@@ -55,6 +55,7 @@ test("the keys held are a stick: diagonals as fast, Shift half, opposites nothin
   k.down("ShiftLeft"); assert.equal(k.push().strength, 0.5);
   k.up("ShiftLeft"); k.down("KeyA"); assert.equal(k.push().dx, 0);
   k.clear(); assert.equal(k.push(), null);
+  assert.equal(keyName("KeyM"), "map");
   assert.deepEqual(["Space", "KeyE", "Enter", "Escape", "Digit4", "Numpad9", "Digit0", "KeyQ"].map(keyName), ["punch", "act", "act", "back", 4, 9, null, null]);
 });
 
@@ -107,6 +108,17 @@ test("a phone held upright: landscape sizes, fingers turned back, plain once it 
   win.screen = { orientation: { lock: async (o) => { locked = o; throw new Error("refused"); } } };
   pc.walk();
   return new Promise((done) => setTimeout(() => { assert.equal(locked, "landscape"); setRound(30); done(); }, 0));
+});
+
+test("the wheel: its turn and where on the page; the page does not scroll only if it was taken", () => {
+  const win = fakeWindow({ w: 393, h: 873, coarse: true, upright: true }), pc = createBrowser(win), got = [];
+  let take = false, kept = 0;
+  pc.onWheel((...a) => { got.push(a); return take; });
+  const roll = () => win.fire("wheel", { deltaY: -100, clientX: 393, clientY: 0, preventDefault: () => kept++ });
+  roll(); assert.equal(kept, 0);
+  take = true; roll(); assert.equal(kept, 1);
+  assert.deepEqual(got[0], [-100, 0, 480]);
+  setRound(30);
 });
 
 test("the line of keys: on a computer, some seconds, once", () => {

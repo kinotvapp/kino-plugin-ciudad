@@ -15,6 +15,8 @@ canvas{position:absolute;left:0;top:0;display:block}
 @media (orientation: portrait) and (pointer: coarse){html.browser body{position:fixed;left:0;top:0;width:100vh;width:100dvh;height:100vw;height:100dvw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);transform:translateX(100dvw) rotate(90deg)}}
 /* Seen before any script: the name, a bar and a line, until the title is drawn (main.js). With the intro, its two screens. */
 #ui{z-index:2}
+/* The minimap, under all that is on #ui (minimap.mjs). */
+#mini{display:none;z-index:1;pointer-events:none}
 #cover{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;box-sizing:border-box;overflow:hidden;container-type:size;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#10131c;color:#fff;font:13px sans-serif;text-align:center}
 #cover h1{margin:auto;font-size:28px}
 #cover p{margin:0 0 6px}
@@ -83,6 +85,7 @@ canvas{position:absolute;left:0;top:0;display:block}
 #cover[data-failed]::after{content:attr(data-failed);position:relative;z-index:6;margin:0 16px 5vh}
 </style>
 <canvas id="city"></canvas>
+<canvas id="mini"></canvas>
 <canvas id="ui"></canvas>
 <div id="cover">
 <div id="slides"></div><img id="town-pic" alt=""><h2 id="name"><small></small><b>BOGOTÁ CITY</b></h2>
