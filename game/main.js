@@ -57,8 +57,7 @@ import { createTitleSiren } from "./title-siren.mjs";
 import { createBuzz } from "./buzz.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents, HORN } from "./sound-events.mjs";
-import { createFistButton, drawEnergy, toView, fromView, MARGIN, R } from "./fight-hud.mjs";
-import { createCarButton } from "./car-button.mjs";
+import { createFistButton, createCarButton, drawEnergy, toView, fromView, MARGIN, R } from "./fight-hud.mjs";
 import { createBrowser } from "./browser.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
@@ -166,7 +165,7 @@ const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the p
 const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
 // The fight events that show a spark: how large, how far past the middle of who is hit, along the blow, and how far below it. Of a
 // blow that is stopped, at their hands.
-const SPARK_MS = 160, SPARKS = { punch: [1, 3, -8], kick: [1, 3, 3], stomp: [1, 0, 7], hurt: [1, 2, -8], blow: [1, 2, -8], block: [0.6, -6, -8], guard: [0.6, -6, -8] };
+const SPARK_MS = 160, SPARKS = { punch: [1, 3, -8], kick: [1, 3, 3], stomp: [1, 0, 7], hurt: [1, 2, -8], blow: [1, 2, -8], block: [0.6, -4, -8], guard: [0.6, -4, -8] };
 const HIS = { punch: true, kick: true, stomp: true }; // his blows that hurt somebody
 const HIT_LIGHT = 2.5; // of who has just been hit by him, as a room's light (gl.stand)
 const SEEN = { punch: true, kick: true, stomp: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
@@ -634,7 +633,8 @@ const play = (() => {
     // What Kino does to them is remembered, and the police may hear of it.
     const OFFENCE = { hit: "blow", run_over: "run_over", car: "vehicle", stole_car: "vehicle" };
     const nursing = (id) => !!city?.ambulance.crewOnDuty(id), inWard = (id) => { const c = people.change(id); return c?.what === "ward" && clock.ms < c.at; };
-    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(what === "hit" && nursing(p.id) ? "medic" : OFFENCE[what], p); if (what === "lost_to_kino" && by === "kino" && police?.untouchable(p.id)) offence("felled", p); }; // medic: the police know no such word, and take it as grave
+    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(what === "hit" && nursing(p.id) ? "medic" : OFFENCE[what], p); // medic: the police know no such word, and take it as grave
+      if (what === "lost_to_kino" && by === "kino" && police?.untouchable(p.id)) offence("felled", p); };
     const untouchable = (id) => !!police?.untouchable(id);
     const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id) && !inWard(id) && !city?.ambulance.busy(id); };
     await go.pause();
@@ -1344,7 +1344,7 @@ const play = (() => {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
     station.x = near.x; station.y = near.y;
     buzz.feel("down");
-    fight.reset(); city.cops.reset(); offT = 0; fightTalk.clear(); city.hawkers.clear(); city.company.clear(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
+    fight.reset(); city.cops.reset(); offT = 0; dropSparks(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
   }
   function answered(choice) {

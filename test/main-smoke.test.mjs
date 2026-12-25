@@ -2598,6 +2598,37 @@ test("chased on foot: they hit him, he falls, the box opens with him lying there
   store.clear();
 });
 
+test("an officer he knocks out drops no money", async () => {
+  await soughtOnFoot();
+  const { police, cops, fight, purse } = city, { money } = city.people, { has } = money;
+  money.has = () => true; // whoever else lay there would leave their bills
+  const met = new Set(), down = () => [...met].find((p) => p.pose === POSE.DOWN && p.energy === 0 && p.out > 0); // out of the crew once down
+  assert.ok(until(() => cops.rival(centre().x, centre().y), 3600), "nobody at him");
+  let officer = null;
+  for (let i = 0; i < 3600 && !officer; i++) { if (i % 24 === 0) fight.punch(); health.heal(health.max); step(); for (const m of police.crew) met.add(m.p); officer = down(); }
+  assert.ok(officer, "none knocked out");
+  for (let i = 0; i < 360; i++) { health.heal(health.max); step(); assert.equal(purse.count, 0, "his bills are out"); }
+  assert.ok(officer.pose === POSE.DOWN && officer.out > 0, "he did not lie long enough");
+  money.has = has;
+  store.clear();
+});
+
+test("with an officer on him he does not go into a shop", async () => {
+  await chasedAtShop();
+  const { police, cops, shopping } = city, { officerNear } = police, { rival } = cops;
+  police.officerNear = () => false; // only the one on him is in the way
+  cops.rival = () => police.crew[0].p;
+  step(2);
+  theButton();
+  assert.deepEqual([shopping.busy, shopping.inside], [false, null]);
+  cops.rival = rival;
+  step(2);
+  theButton();
+  assert.equal(shopping.inside?.kind, "tienda");
+  police.officerNear = officerNear;
+  store.clear();
+});
+
 test("he knocks one out, runs, and gets away", async () => {
   await soughtOnFoot();
   const { police, cops, fight } = city;

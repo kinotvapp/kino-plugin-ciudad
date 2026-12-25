@@ -18,6 +18,6 @@ Drop your own art here and load it in `game/main.js` with `loadAssets({ images: 
 - `fist.png` is the punch button, two 192x192 cells (normal, pressed), cut from tools/ui/fist-sheet.png by `python tools/cut_fist.py` (`--check` to verify).
 - Use only letters, digits, `.`, `_` and `-` in file names. Each file up to 64 MB, 128 MB in total, 200 files.
 - After adding or changing a file run `npm run build` so Kino learns its size and hash (never write them by hand).
-- `wheel.png` (get in) and `getout.png` are buttons like `fist.png`, two 192x192 cells each, from tools/ui/drive-sheet.png by the same tool.
+- `getout.png` is a button like `fist.png`, two 192x192 cells, from tools/ui/drive-sheet.png by the same tool.
 - `rob.png` is four 192x192 cells from tools/ui/rob-sheet.png by `python tools/cut_fist.py`: a hand button and its pressed one (no longer drawn), the bundle of notes and the coin (both by the balance).
 - `faces.webp` and `faces-dye.webp` hold the 16 heads facing us, head and shoulders, 192 px a cell (women, then men), for the card and the talk; game/faces.mjs dyes them in the same colours as the street. Lossless, in steps (lossy, the rims glow). Regenerate with `python tools/make_faces.py`, or `python tools/make_faces.py women.png men.png` from two portrait sheets (4 x 2 on pure blue, hair and caps pure red, tops pure green).
