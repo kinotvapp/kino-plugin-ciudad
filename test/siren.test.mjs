@@ -11,7 +11,7 @@ function fakeContext() {
   const node = (kind, extra) => { const n = { kind, to: [], connect(x) { this.to.push(x); return x; }, disconnect() { this.to = []; }, ...extra }; ac.made.push(n); return n; };
   ac.destination = { connect() {} };
   ac.createGain = () => node("gain", { gain: param(1) });
-  ac.createBiquadFilter = () => node("filter", { frequency: param(350) });
+  ac.createBiquadFilter = () => node("filter", { frequency: param(350), Q: param(1) });
   ac.createStereoPanner = () => node("pan", { pan: param(0) });
   ac.createOscillator = () => { const o = node("osc", { frequency: param(440), on: false, stopAt: null, start() { this.on = true; }, stop(t) { this.on = false; this.stopAt = t; this.onended?.(); } }); ac.oscs.push(o); return o; };
   return ac;

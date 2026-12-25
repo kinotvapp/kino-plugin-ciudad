@@ -27,7 +27,7 @@ export function doingOf(p, fight, on) {
 const CALM = new Set(["walking", "standing", "crossing", "waiting to cross"]);
 const PRIDE_MS = 8 * DAY; // as long as beat_kino weighs in memory.mjs
 const WHILE_MS = 2 * 60000; // two game hours
-const FACTS_MAX = 1400, CARD_LINES = 7, LINE_MAX = 48;
+const FACTS_MAX = 1400, DAY_MAX = 80, CHILD = 13; // DAY_MAX: two rows of the card
 // The article of a street by how its name starts; "la" for the rest (calle, carrera, avenida, diagonal, transversal).
 const ARTICLES = [[/^Escaleras /, "las"], [/^(Callejón|Paseo) /, "el"]];
 // Words a cut line must not end in.
@@ -71,8 +71,10 @@ const WORDS = {
       angry: (woman, by) => `${woman ? "Brava" : "Bravo"} con ${by || "Kino"}`, scared: (woman, by) => `Le tiene miedo a ${by || "Kino"}`, sad: (woman, by) => `Triste por la pelea con ${by || "Kino"}`,
       spouse: (name, blow) => blow ? `Triste: a ${name || "su pareja"} le pegaron` : `Triste: ${name || "su pareja"} se metió en una pelea` },
     lost: (name, partner) => `Perdió a ${name ? `su ${partner}, ${name}` : "su pareja"}`, widowed: ["viuda", "viudo"], drowned: (name) => name ? `${name} se ahogó` : "Alguien del barrio se ahogó",
+    unknown: ["Desconocida", "Desconocido"], about: (age) => `Unos ${age} años`, child: ["niña", "niño"],
+    idle: { retired: ["pensionada", "pensionado"], seeking: "busca trabajo", study: "estudiante", home: "del hogar" },
     stranger: "alguien del barrio", also: "También recuerda",
-    sawRobbery: (who) => `Vio a Kino robar a ${who}`, broke: "Le robaron, anda sin un peso",
+    sawRobbery: (who) => `Vio a Kino robar a ${who}`,
     theirs: { bumped: (by, woman) => `${cap(by)} se tropezó con ${woman ? "ella" : "él"}`, hit: (by) => `${cap(by)} le pegó`, beat_kino: (by) => `Le ganó una pelea a ${by}`, lost_to_kino: (by) => `Perdió una pelea con ${by}`, ran_away: (by) => `Salió corriendo de ${by}`, saw_fight: (by) => `Vio a ${by} peleando`, talked: (by) => `Habló con ${by}`, robbed: (by) => `${cap(by)} le robó la plata que llevaba` },
     partner: ["esposa", "esposo"],
     manner: { angry: (by) => `Cuando habla de ${by || "Kino"} se le nota la rabia`, scared: (by) => `Cuando habla de ${by || "Kino"} le tiembla la voz`, sad: () => "Habla bajito y sin muchas ganas", happy: () => "Habla con una sonrisa" },
@@ -81,7 +83,6 @@ const WORDS = {
     turns: (age) => age ? `¡Hoy cumple ${age} años!` : "¡Hoy es su cumpleaños!",
     bothNow: (age) => `Hoy cumplen años los dos${age ? `: cumple ${age} años` : ""}`, bothTurn: "¡Hoy cumplen años los dos!", andToday: () => ", ¡y en su cumpleaños!",
     pet: (pet, coat) => `Tiene ${{ dog: ["una perra", "un perro"], cat: ["una gata", "un gato"] }[pet.kind][pet.sex === "f" ? 0 : 1]}${coat ? ` ${coat}` : ""}`, noPet: () => "No tiene mascota",
-    years: (n) => `${n} años`,
     who: (name, age, woman) => `${name} es ${woman ? "una mujer" : "un hombre"}${age ? ` de ${age} años` : ""}`,
     look: (l, woman, colour) => {
       const parts = [];
@@ -105,13 +106,10 @@ const WORDS = {
       const said = parts.map(([what, v], i) => `${i ? "su" : "Su"} ${what}${i ? "," : " es"} ${v}`);
       return said.length > 1 ? `${said.slice(0, -1).join(", ")}, y ${said.at(-1)}` : said[0];
     },
-    tastes: "Le gustan",
-    here: (parts) => `Ahora está ${parts}`, there: (place) => `Está en ${place}`, thereShort: (place) => `En ${place}`, inSide: (s) => `en ${s} de la ciudad`, near: "Cerca", now: (doing) => `En este momento está ${doing}`,
+    here: (parts) => `Ahora está ${parts}`, there: (place) => `Está en ${place}`, inSide: (s) => `en ${s} de la ciudad`, near: "Cerca", now: (doing) => `En este momento está ${doing}`,
     clock: (day, time, part) => `Es ${day}, ${time} ${part}`, noon: "del mediodía", midnight: "de la noche", never: "Nunca ha tratado con Kino", remembers: "De Kino recuerda", proud: ["Está orgullosa de haberle ganado a Kino", "Está orgulloso de haberle ganado a Kino"],
     job: "Oficio", family: "Familia", is: "Es", likes: "Le gusta", worry: "Le preocupa", wish: "Quisiera", story: "Tiene en la cabeza",
     form: { tu: "Tutea", usted: "Trata de usted" }, says: "Suele decir", pace: "Ritmo al hablar", knows: "Conoce a sus vecinos",
-    liveShort: (name, visitor) => visitor ? `De visita; vive en ${name}` : `Vive en ${name}`, withKino: "Con Kino",
-    unnamed: (woman, age) => `${woman ? "Mujer" : "Hombre"}${age ? ` de unos ${age} años` : ""}`, trusted: [["conocida", "conocido"], "de confianza", ["amiga", "amigo"]],
   },
   en: {
     doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled",
@@ -144,8 +142,10 @@ const WORDS = {
     moodShort: { harm: (woman, fear, did) => `${fear ? "Afraid" : "Angry"}: ${did}`, glad: (woman, name) => `Glad: it is ${name ? `${name}'s` : "their partner's"} birthday`, angry: (woman, by) => `Angry at ${by || "Kino"}`, scared: (woman, by) => `Afraid of ${by || "Kino"}`, sad: (woman, by) => `Sad after the fight with ${by || "Kino"}`,
       spouse: (name, blow) => `Sad: ${name || "their partner"} ${blow ? "was hit" : "got into a fight"}` },
     lost: (name, partner, woman) => `${woman ? "She" : "He"} lost ${woman ? "her" : "his"} ${name ? `${partner}, ${name}` : "partner"}`, widowed: ["widowed", "widowed"], drowned: (name) => name ? `${name} drowned` : "A neighbour drowned",
+    unknown: ["Stranger", "Stranger"], about: (age) => `About ${age}`, child: "child",
+    idle: { retired: "retired", seeking: "looking for work", study: "student", home: "homemaker" },
     stranger: "another neighbour", also: "Also remembers",
-    sawRobbery: (who, woman) => `${woman ? "She" : "He"} saw Kino rob ${who}`, broke: "Got robbed, not a peso left",
+    sawRobbery: (who, woman) => `${woman ? "She" : "He"} saw Kino rob ${who}`,
     theirs: { bumped: (by, woman) => `${cap(by)} bumped into ${woman ? "her" : "him"}`, hit: (by, woman) => `${cap(by)} hit ${woman ? "her" : "him"}`, beat_kino: (by, woman) => `${woman ? "She" : "He"} won a fight against ${by}`, lost_to_kino: (by, woman) => `${woman ? "She" : "He"} lost a fight to ${by}`, ran_away: (by, woman) => `${woman ? "She" : "He"} ran away from ${by}`, saw_fight: (by, woman) => `${woman ? "She" : "He"} saw ${by} fighting`, talked: (by, woman) => `${woman ? "She" : "He"} talked with ${by}`, robbed: (by, woman) => `${cap(by)} robbed ${woman ? "her" : "him"} of the money ${woman ? "she" : "he"} had` },
     partner: ["wife", "husband"],
     manner: { angry: (by) => `Anger shows when talking about ${by || "Kino"}`, scared: (by) => `The voice shakes when talking about ${by || "Kino"}`, sad: () => "Speaks softly, without much spirit", happy: () => "Speaks with a smile" },
@@ -154,7 +154,6 @@ const WORDS = {
     turns: (age) => age ? `Turns ${age} today!` : "Birthday today!",
     bothNow: (age, woman) => `They both have a birthday today${age ? `: ${woman ? "she" : "he"} turns ${age}` : ""}`, bothTurn: "Both have a birthday today!", andToday: (woman) => `, and on ${woman ? "her" : "his"} birthday!`,
     pet: (pet, coat, woman) => { const words = `${coat ? `${coat} ` : ""}${pet.kind}`; return `${woman ? "She" : "He"} has ${/^[aeiou]/i.test(words) ? "an" : "a"} ${words}`; }, noPet: (woman) => `${woman ? "She" : "He"} has no pet`,
-    years: (n) => `${n}`,
     who: (name, age, woman) => `${name} is a ${woman ? "woman" : "man"}${age ? `, ${age} years old` : ""}`,
     look: (l, woman, colour) => {
       const W = WORDS.en, parts = [], she = woman ? "She" : "He", a = (s) => `${/^[aeiou]/.test(s) ? "an" : "a"} ${s}`;
@@ -178,42 +177,31 @@ const WORDS = {
       const parts = [colour && `${her} favourite colour is ${colour}`, animal && `${her} favourite animal is ${animal}`, food && `${her} favourite food is ${food}`].filter(Boolean);
       return parts.length && cap(list(parts, "and"));
     },
-    tastes: "Likes",
-    here: (parts, woman) => `Right now ${woman ? "she" : "he"} is ${parts}`, there: (place, woman) => `${woman ? "She" : "He"} is at ${place}`, thereShort: (place) => `At ${place}`, inSide: (s) => `in ${s} of the city`, near: "Nearby", now: (doing, woman) => `At this moment ${woman ? "she" : "he"} is ${doing}`,
+    here: (parts, woman) => `Right now ${woman ? "she" : "he"} is ${parts}`, there: (place, woman) => `${woman ? "She" : "He"} is at ${place}`, inSide: (s) => `in ${s} of the city`, near: "Nearby", now: (doing, woman) => `At this moment ${woman ? "she" : "he"} is ${doing}`,
     clock: (day, time, part) => `It is ${day}, ${time} ${part}`, noon: "at midday", midnight: "at midnight", never: "Has never had anything to do with Kino", remembers: "Remembers about Kino", proud: ["She is proud of having beaten Kino", "He is proud of having beaten Kino"],
     job: "Job", family: "Family", is: "Character", likes: "Likes", worry: "Worried about", wish: "Wishes", story: "On their mind",
     form: { tu: "Speaks informally", usted: "Speaks formally" }, says: "Often says", pace: "Pace of speech", knows: "Knows the neighbours",
-    liveShort: (name, visitor) => visitor ? `Visiting; lives in ${name}` : `Lives in ${name}`, withKino: "With Kino",
-    unnamed: (woman, age) => `${woman ? "Woman" : "Man"}${age ? `, about ${age}` : ""}`, trusted: ["knows him", "trusts him", "friend"],
   },
 };
 
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
-// A line too long loses its last "·" items whole; a single one is cut between words.
-function short(s, max = LINE_MAX) {
-  if (s.length <= max) return s;
-  const items = s.split(" · ");
-  while (items.length > 1) {
-    items.pop();
-    if (items.join(" · ").length <= max) return items.join(" · ");
-  }
-  return `${items[0].slice(0, max).replace(/\s+\S*$/, "").replace(DANGLING, "")}…`;
-}
+const cap = (s) => s && s[0].toUpperCase() + s.slice(1);
+// A line too long is cut between words.
+const short = (s, max = DAY_MAX) => s.length <= max ? s : `${s.slice(0, max).replace(/\s+\S*$/, "").replace(DANGLING, "")}…`;
 
 /**
  * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf(); rival: the id of whom they are "fighting";
  * stage: what they are at that hour, { es, en }, as sayStage() of routines.mjs, or null: said while nothing else is going on;
- * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null.
- * trust: how well they know Kino, as trustOf() of trust.mjs, or null: everything; named: the card names them all the same. Returns { card: [lines], facts, mood }:
- * mood: that of the card's second line, when that line is one of a mood, or null.
+ * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; now: the clock of clock.mjs, or null.
+ * trust: how well they know Kino, as trustOf() of trust.mjs, or null: everything; named: the card names them all the same. Returns { card, facts, mood }:
+ * card: null without a name, else { name, under, day, hearts }, "" for a line there is nothing for; mood: what they are seen to feel, or null.
  */
-export function describe(person, { who, look, where, doing, stage = null, rival, memory, people, now, dead = false, broke = false, trust = null, named = false }, lang) {
+export function describe(person, { who, look, where, doing, stage = null, rival, memory, people, now, dead = false, trust = null, named = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
   const fullName = (p) => [say(p.first), say(p.last)].filter(Boolean).join(" ");
   const name = who ? fullName(who) : "";
-  if (!name) return { card: [], facts: "" };
+  if (!name) return { card: null, facts: "" };
   const tr = trust ?? 3; // a friend is told everything
   const woman = who.sex === "f", g = (v) => Array.isArray(v) ? v[woman ? 0 : 1] : v;
   // The calendar needs the clock: their age goes up on each birthday since day 0.
@@ -325,11 +313,6 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
     if (next.length <= FACTS_MAX) facts = next;
   }
 
-  const nearest = there ?? near[0];
-  const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
-  const time_ = now?.text(lang), line = (...parts) => parts.filter(Boolean).join(" · "), fits = (text) => text.length <= LINE_MAX;
-  const seen = tr >= 1 ? errand : ""; // a stranger shows only what is seen
-  const at = seen ? (fits(seen) ? seen : seen.replace(/,[^,]*$/, "")) : line(doingNow, zone), timed = [seen && line(at, zone, time_), line(at, time_)].find((text) => text && fits(text)) ?? at;
   // The mood that shows: a birthday of their own has its line, and leaves the mood's to fear, anger or grief.
   const shown = moods.find((m) => !(m.cause === "birthday" && (m.by === person.id || both)));
   const mourning = lost && moods.some((m) => m.cause === "loss");
@@ -338,19 +321,16 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
     : shown.cause === "spouse" ? W.moodShort.spouse(toldName, shown.blow)
     : shown.run_over || shown.stole_car ? W.moodShort.harm(woman, shown.kind === "scared", g(W.events[shown.run_over ? "wheel" : "stole_car"])) : W.moodShort[shown.kind](woman, whom(shown));
   const birthdayLine = tr >= 1 && (both ? W.bothTurn : birthday && W.turns(age));
-  const card = [
-    tr < 1 && !named ? W.unnamed(woman, age && Math.round(age / 10) * 10) : age ? `${name}, ${W.years(age)}` : name,
-    birthdayLine,
-    moodLine,
-    tr >= 1 && broke && W.broke,
-    [tr >= 1 && say(who.job?.title), tr >= 2 && (lost ? g(W.widowed) : civil && g(W[civil]))].filter(Boolean).join(" · "),
-    tr >= 1 && (tr >= 2 && addressed && addressed.length <= LINE_MAX ? addressed : lives),
-    timed,
-    nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
-    (events.length || feels !== 0) && !sore && `${W.withKino}: ${trust > 0 && feels >= 0 ? g(W.trusted[trust - 1]) : g(W.feels[feels + 3][1])}`,
-    tr >= 2 && (favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, own(who.likes))),
-  ].filter(Boolean).slice(0, CARD_LINES).map((line) => short(cap(line), seen && line === timed ? 2 * LINE_MAX : LINE_MAX)); // the activity goes on in a second line (card.mjs)
+  // One line of their day: fear, anger and grief before a birthday.
+  const happy = !!birthdayLine && !(joyless && moodLine);
+  const kind = who.job?.kind, trade = who.age && age < CHILD ? W.child : W.idle[kind] ?? say(who.job?.title);
+  const card = {
+    name: tr >= 1 || named ? [say(who.first), say(who.last).split(" ")[0]].filter(Boolean).join(" ") : g(W.unknown),
+    under: cap(tr >= 1 ? g(trade) || "" : age ? W.about(Math.round(age / 10) * 10) : ""),
+    day: tr >= 1 ? short(cap((happy ? birthdayLine : moodLine) || "")) : "",
+    hearts: tr,
+  };
 
-  const mood = birthdayLine ? "happy" : !moodLine ? null : mourning ? "sad" : shown.kind;
+  const mood = happy ? "happy" : !moodLine ? null : mourning ? "sad" : shown.kind;
   return { card, facts, mood };
 }

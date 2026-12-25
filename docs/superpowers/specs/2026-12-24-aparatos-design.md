@@ -13,7 +13,7 @@ horizontal, no vertical; y que el tamaño de los controles sea coherente con el 
 
 | | Celular o tableta | Computador |
 |---|---|---|
-| Imagen | siempre horizontal: si está derecho, el juego se dibuja girado; al tocar "Caminar" pide pantalla completa y se queda acostado si el navegador deja | la ventana que haya |
+| Imagen | siempre horizontal: si está derecho, el juego se dibuja girado; al tocar "Sobrevivir" pide pantalla completa y se queda acostado si el navegador deja | la ventana que haya |
 | Caminar | el dedo, como hoy | WASD o flechas |
 | Golpear, y el botón del momento (hablar, comprar, subir al carro) | botones, del tamaño de un dedo | barra espaciadora y E; botones pequeños con la tecla escrita |
 | Letreros y paneles | como hoy | más pequeños, legibles a la distancia de un monitor |

@@ -13,7 +13,7 @@ BOX = (128, 52, 272, 196)  # of the sheet: him facing us, a square from over his
 FILL = 1  # of the icon, his shoulders cut by its sides
 HAIR, SHIRT = (58, 42, 34), (92, 96, 106)  # at full light
 
-out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "game"
+out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "web"
 bust = np.asarray(Image.open(ROOT / "tools/kino/alto/kino-stand.png").convert("RGBA").crop(BOX)).astype(float)
 r, g, b, a = (bust[..., i] for i in range(4))
 for mask, light, colour in ((3 * (g - np.maximum(r, b)), g / 190, SHIRT), (3 * (0.55 * r - np.maximum(g, b)), r / 235, HAIR)):  # skin and lips have twice the green of such a red

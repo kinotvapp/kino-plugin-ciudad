@@ -15,6 +15,9 @@ const WINDOWS = [
   ['horn-car', 0.3, 1.2], ['horn-bus', 1.0, 1.6], ['horn-moto', 0.2, 0.6],
   ['brake', 0.5, 1.7], ['step-1', 0.2, 0.4], ['step-2', 0.2, 0.4],
   ['ambience', 11.5, 12.5],
+  ['punch-1', 0.3, 0.4], ['punch-2', 0.3, 0.4], ['punch-3', 0.3, 0.4], ['kick-1', 0.4, 0.5], ['kick-2', 0.4, 0.5],
+  ['step-tile-1', 0.2, 0.4], ['step-tile-2', 0.2, 0.4], ['step-grass-1', 0.2, 0.4], ['step-grass-2', 0.2, 0.4], ['step-earth-1', 0.2, 0.4], ['step-earth-2', 0.2, 0.4],
+  ['bird-1', 0.4, 0.8], ['bird-2', 0.4, 0.8], ['bird-3', 0.4, 0.8],
 ];
 
 test('every expected sound is in the manifest and on disk, duration in window', () => {
@@ -40,10 +43,10 @@ test('shipped files <= 350 KB in total', () => {
   assert.ok(total <= 350 * 1024, 'total ' + total);
 });
 
-test('decoded at 22.05 kHz: files (ambience included) plus code-made sounds <= 2.5 MB', () => {
-  const secs = manifest.reduce((s, m) => s + m.duration, 0) + Object.values(MADE).reduce((s, d) => s + d, 0);
+test('decoded at 22.05 kHz: files (ambience included) plus code-made sounds (with the 7 s of leaves of a park) <= 4 MB', () => {
+  const secs = manifest.reduce((s, m) => s + m.duration, 0) + Object.values(MADE).reduce((s, d) => s + d, 0) + 7.11;
   const est = secs * 22050 * 4;
-  assert.ok(est <= 2.5 * 1024 * 1024, 'decoded ' + est);
+  assert.ok(est <= 4 * 1024 * 1024, 'decoded ' + est);
 });
 
 test('the duplicate bus original is not kept', () => {
@@ -58,4 +61,12 @@ test('the two footsteps have the same level (manifest levels are tied to the exa
     assert.ok(m.peakDb <= -1, m.name + ' peak ' + m.peakDb);
   }
   assert.ok(Math.abs(a.rmsDb - b.rmsDb) <= 2, `step levels ${a.rmsDb} vs ${b.rmsDb}`);
+});
+
+test('what make_foley.py makes is small, and comes out at the levels the gains count on', () => {
+  const of = (re) => manifest.filter((m) => re.test(m.name));
+  assert.ok(of(/^(punch|kick|step-(tile|grass|earth))-/).reduce((s, m) => s + m.bytes, 0) < 40 * 1024);
+  for (const m of of(/^bird-/)) assert.ok(m.bytes < 6 * 1024, `${m.name} ${m.bytes}`);
+  for (const m of of(/^(punch|kick)-/)) assert.ok(Math.abs(m.peakDb) <= 0.3, `${m.name} peak ${m.peakDb}`);
+  for (const [name, rms] of [['tile', -24.4], ['grass', -26], ['earth', -25.2]]) for (const m of of(new RegExp(`^step-${name}-`))) assert.ok(Math.abs(m.rmsDb - rms) <= 0.3, `${m.name} rms ${m.rmsDb}`);
 });
