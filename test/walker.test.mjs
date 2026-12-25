@@ -8,19 +8,24 @@ test("dirIndex covers the 8 unit directions", () => {
   v.forEach(([x, y], i) => assert.equal(dirIndex(x, y), i, DIRS[i]));
 });
 
-test("runs after 2000 ms held in one sector, speed 160", () => {
+test("runs after 500 ms held, speed 160", () => {
   const w = createWalker();
-  let s = w.update(1, 0, 1, 1999);
+  let s = w.update(1, 0, 1, 499);
   assert.equal(s.running, false); assert.equal(s.vx, 80);
   s = w.update(1, 0, 1, 1);
   assert.equal(s.running, true);
   assert.equal(w.update(1, 0, 1, RAMP_MS).vx, 160);
 });
 
-test("switching sector resets the timer", () => {
-  const w = createWalker();
-  w.update(1, 0, 1, 1900);
-  assert.equal(w.update(0, 1, 1, 200).running, false);
+test("a turn neither puts off the run nor ends it", () => {
+  const w = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED });
+  w.update(1, 0, 1, 400);
+  assert.equal(w.update(0, 1, 1, 100).running, true);
+  w.update(0, 1, 1, RAMP_MS);
+  for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [Math.SQRT1_2, Math.SQRT1_2]]) {
+    const s = w.update(x, y, 1, 16);
+    assert.ok(s.running && s.strides && Math.abs(Math.hypot(s.vx, s.vy) - RUN_SPEED) < 1e-9, `${x},${y}`);
+  }
 });
 
 test("strength 0.4 walks at 80 but never runs, even after 5000 ms", () => {
@@ -30,12 +35,12 @@ test("strength 0.4 walks at 80 but never runs, even after 5000 ms", () => {
   assert.equal(s.moving, true); assert.equal(s.running, false); assert.equal(s.vx, 80);
 });
 
-test("strength exactly 0.5 never runs; 0.51 runs after 2000 ms", () => {
+test("strength exactly 0.5 never runs; 0.51 runs after 500 ms", () => {
   let w = createWalker(), s;
   for (let i = 0; i < 50; i++) s = w.update(1, 0, 0.5, 100);
   assert.equal(s.running, false);
   w = createWalker();
-  assert.equal(w.update(1, 0, 0.51, 1999).running, false);
+  assert.equal(w.update(1, 0, 0.51, 499).running, false);
   assert.equal(w.update(1, 0, 0.51, 1).running, true);
 });
 
@@ -106,7 +111,7 @@ function held(ms, dt = 10, w = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED
 
 test("walking to running: the speed climbs straight over RAMP_MS, the running cells from the middle on", () => {
   assert.equal(RAMP_MS, 220);
-  const { w } = held(1990), seen = [];
+  const { w } = held(490), seen = [];
   for (let t = 0; t <= 300; t += 10) { const s = w.update(1, 0, 1, 10); seen.push([s.vx, s.strides, s.running]); }
   assert.ok(seen.every(([v, , r]) => r && v > 60 && v <= RUN_SPEED), "running is told at the same moment as ever");
   assert.ok(Math.abs(seen[10][0] - (60 + RUN_SPEED) / 2) < 1e-9 && Math.abs(seen[11][0] - seen[10][0] - (RUN_SPEED - 60) * 10 / 220) < 1e-9, "straight");
@@ -115,9 +120,9 @@ test("walking to running: the speed climbs straight over RAMP_MS, the running ce
   assert.equal(seen.filter(([, s], i) => i && s !== seen[i - 1][1]).length, 1, "one threshold, no flicker");
 });
 
-test("a quick turn while running: down to walking by the same ramp, not at once", () => {
+test("a weak push while running: down to walking by the same ramp, not at once", () => {
   const { w } = held(2500), seen = [];
-  for (let t = 0; t < 300; t += 10) { const s = w.update(0, 1, 1, 10); seen.push([s.vy, s.strides, s.running]); }
+  for (let t = 0; t < 300; t += 10) { const s = w.update(0, 1, 0.4, 10); seen.push([s.vy, s.strides, s.running]); }
   assert.ok(!seen[0][2] && seen[0][0] > RUN_SPEED - 10 && seen[0][1], "still nearly at a run");
   assert.ok(seen.every(([v], i) => !i || v <= seen[i - 1][0]), "only down");
   assert.deepEqual([seen.at(-1)[0], seen.at(-1)[1]], [60, false]);
@@ -135,7 +140,7 @@ test("letting go stops him at once and he sets off walking at once, chased or no
 });
 
 test("the step goes on across the change, a run cycle of 8 steps in 450 ms", () => {
-  const { w, s: first } = held(1500);
+  const { w, s: first } = held(300);
   let last = first.frame;
   for (let t = 0; t < 1500; t += 10) {
     const f = w.update(1, 0, 1, 10).frame;

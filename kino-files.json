@@ -907,8 +907,8 @@
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 4160,
-      "sha256": "b2b9a077e8ad56c23f07236f48ee8911b8077d8726ba4171c6707d3a7c475122"
+      "bytes": 4086,
+      "sha256": "ac0b49cd113e349c3565c1102a5a84b56f5838bba1c96dfcd4aac971894643cf"
     },
     {
       "path": "game/wardrobe.mjs",
