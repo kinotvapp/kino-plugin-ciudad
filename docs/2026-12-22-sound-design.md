@@ -25,7 +25,7 @@ size).
   (bus horn ~1.5 s); footsteps two single steps of ~0.3 s.
 - The ambience is a seamless ~12 s mono loop (the end crossfaded into the start), 22.05 kHz, ~48 kbps, decoded into the
   bank like the effects and played as a looping buffer source with its own gain (see Ruling). No media element.
-- Budget: shipped sound files <= 350 KB in total; decoded total (effects, ambience and the code-made TV sounds) <= 2.5 MB
+- Budget: shipped sound files <= 350 KB in total; decoded total (effects, ambience, the code-made TV sounds and a park's leaves) <= 4 MB
   (sum of duration x 22 050 x 4 bytes; the AudioContext is created at 22.05 kHz).
 - At most 8 effects at once; the quietest/oldest is dropped.
 

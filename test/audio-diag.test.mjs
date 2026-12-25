@@ -33,7 +33,7 @@ test("unlock resumes the context once; the ambience loop is one buffer source", 
   assert.equal(ac.starts, 1);
   const d = sfx.diagState();
   assert.equal(d.bank, "ok");
-  assert.equal(d.buffers, 9);
+  assert.equal(d.buffers, 23);
   assert.equal(d.amb, "playing");
 });
 
