@@ -2549,15 +2549,15 @@ test("vibration is on the title only with a motor; with a Kino that has no hapti
   kino.haptics = haptics;
 });
 
-test("the minimap: the arrow to don Carlos from the start, the way once the errand is taken, hidden on a platform", async () => {
+test("the minimap: no arrow to don Carlos while he only offers, the way once the errand is taken, hidden on a platform", async () => {
   store.clear();
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens } = city);
-  const { story } = __g, ui = els.ui.getContext("2d"), moved = [];
-  ui.translate = (x, y) => moved.push([x, y]);
+  const { story } = __g, ui = els.ui.getContext("2d");
+  // The arrows on the edge painted over some frames, with #ui painted again.
+  const onEdge = () => { let n = 0; ui.moveTo = (x, y) => { if (x === 14 && y === 0) n++; }; for (const f of changed) f(kino.device); step(3); delete ui.moveTo; return n; };
   step(30);
-  assert.ok(moved.length, "no arrow on the edge");
-  delete ui.translate;
+  assert.equal(onEdge(), 0, "an arrow on the edge to a mission only offered");
   assert.deepEqual([story.offered.who, __g.guide.to, __g.guide.route], [2416, null, null]);
   assert.equal(els.mini.style.display, "block");
   written.length = 0;
@@ -2587,8 +2587,6 @@ test("the minimap: the arrow to don Carlos from the start, the way once the erra
   }
   step(90);
   assert.ok(arrows()[0] > 0, "the arrows do not come back");
-  // The arrows on the edge painted over some frames, with #ui painted again.
-  const onEdge = () => { let n = 0; ui.moveTo = (x, y) => { if (x === 14 && y === 0) n++; }; for (const f of changed) f(kino.device); step(3); delete ui.moveTo; return n; };
   assert.equal(onEdge(), 0, "an arrow on the edge with a way on the ground");
   Object.defineProperty(__g.guide, "afoot", { get: () => true, set: noop, configurable: true }); // to be walked from here: it points at her again
   assert.ok(onEdge() > 0, "no arrow on the edge while he is to go on on foot");

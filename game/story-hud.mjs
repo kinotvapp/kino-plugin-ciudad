@@ -1,7 +1,7 @@
 // The mission on the #ui canvas: the arrow or mark of its target, and a passing banner. The goal is the minimap's (minimap.mjs).
 // createStoryHud({ lang }) -> { show(text, note), update(dt), key(state), draw(ctx, state, viewW, viewH) }.
 //   state: { goal: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
-//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, the arrow or a "!" over whom makes it.
+//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, a "!" over whom makes it while they are in view.
 //            platform: he stands on one, with ride.mjs's buttons up the right side. guided: there is a way to follow: no arrow on the edge.
 // block(rows) -> (ctx, font, text, max) => { lines, width }
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
@@ -68,7 +68,7 @@ export function createStoryHud({ lang } = {}) {
     if (target) arrowTo(target, cam, w, h, mark);
     if (!target) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
     if (!mark.on) {
-      if (guided) { mark.x = mark.y = 0; return; }
+      if (!goal || guided) { mark.x = mark.y = 0; return; } // only a mission he has taken on points the way (owner)
       mark.kind = ARROW;
       const left = w - MINI - ARROW_R; // out of that corner the shorter way; on a platform there is no minimap
       if (!platform && mark.x > left && mark.y < UNDER) { if (UNDER - mark.y < mark.x - left) mark.y = UNDER; else mark.x = left; }

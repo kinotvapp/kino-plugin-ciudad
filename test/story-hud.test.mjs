@@ -59,12 +59,14 @@ test("the arrow never goes under the minimap nor its box", () => {
   }
 });
 
-test("an offer is only a mark over the giver, or the arrow to them out of view", () => {
+test("an offer is only a mark over the giver, and nothing out of view: no arrow without a mission", () => {
   const giver = { id: 1, x: 1100, y: 1000, person: true };
   const ctx = painted(at({ goal: null, target: giver, headY: 150 }));
   assert.deepEqual(ctx.texts, [{ s: "!", x: 420, y: 148, style: "#f5c518" }]);
   const away = painted(at({ goal: null, target: { ...giver, x: 9000 } }));
-  assert.deepEqual([away.texts, away.rects, away.fills, away.moves[0]], [[], [], ["#f5c518"], [612, 184]]);
+  assert.deepEqual([away.texts, away.rects, away.fills, away.moves], [[], [], [], []]);
+  const hud = createStoryHud({ lang: "es" }), key = (x) => hud.key(at({ goal: null, target: { ...giver, x } }));
+  assert.equal(key(9000), key(9400), "painted again for nothing");
 });
 
 test("a step: a down triangle over it in view, the arrow out of view", () => {
