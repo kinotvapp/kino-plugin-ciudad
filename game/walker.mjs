@@ -38,21 +38,20 @@ export function kinoCell(dir, column, running, out) {
 // Between walking and running the speed changes over this, not at once.
 export const RAMP_MS = 220;
 
-export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000, minStrength = 0.5 } = {}) {
+export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 500, minStrength = 0.5 } = {}) {
   // running: he is told to run; strides: he is past the middle of the change, and shows it. still: ms since he stopped.
   const state = { vx: 0, vy: 0, dir: 0, moving: false, running: false, strides: false, frame: 0, still: 0 };
-  let heldMs = 0, clock = 0, sector = -1, pace = 0;
+  let heldMs = 0, clock = 0, pace = 0;
   return {
-    // chased: a strong push runs at once, whatever the turns (main.js, while the police or his foe go after him).
+    // chased: a strong push runs at once (main.js, while the police or his foe go after him).
     update(dx, dy, strength, dtMs, chased = false) {
       if (strength <= 0 || (dx === 0 && dy === 0)) {
         state.vx = state.vy = 0; state.moving = state.running = state.strides = false; state.frame = 0; state.still += dtMs;
-        heldMs = 0; clock = 0; sector = -1; pace = 0;
+        heldMs = 0; clock = 0; pace = 0;
         return state;
       }
       const d = dirIndex(dx, dy), len = Math.hypot(dx, dy);
-      if (d !== sector) { sector = d; heldMs = 0; }
-      // Only a strong push (> minStrength) counts toward running; a weak one walks and resets the hold.
+      // Only a strong push (> minStrength) counts toward running; a weak one walks and resets the hold. A turn does not (owner).
       if (strength > minStrength) heldMs += dtMs; else heldMs = 0;
       state.dir = d; state.moving = true; state.still = 0; state.running = heldMs >= runAfterMs || (chased && strength > minStrength);
       // He sets off walking at once; from then on the speed goes to the other one over RAMP_MS.
