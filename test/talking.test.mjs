@@ -62,7 +62,8 @@ test("who can be talked to: within 120, on their feet, calm, off the street and 
   for (const [set, undo] of [[() => (s.held = true), () => (s.held = false)], [() => (s.street = true), () => (s.street = false)], [() => (s.rival = 3), () => (s.rival = -1)],
     [() => (city.fight.foe = {}), () => (city.fight.foe = null)], [() => (kino.alive = false), () => (kino.alive = true)],
     [() => (city.fight.busy = true), () => (city.fight.busy = false)], [() => (city.ride.busy = true), () => (city.ride.busy = false)], [() => (city.purse.bending = true), () => (city.purse.bending = false)],
-    [() => (city.taking = { busy: true }), () => (city.taking = { busy: false })]]) { // on his way into a car; at the wheel he is not `alive` for them
+    [() => (city.taking = { busy: true }), () => (city.taking = { busy: false })], // on his way into a car; at the wheel he is not `alive` for them
+    [() => (city.cops = { rival: () => person }), () => (city.cops = { rival: () => null })]]) { // an officer at him (cops.mjs)
     set();
     assert.ok(!talking.can(7));
     undo();

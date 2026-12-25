@@ -21,7 +21,9 @@ import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
-const written = []; // every text painted; "wheel", "getout", "fist": the round button
+const written = []; // every text painted; "getout", "fist": the round button
+const CAR_WORDS = ["Robar", "Steal", "Subir", "Get in"]; // the button over a vehicle
+let carAt = null; // where its word was last painted
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
@@ -32,7 +34,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 const ctx2d = () => new Proxy({
   createRadialGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -326,6 +328,9 @@ function tapAt(x, y) {
   const { scale, offsetX, offsetY } = __g.view, e = { pointerId: 7, pointerType: "touch", clientX: (at.x * scale + offsetX) / 2, clientY: (at.y * scale + offsetY) / 2, preventDefault: noop };
   for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f(e);
 }
+// The button over a car: its word since the last repaint, and a tap where it is.
+const carWord = () => written.slice(cleared).find((s) => CAR_WORDS.includes(s)) ?? null;
+const tapCar = () => { assert.ok(carWord(), "no button over it"); tapAt(carAt.x, carAt.y); };
 const drowned = [];
 let struck = -1;
 
@@ -1396,10 +1401,10 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
   assert.ok(until(() => driving.speed === 0, 200));
 });
 
-test("a car whose driver is out: the wheel, in, off with its dents, out again, in again; a crash; and a parked one, with its alarm", async () => {
+test("a car whose driver is out: Robar over it, in, off with its dents, out again, in again; a crash; and a parked one, with its alarm", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens, grid, dip } = city);
-  const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "wheel", "getout"].includes(s)); };
+  const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "getout"].includes(s)); };
   const side = (c, k = 1) => ({ x: c.x - k * c.hy * (c.vehicle.width / 2 + 9), y: c.y + k * c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } city.fight.reset(); };
   const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
   let car;
@@ -1407,15 +1412,17 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   assert.ok(until(() => (car = traffic.cars.find((c) => c.placed && c.vehicle.dentedOpen && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01 && open2(side(c)) && open2(side(c, -1)))), 1200), "no car");
   car.cruise = car.speed = 0;
   put(side(car).x, side(car).y); nobodyNear(); step(3);
-  assert.equal(button(), "fist", "its driver is in it");
+  assert.equal(button(), "fist", "the fist stays");
+  assert.match(carWord(), /^(Robar|Steal)$/, "its driver is in it");
   const { uid, vehicle } = car;
   for (let n = 0; n < 5; n++) carhits.crash(car, 100, car.x, car.y);
   const id = carhits.driver(car);
   assert.ok(until(() => carhits.empty(car), 400), "nobody got out");
   for (let k = 0; k < 40; k++) { nobodyNear(); put(side(car).x, side(car).y); step(); }
   assert.ok(until(() => { nobodyNear(); return taking.can === car; }, 200), "he cannot get in");
-  assert.equal(button(), "wheel");
-  tap(); step(); nobodyNear();
+  assert.equal(button(), "fist");
+  assert.match(carWord(), /^(Robar|Steal)$/);
+  tapCar(); step(); nobodyNear();
   assert.ok(taking.busy);
   assert.ok(until(() => { nobodyNear(); return driving.on; }, 300), "not in");
   assert.ok(!car.placed && driving.uid === uid && driving.vehicle === vehicle && carhits.look(driving).dents === 1 && !carhits.look(driving).door);
@@ -1430,7 +1437,8 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   const left = standing.list.at(-1);
   assert.ok(left.uid === uid && Math.hypot(centre().x - left.x, centre().y - left.y) < 50 && carhits.look(left).dents === 1);
   assert.ok(until(() => taking.can === left, 60)); // his own again: no lock
-  tap(); assert.ok(until(() => driving.on, 200) && driving.uid === uid && !standing.list.includes(left));
+  step(2); assert.match(carWord(), /^(Subir|Get in)$/);
+  tapCar(); assert.ok(until(() => driving.on, 200) && driving.uid === uid && !standing.list.includes(left));
 
   // Into the back of one that stands.
   const other = traffic.cars.find((c) => c.placed && c.vehicle.dented && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01);
@@ -1456,7 +1464,7 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   sfx.play = (name, at) => { heard.push([name, at?.rate0]); play(name, at); };
   put(side(p, 1.2).x, side(p, 1.2).y); step(2); nobodyNear();
   assert.ok(until(() => { nobodyNear(); return taking.can === p; }, 60));
-  tap();
+  step(2); tapCar();
   let frames = 0;
   assert.ok(until(() => { nobodyNear(); frames++; return driving.on; }, 400), "locked for good");
   sfx.play = play;
@@ -1464,13 +1472,40 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   assert.deepEqual([driving.uid, standing.list.includes(p), standing.at(p.x, p.y)], [p.uid, false, null]);
 });
 
-test("beside a vehicle that can be taken: in a talk there is no wheel and no getting in; at the wheel nobody can be talked to", async () => {
+test("a car waiting at a light: Robar over it, the fist still a fist; its driver out, and off with it", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { traffic, carhits, driving, taking, fight } = city, { view } = __g;
+  const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 9), y: c.y + c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } };
+  const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
+  // One whose driver runs rather than fights (fight.mjs).
+  const timid = (c) => { const id = city.drivers.of(c); return id >= 0 && limitOf(id, 1) === 100; };
+  let car;
+  step(300); // who drives which car is found out one a frame
+  assert.ok(until(() => (car = traffic.cars.find((c) => c.placed && c.vehicle.kind === "car" && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01 && open2(side(c)) && timid(c))), 1200), "no car");
+  car.cruise = car.speed = 0;
+  const { uid } = car; // the car object is used again once taken
+  put(side(car).x, side(car).y); nobodyNear(); fight.reset(); step(3);
+  assert.equal(taking.can, car);
+  assert.match(carWord(), /^(Robar|Steal)$/);
+  assert.ok(carAt.y < toView(car.x, car.y, __g.cam, view.viewW, view.viewH, { x: 0, y: 0 }).y, "over it");
+  tapAt(view.viewW - 46, view.viewH - 46);
+  assert.ok(until(() => fight.busy, 5) && !taking.busy, "the fist does not punch");
+  assert.ok(until(() => !fight.busy && taking.can === car, 120), "not offered after the blow");
+  step(2); tapCar(); step();
+  assert.ok(taking.busy && !carWord(), "on his way to the door there is no button");
+  assert.ok(until(() => { nobodyNear(); return driving.on; }, 600), "not off with it");
+  assert.equal(driving.uid, uid);
+  driving.leave();
+});
+
+test("beside a vehicle that can be taken: in a talk there is no button and no getting in; at the wheel nobody can be talked to", async () => {
   const p = await talkTo([], (q) => q.move < 2), { standing, taking, driving } = city, { view } = __g;
   assert.ok(__g.talking.on);
   const x = centre().x + 40, y = centre().y;
   standing.put(VEHICLES.find((v) => v.id === "motorbike"), x, y, 0, "beside him");
   written.length = 0; step(5);
-  assert.ok(!taking.can && !written.includes("wheel"));
+  assert.ok(!taking.can && !written.some((s) => CAR_WORDS.includes(s)));
   tapAt(view.viewW - 46, view.viewH - 46); step(5);
   assert.ok(!taking.busy && !driving.on);
   __g.talking.stop(); step(3);
