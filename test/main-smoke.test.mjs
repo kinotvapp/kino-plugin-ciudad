@@ -945,8 +945,9 @@ test("a talk with somebody on their way: it is about the moment of the day they 
 test("somebody walking by who is tapped waits for him to press the button", async () => {
   await talkTo([], (q) => q.move === 1);
   __g.talking.stop();
-  assert.ok(until(() => people().some((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0)), 1500));
-  const p = people().find((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0));
+  const by = (q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0) && !__g.memory.of(q.id).length; // not somebody he has hit before: they would fight him
+  assert.ok(until(() => people().some(by), 1500));
+  const p = people().find(by);
   put(p.x - 24, p.y);
   step(1);
   tap(p);
@@ -1612,6 +1613,7 @@ test("a patrol car whose officers are after him: Robar over it, off with it, fou
   await intoPatrol();
   const { police, driving, traffic } = city, { uid, x, y } = driving;
   assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  Object.defineProperty(police, "drags", { get: () => false, configurable: true }); // an officer beside it would have him out
   step(60);
   assert.ok(driving.on && driving.uid === uid && Math.hypot(driving.x - x, driving.y - y) < 40, "it goes off by itself");
   assert.ok(!traffic.cars.some((c) => c.placed && c.uid === uid), "somebody else has it too");
