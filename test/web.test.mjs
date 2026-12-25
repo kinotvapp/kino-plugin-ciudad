@@ -189,7 +189,9 @@ test("the browser brings the plugins and says whether less should move", () => {
 test("the page's name, icon and manifest, all by paths that hold in any folder", () => {
   const file = (name) => readFileSync(new URL(`../web/${name}`, import.meta.url)), html = readFileSync(new URL("../game/index.html", import.meta.url), "utf8");
   assert.match(html, /<title>Kino Ciudad<\/title>/);
-  for (const has of ['name="description"', 'name="theme-color"', 'property="og:title"', 'property="og:description"', 'property="og:type"', 'rel="icon"', 'href="manifest.json"']) assert.ok(html.includes(has), has);
+  for (const has of ['name="description"', 'name="theme-color"', 'property="og:title"', 'property="og:description"', 'property="og:type"']) assert.ok(html.includes(has), has);
+  assert.doesNotMatch(html, /<link\b/i, "Kino refuses a page with a <link>: they are in web/head.html, put in where the web page is made");
+  for (const has of ['rel="icon"', 'href="/manifest.json"']) assert.ok(file("head.html").toString().includes(has), has);
   assert.doesNotMatch(html, /(href|src)="(\/|https?:)/);
   const m = JSON.parse(file("manifest.json"));
   assert.deepEqual([m.name, m.display, m.orientation, m.start_url], ["Kino Ciudad", "fullscreen", "landscape", "./index.html"]);
