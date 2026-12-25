@@ -39,6 +39,8 @@ export const LINES = {
     ["¡Voy con el credo en la boca!", "I'm saying my prayers back here!"], ["¡No soy bulto de papa!", "I'm not a sack of potatoes!"], ["¡Así no se puede, me bajo!", "This won't do, I'm off!"]),
   police: lines(["¿La policía? ¡A mí déjeme aquí!", "The police? Leave me here!"], ["Yo no voy con usted, pare", "I'm not with you, pull over"], ["¡Uy no, en esas no me meto!", "Oh no, not getting into that!"],
     ["¿Lo vienen siguiendo? Me bajo", "Are they after you? I'm out"], ["Yo no vi nada, pero me bajo", "I saw nothing, but I'm getting out"], ["¡Qué pena, yo soy gente decente!", "Sorry, I'm a decent person!"]),
+  left: lines(["¿Y ahora quién me lleva?", "And who's taking me now?"], ["¡Me dejó botado!", "You've left me stranded!"], ["¡Oiga, que yo no he llegado!", "Hey, I'm not there yet!"],
+    ["Hasta aquí llegamos, y no pago", "This is as far as we go, and I'm not paying"], ["¡Qué tal la gracia! Me tocó a pie", "Very funny! Walking it is"], ["Así no hay quien llegue, vecino", "Nobody gets anywhere like this, neighbour"]),
 };
 
 /** Which of the city's places a cab can be told to go to: those with a road cell within 3 cells of their door, and where to stop there. */
@@ -178,7 +180,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
   const inside = () => state === "riding" || state === "leaving";
 
   return {
-    update(dt, { cab, working, calm, view }) {
+    update(dt, { cab, working, calm, chased, view }) { // calm: somebody new may call; chased: they are after him, which a fine is not
       updating = true;
       count = 0;
       for (let i = 0; i < queued; i++) Object.assign(events[count++] ??= {}, later[i]);
@@ -187,11 +189,14 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       apart -= dt;
       if (inside()) {
         const halted = cab && Math.abs(cab.speed) < STILL;
-        if (!cab) { getOut(); done(); }
-        else {
+        if (!cab || (cab.dead && halted)) { // he has left them, or it will not go on
+          const p = getOut();
+          if (state === "riding") emit("left", p?.x ?? seat.x, p?.y ?? seat.y, line("left", LINES.left));
+          done();
+        } else {
           if (state === "riding") {
             ride.left = Math.max(0, ride.left - dt);
-            if (!calm) frighten("police");
+            if (chased) frighten("police");
             else if (halted && dist(cab, ride.to) <= ARRIVED) pay();
           }
           if (state === "leaving" && halted) { getOut(); done(); }
@@ -199,7 +204,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       } else if (client.p) {
         const p = client.p;
         ms += dt;
-        if (!mine() || !cab || !working || !calm || ms >= PATIENCE_MS || dist(cab, p) >= GIVEN_UP * tile) letGo();
+        if (!mine() || !cab || !working || chased || ms >= PATIENCE_MS || dist(cab, p) >= GIVEN_UP * tile) letGo();
         else if (state === "hailing") {
           if (Math.abs(cab.speed) < STILL && dist(cab, p) <= BESIDE) { state = "boarding"; ms = 0; }
           else hails(cab);
@@ -210,7 +215,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
         if (!cab || !working) state = "off";
         else {
           if (state === "off") { state = "free"; nextCall(); }
-          if (calm && stops.length && (wait -= dt) <= 0 && !call(cab, view)) wait = AGAIN_MS;
+          if (calm && !cab.dead && stops.length && (wait -= dt) <= 0 && !call(cab, view)) wait = AGAIN_MS;
         }
       }
       updating = false;

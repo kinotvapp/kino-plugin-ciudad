@@ -113,7 +113,7 @@ import { coloursOf } from "./outfit.mjs";
 import { createRiders } from "./riders.mjs";
 import { createMovies } from "./movies.mjs";
 import { createBody } from "./needs.mjs";
-import { createShopping } from "./shopping.mjs";
+import { attendant, createShopping } from "./shopping.mjs";
 import { createWardrobe } from "./wardrobe.mjs";
 import { createStreetPill } from "./street-pill.mjs";
 import { createAddressPanel } from "./address-panel.mjs";
@@ -161,7 +161,7 @@ const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall b
 const NO_CREW = []; // out of a chase nobody fights him
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
-const WORK = { es: "Trabajar", en: "Work" }, FARE_MS = 2600, FARE_MOOD = { paid: "happy", late: "angry", scared: "scared" };
+const WORK = { es: "Trabajar", en: "Work" }, FARE_MS = 2600, FARE_MOOD = { paid: "happy", late: "angry", left: "angry", scared: "scared" };
 const SIREN = { es: "Sirena", en: "Siren" }, OWN_SIREN = "own", WAIL = { gain: 1, pan: 0, tone: "yelp" }; // of the patrol car he drives, at his ears
 const BUS_FARE = pesos(PRICES.transit.transmikino).replace(" ", ""); // as the station's panel writes it (ride.mjs)
 // What he says beside a TransmiKino in the street; the first time the first one, which says what to do.
@@ -325,7 +325,7 @@ const play = (() => {
   let nextSpark = 0;
   const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES + 1 + 1); // one for the shouts of fights and goals, the sellers' cries, what people say to each other, Kino by a bus and who takes his taxi: none over another
   const fare = { text: "", id: -1, x: 0, y: 0, w: 0, ms: 0, t: 0 }; // what who takes his taxi is saying
-  const shift = { cab: null, working: false, calm: true, view: null }; // taxi.update's
+  const shift = { cab: null, working: false, calm: true, chased: false, view: null }; // taxi.update's
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false, crew: false }; // partsOf's
   const dressed = newParts(); // partsOf's
@@ -780,8 +780,12 @@ const play = (() => {
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
+    // Who may hail a cab: nobody the story, a talk or a bubble has, nor who would shut their stall by going; and in sight.
+    const sellers = places.workplaces().filter((w) => w.seller);
+    city.mayHail = (p) => !untouchable(p.id) && !story.isCast(p.id) && !isNeeded(p.id) && !busy(p) && card.id !== p.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id)
+      && !sellers.some((w) => attendant(citizens, w.seller) === p) && inSight(p);
     city.taxi = createTaxi({ citizens, stops: cabStops(places.workplaces(), citizens.kindAt), see, seed: Date.now(), earn: (n) => people.money.wallet.earn(n, "taxi"), tell,
-      fits: (p) => !untouchable(p.id) && !story.isCast(p.id) && !isNeeded(p.id) && !busy(p) && card.id !== p.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && inSight(p) });
+      fits: city.mayHail });
     // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together. Its dice, as those of the habits, are always the same: they move people.
     city.company = createCompany({ citizens, placer, words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
       hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, homely: (p) => !BUSY_ZONES.has(places.zoneAt(p.x, p.y)?.key), spare: presence.spare, visible: (p) => inView(p, cam, 0),
@@ -1413,7 +1417,8 @@ const play = (() => {
     const { taxi, driving } = city;
     if (!driving.on) driving.working = false;
     shift.cab = driving.on && driving.vehicle.id === "taxi" ? driving : null;
-    shift.working = !!driving.working; shift.calm = city.police.state === "calm"; shift.view = seen;
+    const { state: law, offer } = city.police;
+    shift.working = !!driving.working; shift.calm = law === "calm"; shift.chased = law === "chase" || law === "caught" && !offer?.fine; shift.view = seen;
     taxi.update(dt, shift);
     if (fare.ms > 0) { fare.ms -= dt; fare.t += dt; }
     for (let i = 0; i < taxi.count; i++) {
@@ -1453,7 +1458,8 @@ const play = (() => {
     buzz.feel("down");
     fight.reset(); city.cops.reset(); offT = 0; dropSparks(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
-    city.driving.siren = false; city.taxi.end();
+    city.driving.siren = false;
+    if (!city.police.offer?.fine) city.taxi.end(); // for a fine they wait in the car
   }
   function answered(choice) {
     const out = city.police.answer(choice);
@@ -1468,6 +1474,7 @@ const play = (() => {
     const { me, driving, presence, pets, night0: at } = city;
     voices.hushAll();
     clock.skipTo(at.until);
+    city.taxi.end(); // whoever waited out a fine does not wait the night
     if (driving.on) driving.leave(); // a stolen car goes back
     me.x = at.x - KINO_BOX / 2; me.y = at.y - KINO_BOX / 2;
     health.restore(); knockLeft = 0; fadeIn = FADE_IN_MS; refill = true; uiDirty = true;

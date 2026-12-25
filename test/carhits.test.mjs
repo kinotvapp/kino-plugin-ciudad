@@ -759,12 +759,12 @@ test("stole_car is told once, when he drives off", () => {
   assert.deepEqual([w.told.filter(([what]) => what === "stole_car"), w.hits.onFoot(SHY[0])], [[["stole_car", SHY[0], "kino"]], true]);
 });
 
-test("the taxi he drives takes half: blows and bumps; another car of his, and a taxi he has left, take it all", () => {
-  const w = world(), taxi = his(300, 300, { vehicle: vehicle("taxi") }), other = his(500, 300, { uid: "other" }), left = his(700, 300, { uid: "left", vehicle: vehicle("taxi"), on: false, empty: true });
-  for (const c of [taxi, other, left]) w.hits.bump(c, c.x, c.y, 40); // 80 (whole), 60 (dented), 60
-  assert.deepEqual([w.hits.look(taxi).dents, w.hits.look(other).dents, w.hits.look(left).dents], [0, 1, 1]);
-  w.hits.crash(taxi, 140, 300, 300); // 30 of a crash: 15
-  assert.equal(w.hits.look(taxi).dents, 1); // 65
-  for (let k = 0; k < 4; k++) w.hits.bump(taxi, 300, 300, 30);
-  assert.ok(!w.hits.broken(taxi)); // 5
+test("the taxi he drives takes three times as much to wreck, by soft blows and hard ones; another car of his, and a taxi he has left, take it all", () => {
+  // How many of those blows until it is wrecked.
+  const lasts = (thing, blow) => { const w = world(); let n = 0; while (!w.hits.broken(thing) && n < 1000) { blow(w, thing); n++; } return n; };
+  const taxi = () => his(300, 300, { vehicle: vehicle("taxi") }), others = [() => his(500, 300, { uid: "other" }), () => his(700, 300, { uid: "left", vehicle: vehicle("taxi"), on: false, empty: true })];
+  for (const [blow, n] of [[(w, c) => w.hits.bump(c, c.x, c.y, 1), 100], [(w, c) => w.hits.bump(c, c.x, c.y, 5), 20], [(w, c) => w.hits.crash(c, 123.4, c.x, c.y), 4]]) {
+    for (const other of others) assert.equal(lasts(other(), blow), n);
+    assert.equal(lasts(taxi(), blow), 3 * n);
+  }
 });

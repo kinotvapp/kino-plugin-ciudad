@@ -3035,7 +3035,7 @@ async function fare() {
 
 const inStreet = (id) => Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id).includes(id);
 
-test("at the wheel of a taxi: somebody calls, gets in, is taken there on time and pays; the taxi takes twice the knocks", async () => {
+test("at the wheel of a taxi: somebody calls, gets in, is taken there on time and pays; the taxi takes three times the knocks", async () => {
   const { driving, taxi, id } = await fare(), { wallet } = city.people.money, { to, fare: meter } = taxi.ride;
   written.length = 0; step(30);
   assert.ok(!inStreet(id), "in the taxi and in the street");
@@ -3063,6 +3063,51 @@ test("the police come: they get out and do not pay", async () => {
   city.police.alarm(2, centre()); step(3);
   assert.deepEqual([taxi.client, wallet.balance - had, inStreet(id)], [null, 0, true]);
   store.clear();
+});
+
+test("a taxi's rider stays through a fine; into the lake, out they get and the ride is over", async () => {
+  const { driving, taxi, id } = await fare(), { wallet } = city.people.money, had = wallet.balance;
+  city.police.pullOver("red"); step(3);
+  assert.equal(taxi.state, "riding", "a fine frightens who rides");
+  const jetty = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
+  const { end } = taxi;
+  let ended = 0;
+  taxi.end = () => { ended++; end(); };
+  for (let r = 4; r < 16 && !city.dip.sinking; r += 2) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    const x = jetty.x + jetty.width / 2 - dx * r * 32, y = jetty.y + jetty.height / 2 - dy * r * 32;
+    if (city.dip.sinking || isSolidCell(grid, Math.floor(x / 32), Math.floor(y / 32))) continue;
+    driving.enter(driving.vehicle, x, y, Math.atan2(dx, -dy), "lake");
+    hold(dx, dy);
+    until(() => city.dip.sinking, 200);
+    hold(0, 0);
+  }
+  step(2);
+  taxi.end = end;
+  assert.ok(!driving.on, "he never gets to the water");
+  assert.deepEqual([ended, taxi.client, wallet.balance - had, citizens.ready(id) || inStreet(id)], [1, null, 0, true]);
+  until(() => !city.dip.sinking, 100);
+  store.clear();
+});
+
+test("who serves at a stall does not leave it to hail a taxi", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  let p = null;
+  for (const s of city.hawkers.stalls) {
+    const at = s.place.buyers[0];
+    if (!isOpen("stall", s.place.sells, clock.minuteOfDay) || !at) continue;
+    put(at.x, at.y); step(); // the eye is there: the streets are filled as after a fast travel
+    const { x, y, w, h } = __g.cam, area = { x: x - w, y: y - h, w: 2 * w, h: 2 * h };
+    city.presence.clear(clock.ms, at.x, at.y, 20000); city.presence.fill(area, area); citizens.fill(area); step(3);
+    if ((p = attendant(citizens, s.place.seller))) break;
+  }
+  assert.ok(p, "nobody serves at any stall");
+  assert.equal(city.mayHail(p), false);
+  const { x } = p;
+  p.x += 40;
+  assert.equal(city.mayHail(p), true, "the same one, away from the stall, may not either: the test proves nothing");
+  p.x = x;
 });
 
 test("inside Kino back leaves from the title, and its plugins are Kino's own", async () => {
