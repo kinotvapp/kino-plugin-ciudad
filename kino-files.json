@@ -292,8 +292,8 @@
     },
     {
       "path": "game/index.html",
-      "bytes": 21266,
-      "sha256": "43a946d0146c67114ecbbd195f87a19008c28e41a4420d101b87a08b52205851"
+      "bytes": 21403,
+      "sha256": "b4099f435976c234f76f0d7bd777db42bcfae9e8716d0a48c0e505f174e22426"
     },
     {
       "path": "game/intro/arriendo.webp",
@@ -447,8 +447,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 125430,
-      "sha256": "6bf637ed65551bb3bd0e131da3d1677a030110b98b31a8c03e6be655bd5653a6"
+      "bytes": 129916,
+      "sha256": "60e5ce564a3ac514c67219075484febbe55c9cf7d1aa5836be3647aa360b4181"
     },
     {
       "path": "game/map-marks.mjs",
@@ -459,6 +459,11 @@
       "path": "game/memory.mjs",
       "bytes": 13655,
       "sha256": "d663892087bf9c9f30e1e37a6f15527c8ddad04602603b087f9207f34b0f7f74"
+    },
+    {
+      "path": "game/minimap.mjs",
+      "bytes": 9481,
+      "sha256": "4dd963921c45097566f3af667c66781da378c3a22fe762aaff7d99be342cde33"
     },
     {
       "path": "game/money.mjs",
@@ -572,8 +577,8 @@
     },
     {
       "path": "game/ride.mjs",
-      "bytes": 15633,
-      "sha256": "ee47710b20ec3e69c05668fa07d0d99f2499a85dccf4e82124000d835c34273b"
+      "bytes": 15746,
+      "sha256": "21e47422a951944b62c0df791aa0f94c131295063e2cd7636e14c13a990eeb8d"
     },
     {
       "path": "game/riders.mjs",
@@ -767,23 +772,23 @@
     },
     {
       "path": "game/story-data.mjs",
-      "bytes": 1863,
-      "sha256": "0d82c0a16c673537e99e28a2be0a2fa0423595512a38d45c650a6a49db5ce8c8"
+      "bytes": 1993,
+      "sha256": "de2d62fc5effba5392142d3e4a4b7f272a10b12955f48ffb4cf6ed4854551b31"
     },
     {
       "path": "game/story-hud.mjs",
-      "bytes": 8473,
-      "sha256": "8304862291f7714d7935f1297d95708cf6f19ffdc9504aeda7d9fc33e192d7d1"
+      "bytes": 7279,
+      "sha256": "4e73add91c5a7989b28d6b678281fcce71fc4c5e6243a5a937996aad1326968e"
     },
     {
       "path": "game/story.mjs",
-      "bytes": 5519,
-      "sha256": "67b6428f707adcc324dfb136e2e61629b694766d4780da0d513d7c6503b61895"
+      "bytes": 5717,
+      "sha256": "fa04349ce4e75465969e8055e2fbcfe03f613b5a59bf34d5721c3b9e5f873f19"
     },
     {
       "path": "game/street-pill.mjs",
       "bytes": 3551,
-      "sha256": "0589364dbdd03ddff05cc9a182dc86bae154778737c42029986c8557bb74b8bc"
+      "sha256": "5f12096aa2a6c34b3ac0dea54ed890aa60a39be9bc02de66920e492eb60540a8"
     },
     {
       "path": "game/sun.mjs",

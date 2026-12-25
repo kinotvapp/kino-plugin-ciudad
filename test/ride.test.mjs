@@ -39,7 +39,7 @@ function play({ start = FARE * 10, hour = 7, h = H, w = W } = {}) {
     tap(x, y) { ride.draw(ctx, w, h, 1); const took = ride.down(x, y, 1); ride.up(1); return took; },
     here: () => transit.stops.find((s) => centre().x >= s.wait.x && centre().x < s.wait.x + s.wait.w && centre().y >= s.wait.y && centre().y < s.wait.y + s.wait.h),
     // side: 0 the upper button, 1 the lower; else the one that shows
-    board(side = ride.aboard ? sat : +!transit.openAt(g.here(), 0)) { if (!ride.aboard) sat = side; return g.tap(w - 46, h - 46 - 76 * (3 - side)); }, travel: () => g.tap(w - 46, h - 46 - 76),
+    board(side = ride.aboard ? sat : +!transit.openAt(g.here(), 0)) { if (!ride.aboard) sat = side; return g.tap(w - 46, h - 46 - 76 * (ride.aboard && side === sat ? 1 : 3 - side)); }, travel: () => g.tap(w - 46, h - 46 - 76),
     choose(name) { g.painted(); const q = written.find((o) => o.s === name); return g.tap(q.x + 5, q.y); },
     open: (at) => g.until(() => anyAt(g, at)),
     getOn(name = "Calle 16") { const at = g.stop(name); g.put(at); g.open(at); g.step(); g.board(); g.step(); assert.ok(ride.aboard); g.step(600); return at; },
@@ -339,4 +339,19 @@ test("for the keys: the button nearest the corner, a station by its number, the 
   assert.equal(g.ride.back(), true);
   assert.equal(g.ride.back(), false);
   assert.equal(g.ride.option(0), false);
+});
+
+test("on the bus the button to get off is over the fist whichever side he boarded by", () => {
+  for (const [name, side] of [["Calle 16", 0], ["Calle 16", 1]]) {
+    const g = play(), at = g.stop(name);
+    g.put(at);
+    g.until(() => g.transit.openAt(at, side)); g.step();
+    g.painted();
+    assert.deepEqual([g.ride.act.y], [H - 46 - 76], "on the platform nothing moves: fast travel");
+    assert.ok(g.tap(W - 46, H - 46 - 76 * (3 - side)));
+    g.step(600);
+    assert.ok(g.ride.aboard);
+    g.painted();
+    assert.deepEqual([g.ride.act.x, g.ride.act.y], [W - 46, H - 46 - 76], `side ${side}`);
+  }
 });

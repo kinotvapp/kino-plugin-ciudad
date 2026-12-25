@@ -42,7 +42,8 @@ const element = () => {
   const two = ctx2d(), el = { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? two : gl) };
   return el;
 };
-const els = { ui: element(), city: element() };
+const els = { ui: element(), city: element(), mini: element() };
+els.mini.getContext("2d").clearRect = noop; // `cleared` is about #ui
 let frame = null, now = 0;
 Object.assign(globalThis, {
   document: { getElementById: (id) => els[id], createElement: element },
@@ -65,7 +66,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; } };\n" + anchor);
 // index.html's title, as this opening of the page has it (intro-page.mjs).
 let shell = null;
 async function titlePage() {
@@ -1223,7 +1224,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   const next = bus.next;
   step(60);
   tapAt(x, view.viewH - 46); // no fist on a bus
-  tapAt(x, rideY); // he gets off at the next one
+  tapAt(x, travelY); // he gets off at the next one: the button is over the fist
   hold(1, 0);
   step(120);
   hold(0, 0);
@@ -1715,7 +1716,6 @@ test("the errand, from don Carlos to the pay: there at once if the page opens in
   await through();
   assert.deepEqual([saved().mission, saved().step], ["mandado", 0]);
   assert.ok(memory.of(2416).some((e) => e.what === "talked"), "not known the next day");
-  written.length = 0;
   step(30);
   assert.ok(written.some((w) => /^(Lleve el|Take the)/.test(w)), "the goal is not on the screen");
   assert.notEqual(carlos.by, "story", "his part is over");
@@ -2545,6 +2545,30 @@ test("vibration is on the title only with a motor; with a Kino that has no hapti
   atTitle(() => listeners.input({ type: "down", key: "b" }));
   assert.ok(!shell.el("buzz"), "a button with no motor");
   kino.haptics = haptics;
+});
+
+test("the minimap: the arrow to don Carlos from the start, the way once the errand is taken, hidden on a platform", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  const { story } = __g, ui = els.ui.getContext("2d"), moved = [];
+  ui.translate = (x, y) => moved.push([x, y]);
+  step(30);
+  assert.ok(moved.length, "no arrow on the edge");
+  delete ui.translate;
+  assert.deepEqual([story.offered.who, __g.guide.to, __g.guide.route], [2416, null, null]);
+  assert.equal(els.mini.style.display, "block");
+  written.length = 0;
+  story.talked(2416, 0);
+  step(90);
+  assert.equal(__g.guide.to?.mission, true);
+  assert.ok(__g.guide.route, "no way");
+  assert.ok(written.some((w) => /^(Lleve el mercado|Take the groceries)/.test(w)), "the box does not say the goal");
+  const at = city.transit.stops.find((s) => s.name === "Calle 16");
+  put(at.x, at.y);
+  step(3);
+  assert.equal(els.mini.style.display, "none");
+  store.clear();
 });
 
 // Last: from here on there is no `kino`.
