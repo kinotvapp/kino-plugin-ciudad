@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# built files are hashed as they are on disk: git must store these very bytes
+packs/** -text
