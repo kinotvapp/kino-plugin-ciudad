@@ -1298,6 +1298,38 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(met > 5, `${met} people in four places`);
 });
 
+test("beside a TransmiKino in the street he says that he has to go to a station; once; on a platform, not", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { transit, ride } = city, { voices } = __g, { say } = voices, said = [];
+  voices.say = (text, ...a) => { if (/station|\$ 3\.500/.test(text)) said.push(text); return say.call(voices, text, ...a); };
+  step(150);
+  const bus = transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
+  assert.ok(bus, "every bus is at a station");
+  // So far from its side, wherever it goes.
+  const beside = (far, frames) => { for (let i = 0; i < frames; i++) { health.heal(health.max); put(bus.x - bus.hy * (bus.vehicle.width / 2 + far), bus.y + bus.hx * (bus.vehicle.width / 2 + far)); step(); } };
+  beside(60, 5);
+  assert.deepEqual(said, [], "from too far");
+  beside(20, 5);
+  assert.deepEqual(said, ["I have to go to a station to get on."]);
+  written.length = 0; beside(20, 3);
+  assert.ok(written.includes(said[0]), "no bubble over his head");
+  beside(20, 1500);
+  assert.equal(said.length, 1, "again without having gone away");
+  beside(200, 3); beside(20, 3);
+  assert.equal(said.length, 2);
+  assert.notEqual(said[1], said[0]);
+  beside(200, 3); beside(20, 60);
+  assert.equal(said.length, 2, "twice in 20 s");
+  beside(200, 1300);
+  const platform = Object.getOwnPropertyDescriptor(ride, "platform");
+  Object.defineProperty(ride, "platform", { configurable: true, get: () => true });
+  beside(20, 30);
+  assert.equal(said.length, 2, "on a platform");
+  Object.defineProperty(ride, "platform", platform ?? { configurable: true, get: () => false });
+  voices.say = say;
+});
+
 test("TransmiKino and the talks: nobody to talk to from a bus or on the way, no ride buttons in a talk, and at once from a talk to the other end", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();

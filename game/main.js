@@ -48,7 +48,7 @@ import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PET_PARTS, PET_POSES, PEOPLE_CELL } from "./looks.mjs";
 import { COLOURS, dressAmong } from "./clothes.mjs";
-import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell } from "./hit.mjs";
+import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell, gapTo } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
@@ -120,7 +120,7 @@ import { createStory } from "./story.mjs";
 import { createStoryCast } from "./story-cast.mjs";
 import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
-import { pesos } from "./prices.mjs";
+import { pesos, PRICES } from "./prices.mjs";
 
 // Kino's WebView always provides `kino`; a browser does not, and there browser.mjs stands in for it and for what the app does by itself.
 const pc = globalThis.kino ? null : createBrowser(window);
@@ -160,6 +160,18 @@ const NO_CREW = []; // out of a chase nobody fights him
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
 const SIREN = { es: "Sirena", en: "Siren" }, OWN_SIREN = "own", WAIL = { gain: 1, pan: 0, tone: "yelp" }; // of the patrol car he drives, at his ears
+// What he says beside a TransmiKino in the street; the first time the first one, which says what to do.
+const BY_BUS = [
+  ["Para subirme tengo que ir a una estación.", "I have to go to a station to get on."],
+  ["¿{price} el pasaje? ¡Está muy caro!", "{price} a ride? That's so expensive!"],
+  ["Aquí no para. Toca ir hasta la estación.", "It doesn't stop here. I have to go to the station."],
+  ["{price}... con eso me como una empanada.", "{price}... I could get an empanada for that."],
+  ["¡Uy, {price}! Cada año lo suben más.", "Ouch, {price}! It goes up every year."],
+  ["Si quiero montar, es por la estación.", "If I want a ride, it's through the station."],
+  ["Por {price} mejor me voy caminando.", "For {price} I'd rather walk."],
+  ["Ni modo de colarme: a la estación y a pagar.", "No sneaking in: to the station, and pay."],
+].map(([es, en]) => ({ es: es.replace("{price}", pesos(PRICES.transit.transmikino)), en: en.replace("{price}", pesos(PRICES.transit.transmikino)) }));
+const BUS_NEAR = 40, BUS_GONE = 120, BUS_AGAIN_MS = 20000, BUS_SHOWN_MS = 2600; // from its side; so far from all of them he comes up anew
 const ROB = { es: "Robar", en: "Steal" }, GET_IN = { es: "Subir", en: "Get in" }; // over a vehicle he can take; the second, one he has driven
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 // The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
@@ -310,7 +322,7 @@ const play = (() => {
   const late = []; // those of them drawn after Kino, so over him
   const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0, size: 1 })); // where blows landed
   let nextSpark = 0;
-  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES); // one for the shouts of fights and goals, the sellers' cries and what people say to each other: none over another
+  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES + 1); // one for the shouts of fights and goals, the sellers' cries, what people say to each other and Kino by a bus: none over another
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false, crew: false }; // partsOf's
   const dressed = newParts(); // partsOf's
@@ -343,6 +355,31 @@ const play = (() => {
     if (id !== "kino") return speak(text, id, AFTER_KINO, mood, placeNear);
     voices.hushAll();
     kinoSays(text);
+  }
+
+  // Beside a TransmiKino in the street he says why he does not get on: once each time he comes up to one.
+  const byBus = { line: -1, come: true, wait: 0, ms: BUS_SHOWN_MS, w: 0 };
+  function busTalk(dt) {
+    const { transit, driving, ride, movies, shopping, taking, fight, police, policeHud } = city;
+    byBus.ms += dt; byBus.wait -= dt;
+    let gap = Infinity;
+    for (let i = 0; i < transit.buses.length; i++) if (transit.buses[i].placed) gap = Math.min(gap, gapTo(transit.buses[i], kinoState.x, kinoState.y));
+    if (gap > BUS_GONE) byBus.come = true;
+    if (!canPunch() || driving.on || ride.busy || movies.busy || shopping.busy || taking.busy || fight.busy || fought() || card.id !== -1 || policeHud.on || police.state === "chase") { byBus.ms = BUS_SHOWN_MS; return; }
+    if (!byBus.come || byBus.wait > 0 || gap > BUS_NEAR || ride.platform) return;
+    byBus.come = false; byBus.wait = BUS_AGAIN_MS; byBus.ms = byBus.w = 0;
+    byBus.line = byBus.line < 0 ? 0 : (byBus.line + 1 + Math.floor(Math.random() * (BY_BUS.length - 1))) % BY_BUS.length; // never the last one again
+    kinoSays(t(BY_BUS[byBus.line]));
+  }
+  function drawByBus() {
+    if (byBus.ms >= BUS_SHOWN_MS) return;
+    const text = t(BY_BUS[byBus.line]);
+    toView(kinoState.x, kinoState.y, cam, view.viewW, view.viewH, at2, KINO_SIZE / 2);
+    ctx.save();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.font = "bold 12px sans-serif";
+    byBus.w ||= ctx.measureText(text).width + 14;
+    placer.draw(ctx, text, byBus.w, at2.x, at2.y, view.viewW, byBus.ms, 6);
+    ctx.restore();
   }
 
   // How far north he has to go for his feet to be off the cars that stand; 0 when they are.
@@ -1046,6 +1083,7 @@ const play = (() => {
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
       policing(dt);
+      busTalk(dt);
       city.ambulance.update(dt, city.rescue);
       city.standing.update(dt);
       if ((sinceTidy += dt) >= 500) { city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY), sinceTidy); sinceTidy = 0; }
@@ -1227,7 +1265,7 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.moving || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.moving || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing || byBus.ms < BUS_SHOWN_MS;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       const carUp = carShown(); // it follows its vehicle: repainted while up, and once more when gone
@@ -1267,6 +1305,7 @@ const play = (() => {
         city.shopping.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.hawkers.draw(ctx, cam, view.viewW, view.viewH); // over the buying panel: the thanks come while it is open
         city.company.draw(ctx, cam, view.viewW, view.viewH);
+        drawByBus();
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.movies.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (pc) drawKeys(telling);
