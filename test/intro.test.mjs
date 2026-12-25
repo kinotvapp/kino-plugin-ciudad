@@ -124,9 +124,9 @@ test("seen once, then straight to the title's picture, its buttons in less than 
   }
 });
 
-test("a storage that is slow, refuses or has nothing: the presentation, within 150 ms", async () => {
+test("a storage that is slow, refuses or has nothing: the presentation, within 400 ms in Kino", async () => {
   const slow = page({ get: () => new Promise(noop) });
-  await slow.wait(149);
+  await slow.wait(399);
   assert.equal(slow.state, "wait");
   await slow.wait(1);
   assert.deepEqual([slow.state, slow.said], ["kino", ES[0]]);
@@ -243,7 +243,7 @@ test("a preview has none of it", async () => {
 });
 
 test("a sentence with no picture keeps the one before", async () => {
-  const p = await open({ source: ONE });
+  const p = await open({ source: ONE, kino: false });
   assert.deepEqual(p.fetched.map((f) => [f.url, f.priority]), [["intro/kino.webp", "high"]]);
   await p.wait(1000);
   assert.equal(p.fetched.length, 1, "nothing before main.js's own files");
@@ -386,4 +386,112 @@ test("Sobrevivir vibrates", async () => {
   intro.el("go").click();
   await step(2);
   assert.equal(vibrated.length, 1);
+});
+
+// ---- inside Kino the city is two packs, asked for while he speaks
+/** kino.packs: [juego, arte] as given; heard what is asked, told what the test says. */
+function packsOf(juego = {}, arte = {}) {
+  const all = [{ id: "juego", bytes: 100, state: "absent", progress: 0, ...juego }, { id: "arte", bytes: 300, state: "absent", progress: 0, ...arte }], asked = [];
+  let cb = null, refuse = false;
+  return {
+    all, asked, refuse: (v = true) => { refuse = v; },
+    list: async () => all.map((p) => ({ ...p })),
+    on: (f) => { cb = f; asked.push("on"); return () => { cb = null; asked.push("off"); }; },
+    download: async (id, o) => { assert.deepEqual(o, { background: false }); asked.push(`download ${id}`); if (refuse) throw new Error("no"); },
+    cancel: async (id) => { asked.push(`cancel ${id}`); throw new Error("nothing to cancel"); },
+    say(id, state, progress) { const p = all.find((x) => x.id === id); Object.assign(p, { state, progress }); cb?.({ id, state, progress }); },
+  };
+}
+const MAIN = [["module", "main.js"]], PACKED = [["module", "/packs/juego/main.js"]];
+const seenBefore = () => new Map([["ciudad.intro", FOLDER]]);
+const ready = { state: "ready", progress: 1 };
+
+test("main.js: at once in a browser; in Kino beside the page unless both packs are declared", async () => {
+  for (const search of ["", "?autostart"]) assert.deepEqual(page({ kino: false, search }).ran, MAIN, "before anything");
+  const lists = [undefined, { list: async () => { throw new Error("old"); } }, { list: async () => [] }, { list: async () => [{ id: "arte", state: "absent" }] }];
+  for (const packs of lists) {
+    for (const search of ["", "?autostart"]) assert.deepEqual((await open({ packs, search })).ran, MAIN);
+    assert.equal((await open({ packs, store: seenBefore() })).state, "title", "seen: the title, as before");
+  }
+});
+
+test("both packs at hand: the art's folder is said and the pack's main.js runs, nothing asked", async () => {
+  const packs = packsOf(ready, ready), p = await open({ packs, store: seenBefore() });
+  assert.deepEqual([p.ran, p.window.ciudadArt, p.state, packs.asked], [PACKED, "/packs/arte/", "title", []]);
+});
+
+test("downloading: by bytes over both, never back, then main.js once", async () => {
+  const packs = packsOf({ state: "queued" }), p = await open({ packs }), done = () => [p.cover.style["--done"], p.enter.style["--done"]];
+  assert.deepEqual(packs.asked, ["on", "download juego", "download arte"], "queued ones too; listening first");
+  assert.deepEqual([p.ran, p.window.ciudadArt, p.el("wait").textContent], [[], undefined, "Descargando la ciudad…"]);
+  packs.say("arte", "downloading", 0.5);
+  assert.deepEqual(done(), [0.375, 0.375]);
+  packs.say("arte", "downloading", 0.25);
+  assert.deepEqual(done(), [0.375, 0.375], "it went back");
+  packs.say("juego", "ready", 1);
+  assert.deepEqual(done(), [0.4375, 0.4375]);
+  assert.deepEqual(p.ran, []);
+  packs.say("arte", "ready", 1);
+  packs.say("arte", "ready", 1);
+  assert.deepEqual([p.ran, p.window.ciudadArt, p.el("wait").textContent, done()], [PACKED, "/packs/arte/", "Armando la ciudad…", [0, 0]]);
+  assert.equal(packs.asked.at(-1), "off");
+  p.draw(0.2);
+  assert.deepEqual(done(), [0.2, 0.2]);
+});
+
+test("nothing moving for 5 s: waiting for the internet, till something does", async () => {
+  const packs = packsOf(), p = await open({ packs, lang: "en" }), said = () => p.el("wait").textContent;
+  await p.wait(4999);
+  assert.equal(said(), "Downloading the city…");
+  await p.wait(1);
+  assert.equal(said(), "Waiting for the internet…");
+  packs.say("juego", "downloading", 0.1);
+  assert.equal(said(), "Downloading the city…");
+  await p.wait(60000);
+  assert.equal(said(), "Downloading the city…");
+});
+
+test("failed: said, and a tap or a key only asks again for what is missing", async () => {
+  for (const [how, act] of [["tap", (p) => p.tap()], ["key", (p) => p.keydown("Enter")], ["skip", (p) => p.skip()]]) {
+    const packs = packsOf(ready), p = await open({ packs });
+    packs.say("arte", "failed", 0);
+    assert.match(p.cover.attrs["data-failed"], /^No se pudo descargar la ciudad\./);
+    packs.asked.length = 0;
+    act(p);
+    await p.wait(0);
+    assert.deepEqual([p.said, p.state, p.cover.attrs["data-failed"], packs.asked], [ES[0], "kino", undefined, ["cancel arte", "download arte"]], how);
+    p.tap(); // with nothing failed it is his
+    assert.equal(p.said, ES[1]);
+  }
+  const packs = packsOf(), p = page({ packs, store: seenBefore(), lang: "en" });
+  packs.refuse();
+  await p.wait(0);
+  assert.match(p.cover.attrs["data-failed"], /^The city could not be downloaded\./);
+  packs.refuse(false);
+  p.click(); // on the title the cover takes no pointer: anywhere
+  await p.wait(0);
+  assert.equal(p.cover.attrs["data-failed"], undefined);
+  packs.say("juego", "ready", 1); packs.say("arte", "ready", 1);
+  assert.deepEqual(p.ran, PACKED);
+});
+
+test("in Kino: the story the first time or with the art still to come; only the code missing, the title", async () => {
+  const at = async (juego, arte, store) => (await open({ packs: packsOf(juego, arte), store })).state;
+  assert.equal(await at(ready, ready, new Map()), "kino");
+  assert.equal(await at(ready, ready, seenBefore()), "title");
+  assert.equal(await at(ready, {}, seenBefore()), "kino");
+  assert.equal(await at({}, ready, seenBefore()), "title");
+});
+
+test("in Kino the pictures come one after another without main.js", async () => {
+  const p = await open({ packs: packsOf() });
+  await p.wait(100);
+  assert.deepEqual(p.fetched.map((f) => f.url.slice(6, -5)), ["kino", "codigo", "maquina", "arriendo", "calle", "bogota"]);
+});
+
+test("art(): what the modules ask for is beside the page, or in the art's pack", async () => {
+  const url = async (q) => (await import(`../game/goods.mjs?${q}`)).URL_OF_SHEET;
+  assert.equal(await url("beside"), "sprites/goods.webp");
+  globalThis.ciudadArt = "/packs/arte/";
+  try { assert.equal(await url("packed"), "/packs/arte/sprites/goods.webp"); } finally { delete globalThis.ciudadArt; }
 });

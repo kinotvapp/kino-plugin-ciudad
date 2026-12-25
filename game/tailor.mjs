@@ -1,10 +1,11 @@
 // Who dresses Kino: repaints his sheet and his cell on the motorbike when his colours change, and tells them to who draws his face (outfit.mjs). The dye
 // is loaded the first time it is wanted and never goes to the GPU; with nothing dyed the pictures are the drawn ones.
+import { art } from "./art.mjs";
 import { bleed, dyeInto, PARTS, plain } from "./outfit.mjs";
 import { PAINTS, paintInto } from "./paint.mjs";
 
 const CELL = 128, COLS = 16, ROWS = 8, SOLES = 113 / CELL; // the row under his soles (cut_kino.py FEET): his shadow stands on it
-const DYES = ["sprites/kino-dye.webp", "sprites/kino-moto-dye.webp"];
+const DYES = [art("sprites/kino-dye.webp"), art("sprites/kino-moto-dye.webp")];
 const KEPT = 32; // previews in cache
 const BAND = 2; // rows of cells dyed at a time
 const breathe = () => new Promise((done) => setTimeout(done, 0));

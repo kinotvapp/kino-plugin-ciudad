@@ -52,6 +52,7 @@ import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nea
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { CORNER, drawHealthMeter, meterKey, paintFace } from "./health-hud.mjs";
+import { art } from "./art.mjs";
 import { createSfx } from "./sfx.mjs";
 import { createTitleSiren } from "./title-siren.mjs";
 import { createBuzz } from "./buzz.mjs";
@@ -219,7 +220,7 @@ const STEPS = { images: 10, map: 3, atlas: 6, houses: 12, textures: 8, posts: 4,
 const go = createLoading(STEPS, { slow: Number(PREVIEW.get("slow")) || 0 });
 const IMAGES = STEPS.images / Object.values(STEPS).reduce((a, b) => a + b);
 // Only what the title and the still city need: the ground's and the people's sheets come with the city (play's load).
-const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "sprites/kino.webp", props: "sprites/props.webp", roofs: "sprites/roofs.webp", fist: "sprites/fist.png", rob: "sprites/rob.png", getout: "sprites/getout.png" } }, (done, total) => cover?.style.setProperty("--done", IMAGES * done / total))
+const assets = await loadAssets({ images: { sheet: art("sprites/sheet.webp"), kino: art("sprites/kino.webp"), props: art("sprites/props.webp"), roofs: art("sprites/roofs.webp"), fist: art("sprites/fist.png"), rob: art("sprites/rob.png"), getout: art("sprites/getout.png") } }, (done, total) => cover?.style.setProperty("--done", IMAGES * done / total))
   .catch((e) => { cover?.setAttribute("data-failed", failed()); throw e; });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
@@ -524,12 +525,12 @@ const play = (() => {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
     // The hour that was kept lights the still city; the people's sheets, large, are decoded meanwhile.
     const clocked = clock.load().then(() => { hourRead = true; });
-    const folk = Promise.all([picture("sprites/people.webp", { premultiplyAlpha: "premultiply" }), picture("sprites/people-dye.webp", RAW)]);
+    const folk = Promise.all([picture(art("sprites/people.webp"), { premultiplyAlpha: "premultiply" }), picture(art("sprites/people-dye.webp"), RAW)]);
     // As a bitmap the ground goes up in a tenth of the time.
-    const soil = picture("sprites/ground.webp", { premultiplyAlpha: "premultiply" });
+    const soil = picture(art("sprites/ground.webp"), { premultiplyAlpha: "premultiply" });
     folk.catch(() => {}); soil.catch(() => {}); // awaited further on, where a failure is told
     await go.step("map");
-    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
+    const map = await loadTiled(art("assets/city.tmj"), { loadImage: async () => null });
     await go.step("atlas");
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d");
@@ -583,7 +584,7 @@ const play = (() => {
     gl.castFolk?.(false); // people keep only the soft shadow under their feet (owner)
     gl.setAtlas(atlasCanvas); await go.pause(); gl.setGround(ground); await go.pause(); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows);
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
-    const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp";
+    const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = art("sprites/sheet-shine.webp");
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     const footing = footingOf({ cols: map.cols, rows: map.rows, tile: TILE, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r), objects: shown }); // what his feet and a park sound like
     await go.step("posts");
@@ -630,7 +631,7 @@ const play = (() => {
     // Kino's face for the meter; the tailor draws it, with his sheet, in what he wears.
     face = document.createElement("canvas"); face.width = face.height = 96;
     tailor.dress();
-    const settled = await (await fetch("assets/homes.json")).json();
+    const settled = await (await fetch(art("assets/homes.json"))).json();
     await go.pause();
     const places = createPlaces({ ...map, objects: entrances.objects }, { kinds: walk, settled, entrances: entrances.at });
     stalls.serve(places.workplaces());
@@ -879,12 +880,12 @@ const play = (() => {
     await go.pause();
     go.end();
     city = made; jumped = true; readyAt = performance.now();
-    picture("sprites/map.webp", { premultiplyAlpha: "premultiply" }).then((image) => { mini.picture = cityMap.picture = image; }, (e) => report("map", e));
+    picture(art("sprites/map.webp"), { premultiplyAlpha: "premultiply" }).then((image) => { mini.picture = cityMap.picture = image; }, (e) => report("map", e));
     faces.load().then(() => { uiDirty = true; }); // behind the walk: until then a silhouette
     // The normal maps come when they come, like the shine: until then all is flat.
     // Decoded off the main thread where it can be, painted a step at a time and uploaded a step a frame (topdown-gl.mjs),
     // or they freeze the game as they arrive.
-    const late = (name) => picture(`sprites/${name}-normal.webp`, RAW);
+    const late = (name) => picture(art(`sprites/${name}-normal.webp`), RAW);
     const breath = (ms = 50) => new Promise((done) => setTimeout(done, ms)); // some frames go by
     Promise.all(["ground", "roofs", "props"].map(late)).then(async ([ground, roofs, props]) => {
       const canvas = document.createElement("canvas"); canvas.width = canvas.height = 2048;

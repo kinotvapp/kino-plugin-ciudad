@@ -1,6 +1,7 @@
 // The picture of each thing that is bought, on a small canvas made once: its cell of sprites/goods.webp (tools/make_goods.py),
 // or its emoji until the sheet has come.
-export const PX = 128, COLUMNS = 4, URL_OF_SHEET = "sprites/goods.webp";
+import { art } from "./art.mjs";
+export const PX = 128, COLUMNS = 4, URL_OF_SHEET = art("sprites/goods.webp");
 // In the order of the sheet's cells.
 export const GOODS = { gaseosa: "🥤", empanada: "🥟", tinto: "☕", pan: "🥖", desayuno: "🍳", almuerzo: "🍛", sopa: "🍲", torta: "🍰", fruta: "🍎", jugo: "🧃", "hot-dogs": "🌭", arepas: "🫓",
   "ice-cream": "🍦", wafers: "🧇", sweets: "🍬", flowers: "💐", curitas: "🩹", remedio: "💊", urgencias: "🚑", consulta: "🩺", recarga: "🔋", camiseta: "👕", pantalon: "👖", tinte: "🧴",
