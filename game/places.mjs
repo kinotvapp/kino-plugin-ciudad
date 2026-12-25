@@ -416,7 +416,7 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
   const whereIs = (x, y) => { const zone = zoneAt(x, y); return zone && { zone, outskirts: zone.where, side: sideAt(x, y), on: onAt(x, y), street: streetAt(x, y), near: near(x, y) }; };
 
   // Where people work, built the first time it is asked: doors with a shop or a `use`, the other doors of buildings (offices), and
-  // the landmarks without a door (parks, the court, the pumps...), these with the `cells` people have there. x, y: walkable ground before it.
+  // the landmarks without a door (parks, the court, the pumps...), these with the `cells` people have there and their `box`. x, y: walkable ground before it.
   let places = null;
   function workplaces() {
     if (places) return places.list;
@@ -451,7 +451,7 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       const same = (d) => (s.name !== NAMES[s.kind] && d.name?.es === s.name.es) || Math.hypot(Math.max(s.x0 - d.x, d.x - s.x1, 0), Math.max(s.y0 - d.y, d.y - s.y1, 0)) <= 4 * CELL;
       if (s.moved || s.kind === "stream" || s.kind === "bridge" || s.kind === "stall" || doors.some((d) => d.kind === s.kind && same(d))) continue;
       const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2, at = nearest(x, y);
-      if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, cells: cellsOf(s), zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
+      if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, cells: cellsOf(s), box: { x0: s.x0 - s.rad, y0: s.y0 - s.rad, x1: s.x1 + s.rad, y1: s.y1 + s.rad }, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
     }
     for (const o of map.objects) if (o.type === "stall" || o.type === "cart") list.push(stallAt(o, walkable));
     // Where a shop is entered now, under the same key; only here, so that what is a place of its own was told by where the doors are.
